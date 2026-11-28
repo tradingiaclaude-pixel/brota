@@ -4,7 +4,7 @@
 
 **English** · [Español](README.es.md)
 
-Brota is a desktop app for Windows that lets you watch YouTube with an algorithm you control. It also has stories, messages and group chats for the people on your network. It runs on your own computer: your tastes are calculated and stored there, not on a server. The only thing that can leave it is optional, anonymous usage statistics (see [Privacy and data](#privacy-and-data)).
+Brota is a desktop app for Windows that lets you watch YouTube with an algorithm you control. It also has stories, messages and group chats for the people on your network. It runs on your own computer: your tastes are calculated and stored there, not on a server. The only thing that can leave it is optional usage statistics (see [Privacy and data](#privacy-and-data)).
 
 > The interface is in Spanish for now.
 
@@ -75,7 +75,7 @@ The code in this repository sends nothing to any server by default. Two things a
 
 | What | When | Why | Legal basis | How long |
 |---|---|---|---|---|
-| Usage statistics: a random ID that changes every month, Brota version, operating system and a heartbeat every 5 minutes | Only if whoever distributes or hosts Brota sets a statistics server (`telemetria_url` in `config.json`) and you turn it on in Tus datos. It is off by default | Count how many people are using Brota at the same time | Your consent (GDPR art. 6.1.a; Spanish LSSI art. 22.2) | 90 days |
+| Usage statistics: a random ID that changes every month, Brota version, operating system and a heartbeat every 5 minutes. The server adds your country, worked out from your IP, and a fingerprint of the IP that changes every day and cannot be reversed. The IP itself is never stored | Only if Brota has a statistics server (`TELEMETRIA_URL` in `server.py`, or `telemetria_url` in `config.json`) and you say yes. Brota asks once, with two equal buttons, and never again; you can change it in Tus datos. Never asked in the kids' profile | Count how many people use Brota at the same time and from which countries | Your consent (GDPR art. 6.1.a; Spanish LSSI art. 22.2) | 90 days |
 | Crash report: error type and the file, line and function in Brota's code | Only with statistics on | Fix bugs | Your consent | 90 days |
 | Audit log: date, event (session start and end, failed sign-in, opening the admin panel), your Brota ID and your truncated network (for example 203.0.113.0) | When you have a profile on a Brota that acts as host | Security and moderation | Legitimate interest (GDPR art. 6.1.f) | 90 days, on the host computer only |
 
@@ -83,9 +83,12 @@ Never recorded: the videos you watch, what you search for, the content of your m
 
 **How it is protected.**
 
-- Statistics are only sent over HTTPS. The collector in [`herramientas/recolector.py`](herramientas/recolector.py) stores no IP addresses and keeps only the fields above, trimmed.
+- Statistics are only sent over HTTPS. The collector in [`herramientas/recolector.py`](herramientas/recolector.py) stores no IP addresses and keeps only the fields above, trimmed. The IP is used on arrival for two things and then thrown away: the country, and an HMAC-SHA256 fingerprint keyed with a secret that changes every day and lives only in memory. A plain hash of an IP can be reversed by trying every address; once the day's secret is gone, this one cannot, not even by whoever runs the server. Country lookup: [IP Geolocation by DB-IP](https://db-ip.com) (CC BY 4.0), or Cloudflare's country header.
 - Every line of the audit log is signed (HMAC-SHA256) and chained to the one before, so a changed or deleted line is detected. To check a day, run `python server.py verificar YYYY-MM-DD`. The signing key never leaves the computer.
+- The statistics can only be read with a secret key (`BROTA_STATS_TOKEN`) held by whoever runs the server. Their Brota shows them as counts and a world map by country, never as individual people or exact locations.
 - Everything is deleted automatically after 90 days. Turning statistics off deletes your ID.
+
+**In the United States** (including California's CCPA/CPRA): this section is the notice at collection. The data is not sold or shared for advertising, and you can opt out at any time by turning statistics off.
 
 **Who is responsible.** Whoever sets a statistics server, or hosts a Brota that other people use, is the data controller for that data and must tell users how to contact them. Users can ask them for access, correction, deletion, objection or portability, and complain to their data protection authority (in Spain, the AEPD at aepd.es).
 

@@ -4,7 +4,7 @@
 
 [English](README.md) · **Español**
 
-Brota es una app de escritorio para Windows para ver YouTube con un algoritmo que manejas tú. También tiene historias, mensajes y grupos para la gente de tu red. Funciona en tu propio ordenador: tus gustos se calculan y se guardan ahí, no en un servidor. Lo único que puede salir de él son estadísticas de uso anónimas y opcionales (mira [Privacidad y datos](#privacidad-y-datos)).
+Brota es una app de escritorio para Windows para ver YouTube con un algoritmo que manejas tú. También tiene historias, mensajes y grupos para la gente de tu red. Funciona en tu propio ordenador: tus gustos se calculan y se guardan ahí, no en un servidor. Lo único que puede salir de él son estadísticas de uso opcionales (mira [Privacidad y datos](#privacidad-y-datos)).
 
 ![Pantalla de bienvenida: elige tres temas o más](docs/img/bienvenida.jpg)
 
@@ -73,7 +73,7 @@ El código de este repositorio no envía nada a ningún servidor de fábrica. Se
 
 | Qué | Cuándo | Para qué | Base legal | Cuánto tiempo |
 |---|---|---|---|---|
-| Estadísticas de uso: un número aleatorio que cambia cada mes, la versión de Brota, el sistema operativo y un latido cada 5 minutos | Solo si quien distribuye o aloja Brota pone un servidor de estadísticas (`telemetria_url` en `config.json`) y tú lo activas en Tus datos. Viene apagado | Contar cuánta gente usa Brota a la vez | Tu consentimiento (art. 6.1.a RGPD; art. 22.2 LSSI) | 90 días |
+| Estadísticas de uso: un número aleatorio que cambia cada mes, la versión de Brota, el sistema operativo y un latido cada 5 minutos. El servidor añade tu país, sacado de tu IP, y una huella de la IP que cambia cada día y no se puede deshacer. La IP no se guarda nunca | Solo si Brota tiene un servidor de estadísticas (`TELEMETRIA_URL` en `server.py`, o `telemetria_url` en `config.json`) y dices que sí. Brota lo pregunta una vez, con dos botones iguales, y no vuelve a preguntar; lo cambias en Tus datos. Nunca se pregunta en el perfil infantil | Contar cuánta gente usa Brota a la vez y desde qué países | Tu consentimiento (art. 6.1.a RGPD; art. 22.2 LSSI) | 90 días |
 | Informe de fallo: tipo de error y archivo, línea y función del código de Brota | Solo con las estadísticas activadas | Arreglar fallos | Tu consentimiento | 90 días |
 | Registro de auditoría: fecha, evento (inicio y fin de sesión, acceso fallido, apertura del panel de administración), tu ID dentro de Brota y tu red recortada (por ejemplo 203.0.113.0) | Si tienes perfil en un Brota que hace de anfitrión | Seguridad y moderación | Interés legítimo (art. 6.1.f RGPD) | 90 días, solo en el equipo anfitrión |
 
@@ -81,9 +81,12 @@ Nunca se registra: los vídeos que ves, lo que buscas, el contenido de tus mensa
 
 **Cómo se protege.**
 
-- Las estadísticas solo se envían por HTTPS. El recolector de [`herramientas/recolector.py`](herramientas/recolector.py) no guarda direcciones IP y solo conserva los campos de arriba, recortados.
+- Las estadísticas solo se envían por HTTPS. El recolector de [`herramientas/recolector.py`](herramientas/recolector.py) no guarda direcciones IP y solo conserva los campos de arriba, recortados. La IP se usa al llegar para dos cosas y se tira: el país y una huella HMAC-SHA256 con una clave que cambia cada día y solo vive en memoria. Un hash normal de una IP se deshace probando todas las direcciones; borrada la clave del día, este no, ni siquiera quien lleva el servidor. País: [IP Geolocation by DB-IP](https://db-ip.com) (CC BY 4.0), o la cabecera de país de Cloudflare.
 - Cada línea del registro de auditoría va firmada (HMAC-SHA256) y encadenada con la anterior, así que se detecta si se cambia o se borra una. Para comprobar un día: `python server.py verificar AAAA-MM-DD`. La clave de firma no sale del equipo.
+- Las estadísticas solo se pueden leer con una clave secreta (`BROTA_STATS_TOKEN`) que tiene quien lleva el servidor. Su Brota las enseña como recuentos y un mapa del mundo por países, nunca como personas concretas ni ubicaciones exactas.
 - Todo se borra solo a los 90 días. Al apagar las estadísticas se borra tu número.
+
+**En Estados Unidos** (incluida la CCPA/CPRA de California): esta sección es el aviso en el momento de la recogida. Los datos no se venden ni se comparten para publicidad, y puedes negarte cuando quieras apagando las estadísticas.
 
 **Quién es responsable.** Quien pone un servidor de estadísticas, o aloja un Brota que usan otras personas, es el responsable de esos datos y tiene que decir cómo contactar con él. Ante esa persona puedes pedir acceso, rectificación, supresión, oposición o portabilidad, y reclamar ante la autoridad de protección de datos (en España, la AEPD, en aepd.es).
 

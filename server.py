@@ -113,8 +113,13 @@ def firma(alg):
     return hmac.new(clave().encode(), json.dumps(alg, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode(), hashlib.sha256).hexdigest()
 
 
-# --- Telemetría opcional (apagada de fábrica; solo si config.json → telemetria_url y el sí de «Tus datos») ---
+# --- Telemetría opcional (apagada de fábrica; solo con un servidor de estadísticas y el sí de quien usa Brota) ---
 VERSION = "3.0.0"
+TELEMETRIA_URL = ""  # el servidor de estadísticas de esta compilación (vale para todas las descargas); config.json → telemetria_url lo cambia
+
+
+def tel_url():
+    return cfg().get("telemetria_url", TELEMETRIA_URL)
 
 
 def tel_previa():  # exactamente lo que se envía: «Tus datos» lo enseña junto al interruptor
@@ -127,12 +132,13 @@ def tel_previa():  # exactamente lo que se envía: «Tus datos» lo enseña junt
     return {"tipo": "latido", "id": t["id"] if t.get("activa") else "(se crea al activarla)", "version": VERSION, "so": platform.system()}
 
 
-def tel_estado():
-    return {"url": cfg().get("telemetria_url", ""), "activa": bool(jload("telemetria.json", {}).get("activa")), "previa": tel_previa()}
+def tel_estado():  # preguntado: la pregunta del Inicio sale una sola vez, y nunca más tras un sí o un no
+    t = jload("telemetria.json", {})
+    return {"url": tel_url(), "activa": bool(t.get("activa")), "preguntado": bool(t.get("preguntado")), "previa": tel_previa()}
 
 
 def tel_enviar(tipo="latido", **extra):  # en segundo plano: sin red o sin servidor no pasa nada ni se frena Brota
-    url = cfg().get("telemetria_url", "")
+    url = tel_url()
     if not (url.startswith(("https://", "http://127.0.0.1")) and jload("telemetria.json", {}).get("activa")):
         return
     cuerpo = json.dumps({**tel_previa(), "tipo": tipo, **extra}).encode()
@@ -625,7 +631,13 @@ class Handler(SimpleHTTPRequestHandler):
             if url.path == "/api/config":  # qué necesita saber la página: el botón de Google, quién eres, si administras y si eres invitado
                 u = self.me()
                 return self.json({"google": cfg().get("google_client_id", ""), "me": u, "admin": bool(u and u["email"] in cfg().get("admins", [])),
-                                  "guest": self.guest(), "telemetria": None if self.guest() else tel_estado(), "nota": None if self.guest() else {"ruta": NOTA, "carpeta": os.path.isdir(os.path.dirname(NOTA))}, "red": "" if self.guest() else (f"http://{lan_ip()}:{RED_PORT}/" if "httpd" in LAN else "")})
+                                  "guest": self.guest(), "telemetria": None if self.guest() else tel_estado(), "uso": not self.guest() and bool(cfg().get("telemetria_token")),"nota": None if self.guest() else {"ruta": NOTA, "carpeta": os.path.isdir(os.path.dirname(NOTA))}, "red": "" if self.guest() else (f"http://{lan_ip()}:{RED_PORT}/" if "httpd" in LAN else "")})
+            if url.path == "/api/uso":  # usuarios en el mundo: solo en este ordenador y con la clave del recolector (config.json → telemetria_token)
+                clave, base = cfg().get("telemetria_token", ""), tel_url().rsplit("/v1/", 1)[0]
+                if self.guest() or not clave or not base.startswith(("https://", "http://127.0.0.1")):  # la clave nunca viaja sin cifrar
+                    return self.send_error(403)
+                req = Request(base + "/v1/activos", headers={"Authorization": "Bearer " + clave, "User-Agent": "Brota"})
+                return self.json(json.loads(urlopen(req, timeout=8).read()))
             if url.path == "/api/admin":  # el panel de administración, solo para los correos de config.json → admins
                 u = self.me()
                 if not (u and u["email"] in cfg().get("admins", [])):
@@ -862,7 +874,7 @@ class Handler(SimpleHTTPRequestHandler):
                 if self.guest():
                     return self.send_error(403)
                 with DB_LOCK:
-                    jsave("telemetria.json", {"activa": s.get("on") is True and bool(cfg().get("telemetria_url"))})
+                    jsave("telemetria.json", {"activa": s.get("on") is True and bool(tel_url()), "preguntado": True})
                 return self.json({"telemetria": tel_estado()})
         except ValueError as e:
             return self.json({"error": str(e)}, 400)
