@@ -1,9 +1,10 @@
 """Brota (antes Open YouTube): servidor local. Saca todo de YouTube con yt-dlp (sin clave de API ni anuncios) y sirve index.html."""
-import base64, hashlib, hmac, json, os, re, secrets, shutil, subprocess, sys, threading, time
+import base64, hashlib, hmac, ipaddress, json, os, platform, re, secrets, shutil, subprocess, sys, threading, time, traceback
 from collections import Counter
 from functools import partial
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, quote
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 PORT = 8090
@@ -110,6 +111,110 @@ def clave():  # la clave secreta de este Brota para firmar algoritmos; se crea l
 
 def firma(alg):
     return hmac.new(clave().encode(), json.dumps(alg, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode(), hashlib.sha256).hexdigest()
+
+
+# --- Telemetría opcional (apagada de fábrica; solo si config.json → telemetria_url y el sí de «Tus datos») ---
+VERSION = "3.0.0"
+
+
+def tel_previa():  # exactamente lo que se envía: «Tus datos» lo enseña junto al interruptor
+    mes = time.strftime("%Y-%m", time.gmtime())
+    with DB_LOCK:
+        t = jload("telemetria.json", {})
+        if t.get("activa") and t.get("mes") != mes:  # un ID aleatorio nuevo cada mes: sirve para contar, no para seguir a nadie
+            t.update(id=secrets.token_hex(16), mes=mes)
+            jsave("telemetria.json", t)
+    return {"tipo": "latido", "id": t["id"] if t.get("activa") else "(se crea al activarla)", "version": VERSION, "so": platform.system()}
+
+
+def tel_estado():
+    return {"url": cfg().get("telemetria_url", ""), "activa": bool(jload("telemetria.json", {}).get("activa")), "previa": tel_previa()}
+
+
+def tel_enviar(tipo="latido", **extra):  # en segundo plano: sin red o sin servidor no pasa nada ni se frena Brota
+    url = cfg().get("telemetria_url", "")
+    if not (url.startswith(("https://", "http://127.0.0.1")) and jload("telemetria.json", {}).get("activa")):
+        return
+    cuerpo = json.dumps({**tel_previa(), "tipo": tipo, **extra}).encode()
+
+    def post():
+        try:
+            urlopen(Request(url, cuerpo, {"Content-Type": "application/json", "User-Agent": "Brota"}), timeout=5).close()
+        except Exception:
+            pass
+
+    threading.Thread(target=post, daemon=True).start()
+
+
+def tel_fallo(e):  # tipo de error y archivo:línea función del código; nunca el mensaje, que puede llevar títulos, URLs o rutas
+    tel_enviar("fallo", error=type(e).__name__,
+               pila=[f"{os.path.basename(m.filename)}:{m.lineno} {m.name}" for m in traceback.extract_tb(e.__traceback__)][-15:])
+
+
+# --- Registro de auditoría de sesiones: solo metadatos, nunca mensajes ni lo que se ve; se borra a los 90 días ---
+AUD_DIAS = 90
+AUD_EVENTOS = {"sesion_inicio", "sesion_fin", "login_fallido", "admin", "entrega_legal"}
+AUD_LOCK = threading.Lock()
+
+
+def truncar_ip(ip):  # 203.0.113.77 → 203.0.113.0, e IPv6 a /48: basta para ver abusos por red sin señalar un aparato
+    try:
+        v = ipaddress.ip_address(ip).version
+        return str(ipaddress.ip_network(f"{ip}/{24 if v == 4 else 48}", strict=False).network_address)
+    except ValueError:
+        return None
+
+
+def aud_firma(linea):
+    return hmac.new(("auditoria:" + clave()).encode(), json.dumps(linea, sort_keys=True, ensure_ascii=False).encode(), hashlib.sha256).hexdigest()
+
+
+def auditar(evento, usuario=None, ip=None, **detalle):
+    """Cada línea va firmada y encadenada con la anterior: verificar_auditoria() detecta si se cambia o se borra una del medio."""
+    if evento not in AUD_EVENTOS:
+        raise ValueError(f"evento de auditoría desconocido: {evento}")
+    ahora = time.gmtime()
+    ruta = os.path.join(HOME, "auditoria", time.strftime("auditoria-%Y-%m-%d.jsonl", ahora))
+    with AUD_LOCK:
+        os.makedirs(os.path.dirname(ruta), exist_ok=True)
+        prev = "0" * 64
+        if os.path.exists(ruta):  # ponytail: relee el archivo del día; con miles de eventos diarios, guardar la última firma en memoria
+            with open(ruta, encoding="utf-8") as f:
+                lineas = f.read().splitlines()
+            prev = json.loads(lineas[-1])["firma"] if lineas else prev
+        linea = {"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", ahora), "evento": evento, "usuario": usuario,
+                 "red": truncar_ip(ip) if ip else None, "detalle": detalle, "prev": prev}
+        linea["firma"] = aud_firma(linea)
+        with open(ruta, "a", encoding="utf-8") as f:
+            f.write(json.dumps(linea, ensure_ascii=False) + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+
+
+def verificar_auditoria(dia):  # número de la primera línea cambiada o borrada, o None si el día está íntegro
+    prev = "0" * 64
+    with open(os.path.join(HOME, "auditoria", f"auditoria-{dia}.jsonl"), encoding="utf-8") as f:
+        for n, texto in enumerate(f, 1):
+            linea = json.loads(texto)
+            firma_linea = linea.pop("firma", "")
+            if linea.get("prev") != prev or not hmac.compare_digest(firma_linea, aud_firma(linea)):
+                return n
+            prev = firma_linea
+    return None
+
+
+def mantenimiento():  # cada 5 minutos, el latido (si la telemetría está activada); una vez al día, borrar la auditoría vieja
+    hoy = ""
+    while True:
+        tel_enviar()
+        if hoy != time.strftime("%Y-%m-%d"):
+            hoy = time.strftime("%Y-%m-%d")
+            limite = time.strftime("auditoria-%Y-%m-%d", time.gmtime(time.time() - AUD_DIAS * 86400))
+            carpeta = os.path.join(HOME, "auditoria")
+            for n in os.listdir(carpeta) if os.path.isdir(carpeta) else []:
+                if n.startswith("auditoria-") and n[:20] < limite:
+                    os.remove(os.path.join(carpeta, n))
+        time.sleep(300)
 
 
 def algoritmo(a, de):
@@ -520,13 +625,15 @@ class Handler(SimpleHTTPRequestHandler):
             if url.path == "/api/config":  # qué necesita saber la página: el botón de Google, quién eres, si administras y si eres invitado
                 u = self.me()
                 return self.json({"google": cfg().get("google_client_id", ""), "me": u, "admin": bool(u and u["email"] in cfg().get("admins", [])),
-                                  "guest": self.guest(), "nota": None if self.guest() else {"ruta": NOTA, "carpeta": os.path.isdir(os.path.dirname(NOTA))}, "red": "" if self.guest() else (f"http://{lan_ip()}:{RED_PORT}/" if "httpd" in LAN else "")})
+                                  "guest": self.guest(), "telemetria": None if self.guest() else tel_estado(), "nota": None if self.guest() else {"ruta": NOTA, "carpeta": os.path.isdir(os.path.dirname(NOTA))}, "red": "" if self.guest() else (f"http://{lan_ip()}:{RED_PORT}/" if "httpd" in LAN else "")})
             if url.path == "/api/admin":  # el panel de administración, solo para los correos de config.json → admins
                 u = self.me()
                 if not (u and u["email"] in cfg().get("admins", [])):
                     return self.send_error(403)
+                auditar("admin", usuario=u["sub"], ip=self.client_address[0], accion="ver_panel")  # el panel enseña cuentas: queda apuntado quién lo abre
                 users = jload("usuarios.json", {})
                 return self.json({"users": sorted(users.values(), key=lambda x: -x.get("t", 0)), "espera": jload("espera.json", []),
+                                  "en_linea": sum(1 for t in list(SEEN.values()) if time.time() - t < 300),
                                   "stats": {k: {**v, "uniq": len(v["uniq"])} for k, v in jload("estadisticas.json", {}).items()}})
             if url.path == "/api/chat":
                 return self.chat_get(qs)
@@ -602,6 +709,7 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_response(302); self.send_header("Location", src[0]); self.end_headers()
                 return
         except Exception as e:
+            tel_fallo(e)
             return self.json({"error": str(e)}, 500)
         if url.path not in STATIC:
             return self.send_error(404)
@@ -639,6 +747,7 @@ class Handler(SimpleHTTPRequestHandler):
             ss = jload("sesiones.json", {})
             ss[hashlib.sha256(tok.encode()).hexdigest()] = sub
             jsave("sesiones.json", ss)
+        auditar("sesion_inicio", usuario=sub, ip=self.client_address[0])
         return f"brota={tok}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000"
 
     def do_POST(self):
@@ -653,7 +762,11 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_error(400)
         try:
             if path == "/api/login":  # «Iniciar sesión con Google»: Google firma quién eres y aquí se comprueba
-                u = google_user(str(s.get("credential", "")))
+                try:
+                    u = google_user(str(s.get("credential", "")))
+                except (ValueError, HTTPError) as e:  # Google contesta 400 a un token falso: también es un acceso fallido
+                    auditar("login_fallido", ip=self.client_address[0])
+                    raise ValueError("token de Google no válido") from e
                 with DB_LOCK:
                     users = jload("usuarios.json", {})
                     users[u["sub"]] = {**users.get(u["sub"], {"desde": int(time.time() * 1000)}), **u, "t": int(time.time() * 1000)}
@@ -706,10 +819,13 @@ class Handler(SimpleHTTPRequestHandler):
                 SEEN[u["sub"]] = time.time()
                 return self.json({"me": users[u["sub"]]}, cookie=None if self.token() and self.me() else self.session(u["sub"]))
             if path == "/api/logout":
+                u = self.me()
                 with DB_LOCK:
                     ss = jload("sesiones.json", {})
                     ss.pop(hashlib.sha256(self.token().encode()).hexdigest(), None)
                     jsave("sesiones.json", ss)
+                if u:
+                    auditar("sesion_fin", usuario=u["sub"], ip=self.client_address[0])
                 return self.json({"ok": True}, cookie="brota=; Path=/; Max-Age=0")
             if path == "/api/espera":  # lista de espera de la web: solo nombre, correo y fecha, con el sí de la persona
                 u = google_user(str(s.get("credential", "")))
@@ -742,9 +858,16 @@ class Handler(SimpleHTTPRequestHandler):
                 with DB_LOCK:
                     jsave("config.json", {**cfg(), "red": bool(s.get("on"))})
                 return self.json({"red": lan(bool(s.get("on")))})
+            if path == "/api/telemetria":  # el interruptor de «Tus datos»: solo desde este ordenador; al apagarla se borra el ID
+                if self.guest():
+                    return self.send_error(403)
+                with DB_LOCK:
+                    jsave("telemetria.json", {"activa": s.get("on") is True and bool(cfg().get("telemetria_url"))})
+                return self.json({"telemetria": tel_estado()})
         except ValueError as e:
             return self.json({"error": str(e)}, 400)
         except Exception as e:
+            tel_fallo(e)
             return self.json({"error": str(e)}, 500)
         if path != "/api/state":
             return self.send_error(404)
@@ -999,10 +1122,31 @@ def make_server(port=PORT):
             lan(True)  # se quedó encendido la última vez
         except OSError:
             pass  # otro Brota ya tiene la red abierta
+    if not MANT:  # un solo hilo de mantenimiento aunque se cree otro servidor
+        MANT["hilo"] = threading.Thread(target=mantenimiento, daemon=True)
+        MANT["hilo"].start()
     return httpd
 
 
+MANT = {}
+
+
 if __name__ == "__main__":  # desarrollo: python server.py 8091 (el 8090 es del Brota instalado)
+    if sys.argv[1:2] in (["verificar"], ["entrega"]):  # sobre los datos del Brota instalado (%APPDATA%\Brota) si existen
+        instalado = os.path.join(os.environ.get("APPDATA", ""), "Brota")
+        if os.path.isdir(instalado):
+            HOME = instalado
+        if sys.argv[1] == "verificar":  # comprobar la auditoría de un día: python server.py verificar AAAA-MM-DD
+            try:
+                n = verificar_auditoria(sys.argv[2])
+            except FileNotFoundError:
+                print("No hay registro de auditoría de ese día")
+                sys.exit(2)
+            print("Íntegro" if n is None else f"Cambiado o borrado desde la línea {n}")
+            sys.exit(0 if n is None else 1)
+        auditar("entrega_legal", referencia=" ".join(sys.argv[2:])[:200])  # python server.py entrega "autoridad y referencia"
+        print("Apuntado en la auditoría de hoy")
+        sys.exit(0)
     port = int(sys.argv[1]) if len(sys.argv) > 1 else PORT
     print(f"Brota en http://localhost:{port}")
     make_server(port).serve_forever()

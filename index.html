@@ -829,6 +829,7 @@ const pages = {
     const I = INS(), kids = WB().kids, b = (on, txt) => `<button class="pill" onclick="setInsights({on: ${on}${on ? ", at: Date.now(), version: 1" : ""}})">${txt}</button>`;
     m.innerHTML = `<h2>Tus datos</h2><p class="meta" style="max-width:64ch;margin:-6px 0 22px;font-size:15px">Brota no vende tus datos ni te sigue fuera de la app. Tus gustos se calculan y se guardan en tu equipo. Lo que buscas y ves sí llega a YouTube, sin tu cuenta. Nada más sale de aquí, salvo lo que tú actives abajo.</p>
       ${CFG.nota && !local() ? `<section class="wb"><label class="sw"><input type="checkbox" ${S.claude ? "checked" : ""} onchange="S.claude=this.checked;save();route()"><span><b>Contárselo a Claude (nota de Obsidian)</b><br><span class="meta">Cada vez que guardas, Brota copia tus suscripciones, lo que te gusta, Ver más tarde y tus últimos 40 vídeos en una nota de tu Obsidian (${esc(CFG.nota.ruta)}). Claude la lee cuando trabajas con él, y Claude funciona en la nube de Anthropic: eso sí sale de tu equipo. Si lo apagas, la nota se vacía.${CFG.nota.carpeta ? "" : " Ahora mismo no encuentro esa carpeta, así que no se escribe nada."}</span></span></label></section>` : ""}
+      ${CFG.telemetria ? `<section class="wb"><label class="sw"><input type="checkbox" ${CFG.telemetria.activa ? "checked" : ""} ${CFG.telemetria.url ? "" : "disabled"} onchange="setTelemetria(this.checked)"><span><b>Enviar estadísticas anónimas de uso y fallos</b><br><span class="meta">${CFG.telemetria.url ? `Cada 5 minutos se envía a ${esc(CFG.telemetria.url)} un número aleatorio que cambia cada mes, la versión de Brota y tu sistema. Si Brota falla, también el tipo de error y la línea del código. Nunca qué ves, qué buscas ni quién eres. Al apagarlo se borra el número.` : "Se activa cuando Brota tenga un servidor de estadísticas (config.json → telemetria_url, en la carpeta de datos). Ahora mismo no hay ninguno, así que no se envía nada."}</span></span></label>${CFG.telemetria.url ? `<p class="meta" style="margin:16px 0 8px">Esto es exactamente lo que se envía:</p><pre class="rep">${esc(JSON.stringify(CFG.telemetria.previa, null, 2))}</pre>` : ""}</section>` : ""}
       <section class="wb"><h3>Brota Insights: ${I.on ? "activado" : "desactivado"}</h3>
         <p style="margin:0 0 14px;max-width:70ch">Si lo activas, cada semana se compartiría un resumen anónimo: cuántos vídeos viste de cada tema y tus minutos totales. Nunca qué vídeos, qué buscas ni quién eres. Hoy el servicio que lo recogería todavía no existe, así que activarlo solo deja dicho que quieres participar. Puedes desactivarlo cuando quieras.</p>
         ${kids ? `<p style="margin:0"><b>No está disponible en el perfil infantil.</b></p>` : I.on
@@ -1220,7 +1221,7 @@ function racha(msgs, me) {
 }
 const msgHead = on => `<div class="row"><h2 class="grow">Mensajes</h2><button class="pill" onclick="setNote()" title="Una frase que tus amigos ven 24 horas">${ic("comment")}<span>${esc(myNote()) || "Deja una nota"}</span></button>${on === "chat" ? `<a class="pill" href="#/chat/nuevo">${ic("plus")}<span>Nuevo mensaje</span></a>` : ""}</div>
   <div class="chips"><a class="chip ${on === "chat" ? "on" : ""}" href="#/chat">Chats</a><a class="chip ${on === "muro" ? "on" : ""}" href="#/muro">Publicaciones${AVISOS && on !== "muro" ? `<span class="cnt" aria-label="${AVISOS} para ti">${AVISOS}</span>` : ""}</a></div>${on === "chat" ? `<p class="meta" style="margin:0 0 16px;max-width:64ch">${OWNER_NOTE}</p>` : ""}`;
-const OWNER_NOTE = "Los mensajes se guardan sin cifrar en el ordenador donde corre este Brota: quien lo administra puede leerlos.";
+const OWNER_NOTE = "Los mensajes se guardan sin cifrar en el ordenador donde corre este Brota: quien lo administra puede leerlos. Por seguridad, también apunta cuándo entras y sales (la fecha y tu red, no tu IP completa) y lo borra a los 90 días.";
 // --- Publicaciones, como en X: frases cortas para toda la gente de este Brota, con me gusta, republicar, respuestas, #temas y @menciones ---
 let POST = {re: null, v: null, img: null}, MURO = {raw: "", tag: ""}, AVISOS = 0;
 // @menciones: «@ana» nombra a quien se llama Ana (su primer nombre o el nombre entero sin espacios), sin tildes ni mayúsculas
@@ -1474,7 +1475,7 @@ Object.assign(pages, {
     const table = (rows, h1, h2) => `<table><thead><tr><th>${h1}</th><th>${h2}</th></tr></thead><tbody>${rows.map(([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join("") || `<tr><td>Sin datos todavía</td><td></td></tr>`}</tbody></table>`;
     window.WAIT = d.espera;
     m.innerHTML = `<div class="adm"><div class="row"><h2 class="grow">Panel</h2><button class="pill" onclick="exportWait()" ${d.espera.length ? "" : "disabled"}>Descargar la lista de espera</button></div>
-      <div class="kpis"><div><b>${views(days.at(-1))}</b><span>visitas hoy</span></div><div><b>${sum(views, days)}</b><span>visitas en 30 días</span></div><div><b>${sum(k => st[k]?.uniq || 0, days.slice(-7))}</b><span>visitantes en 7 días</span></div><div><b>${d.users.length}</b><span>cuentas</span></div><div><b>${d.espera.length}</b><span>en la lista de espera</span></div></div>
+      <div class="kpis"><div><b>${d.en_linea ?? 0}</b><span>en línea ahora</span></div><div><b>${views(days.at(-1))}</b><span>visitas hoy</span></div><div><b>${sum(views, days)}</b><span>visitas en 30 días</span></div><div><b>${sum(k => st[k]?.uniq || 0, days.slice(-7))}</b><span>visitantes en 7 días</span></div><div><b>${d.users.length}</b><span>cuentas</span></div><div><b>${d.espera.length}</b><span>en la lista de espera</span></div></div>
       <section class="wb" style="max-width:none"><h3>Visitas de los últimos 30 días</h3><div class="vbars" role="img" aria-label="Visitas por día">${days.map(k => `<div style="height:${views(k) / max * 100}%" title="${dateOf(new Date(k + "T12:00"))}: ${views(k)} visitas"></div>`).join("")}</div></section>
       <div class="cols"><section class="wb"><h3>Páginas</h3>${table(top("views"), "Página", "Visitas")}</section><section class="wb"><h3>De dónde vienen</h3>${table(top("refs"), "Sitio", "Visitas")}</section></div>
       <div class="cols" style="margin-top:16px"><section class="wb"><h3>Cuentas</h3>${table(d.users.slice(0, 12).map(u => [u.name + " · " + u.email, dateOf(u.t)]), "Persona", "Última vez")}</section><section class="wb"><h3>Lista de espera</h3>${table(d.espera.slice(-12).reverse().map(x => [x.name + " · " + x.email + (x.plus ? " · quiere Plus" : ""), dateOf(x.t)]), "Persona", "Desde")}</section></div>
@@ -1587,6 +1588,11 @@ function weeklyReport() { // lo único que saldría del equipo: recuentos por te
 function setInsights(patch) {
   S.insights = patch.on === false ? {on: false} : {...INS(), ...patch};
   save(); toast(patch.on === true ? "Gracias: compartirás solo tendencias anónimas" : patch.on === false ? "Hecho: ya no se comparte nada" : "Guardado"); route();
+}
+async function setTelemetria(on) { // estadísticas anónimas: el servidor guarda el sí y, al apagarlas, borra el número aleatorio
+  const r = await post("/api/telemetria", {on});
+  if (!r.ok) return toast("No he podido guardarlo. Prueba otra vez.");
+  CFG.telemetria = r.telemetria; toast(on ? "Gracias: solo se envían estadísticas anónimas" : "Hecho: ya no se envía nada"); route();
 }
 function exportData() {
   const data = {...S, progreso: getProg(), tiempo_visto: getWT(), busquedas: searches(), exportado: new Date().toISOString()};

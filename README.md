@@ -1,8 +1,10 @@
+<p align="center"><img src="logo.svg" width="96" alt="Brota logo"></p>
+
 # Brota
 
 **English** · [Español](README.es.md)
 
-Brota is a desktop app for Windows that lets you watch YouTube with an algorithm you control. It also has stories, messages and group chats for the people on your network. It runs on your own computer: your tastes are calculated and stored there, not on a server.
+Brota is a desktop app for Windows that lets you watch YouTube with an algorithm you control. It also has stories, messages and group chats for the people on your network. It runs on your own computer: your tastes are calculated and stored there, not on a server. The only thing that can leave it is optional, anonymous usage statistics (see [Privacy and data](#privacy-and-data)).
 
 > The interface is in Spanish for now.
 
@@ -66,6 +68,30 @@ Other devices on your network can open Brota from their browser if you turn that
 - Brota is not affiliated with YouTube or Google. It reads public YouTube pages with yt-dlp. You are responsible for using it in line with YouTube's Terms of Service and the laws where you live.
 - Searches still reach YouTube, without your account.
 - Messages are stored unencrypted on the computer that runs Brota. Whoever manages that computer can read them.
+
+## Privacy and data
+
+The code in this repository sends nothing to any server by default. Two things are recorded, and both are explained here.
+
+| What | When | Why | Legal basis | How long |
+|---|---|---|---|---|
+| Usage statistics: a random ID that changes every month, Brota version, operating system and a heartbeat every 5 minutes | Only if whoever distributes or hosts Brota sets a statistics server (`telemetria_url` in `config.json`) and you turn it on in Tus datos. It is off by default | Count how many people are using Brota at the same time | Your consent (GDPR art. 6.1.a; Spanish LSSI art. 22.2) | 90 days |
+| Crash report: error type and the file, line and function in Brota's code | Only with statistics on | Fix bugs | Your consent | 90 days |
+| Audit log: date, event (session start and end, failed sign-in, opening the admin panel), your Brota ID and your truncated network (for example 203.0.113.0) | When you have a profile on a Brota that acts as host | Security and moderation | Legitimate interest (GDPR art. 6.1.f) | 90 days, on the host computer only |
+
+Never recorded: the videos you watch, what you search for, the content of your messages, your full IP address, your name or your email. Crash reports never include the error message, because it can contain titles, links or file paths.
+
+**How it is protected.**
+
+- Statistics are only sent over HTTPS. The collector in [`herramientas/recolector.py`](herramientas/recolector.py) stores no IP addresses and keeps only the fields above, trimmed.
+- Every line of the audit log is signed (HMAC-SHA256) and chained to the one before, so a changed or deleted line is detected. To check a day, run `python server.py verificar YYYY-MM-DD`. The signing key never leaves the computer.
+- Everything is deleted automatically after 90 days. Turning statistics off deletes your ID.
+
+**Who is responsible.** Whoever sets a statistics server, or hosts a Brota that other people use, is the data controller for that data and must tell users how to contact them. Users can ask them for access, correction, deletion, objection or portability, and complain to their data protection authority (in Spain, the AEPD at aepd.es).
+
+**Requests from authorities.** Data is handed over only in response to a valid request from a competent authority, only what exists, and as little as possible. Where the law allows, the person affected is told, and each handover is recorded in the audit log with `python server.py entrega "authority and reference"`.
+
+Legal framework: Regulation (EU) 2016/679 (GDPR), Spanish Organic Law 3/2018 (LOPDGDD) and Law 34/2002 (LSSI). This section describes how the code works; it is not legal advice.
 
 ## License
 

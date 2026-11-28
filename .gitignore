@@ -21,4 +21,5 @@
 !/herramientas/
 /herramientas/*
 !/herramientas/canal.py
+!/herramientas/recolector.py
 __pycache__/
