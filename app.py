@@ -6,12 +6,17 @@ Al abrir Brota.exe desde fuera de su carpeta de instalación, se instala solo: c
 """
 import os, shutil, subprocess, sys, threading, time, winreg
 
-APP = "Brota"
-DESTINO = os.path.join(os.environ["LOCALAPPDATA"], "Programs", APP)
-EXE_DESTINO = os.path.join(DESTINO, f"{APP}.exe")
-CLAVE = rf"Software\Microsoft\Windows\CurrentVersion\Uninstall\{APP}"
-ACCESOS = [os.path.join(os.environ["APPDATA"], r"Microsoft\Windows\Start Menu\Programs", f"{APP}.lnk"),
-           os.path.join(os.path.expanduser("~"), "Desktop", f"{APP}.lnk")]
+def nombrar(app, descripcion):  # el mismo instalador vale para otro programa, con su propio nombre y carpeta
+    global APP, DESCRIPCION, DESTINO, EXE_DESTINO, CLAVE, ACCESOS
+    APP, DESCRIPCION = app, descripcion
+    DESTINO = os.path.join(os.environ["LOCALAPPDATA"], "Programs", APP)
+    EXE_DESTINO = os.path.join(DESTINO, f"{APP}.exe")
+    CLAVE = rf"Software\Microsoft\Windows\CurrentVersion\Uninstall\{APP}"
+    ACCESOS = [os.path.join(os.environ["APPDATA"], r"Microsoft\Windows\Start Menu\Programs", f"{APP}.lnk"),
+               os.path.join(os.path.expanduser("~"), "Desktop", f"{APP}.lnk")]
+
+
+nombrar("Brota", "Brota: vídeos, historias y mensajes con tu propio algoritmo")
 
 
 def powershell(cmd):
@@ -35,7 +40,7 @@ def instalar():
             time.sleep(0.25)
     for lnk in ACCESOS:
         powershell(f"$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{lnk}');$s.TargetPath='{EXE_DESTINO}';"
-                   f"$s.WorkingDirectory='{DESTINO}';$s.IconLocation='{EXE_DESTINO},0';$s.Description='Brota: vídeos, historias y mensajes con tu propio algoritmo';$s.Save()")
+                   f"$s.WorkingDirectory='{DESTINO}';$s.IconLocation='{EXE_DESTINO},0';$s.Description='{DESCRIPCION}';$s.Save()")
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, CLAVE) as k:
         for nombre, valor in {"DisplayName": APP, "DisplayIcon": EXE_DESTINO, "Publisher": "Brota", "DisplayVersion": "3.0.0",
                               "InstallLocation": DESTINO, "UninstallString": f'"{EXE_DESTINO}" --desinstalar'}.items():

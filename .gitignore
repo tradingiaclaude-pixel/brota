@@ -21,5 +21,5 @@
 !/herramientas/
 /herramientas/*
 !/herramientas/canal.py
-!/herramientas/recolector.py
 __pycache__/
+# Brota Server (servidor/, herramientas/recolector.py, construir-server.bat) es privado: solo en el PC de su autor

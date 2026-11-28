@@ -81,9 +81,9 @@ Nunca se registra: los vídeos que ves, lo que buscas, el contenido de tus mensa
 
 **Cómo se protege.**
 
-- Las estadísticas solo se envían por HTTPS. El recolector de [`herramientas/recolector.py`](herramientas/recolector.py) no guarda direcciones IP y solo conserva los campos de arriba, recortados. La IP se usa al llegar para dos cosas y se tira: el país y una huella HMAC-SHA256 con una clave que cambia cada día y solo vive en memoria. Un hash normal de una IP se deshace probando todas las direcciones; borrada la clave del día, este no, ni siquiera quien lleva el servidor. País: [IP Geolocation by DB-IP](https://db-ip.com) (CC BY 4.0), o la cabecera de país de Cloudflare.
+- Las estadísticas solo se envían por HTTPS. El servidor de estadísticas (Brota Server, que lleva su autor en privado) no guarda direcciones IP y solo conserva los campos de arriba, recortados. La IP se usa al llegar para dos cosas y se tira: el país y una huella HMAC-SHA256 con una clave que cambia cada día y solo vive en memoria. Un hash normal de una IP se deshace probando todas las direcciones; borrada la clave del día, este no, ni siquiera quien lleva el servidor. País: [IP Geolocation by DB-IP](https://db-ip.com) (CC BY 4.0), o la cabecera de país de Cloudflare.
 - Cada línea del registro de auditoría va firmada (HMAC-SHA256) y encadenada con la anterior, así que se detecta si se cambia o se borra una. Para comprobar un día: `python server.py verificar AAAA-MM-DD`. La clave de firma no sale del equipo.
-- Las estadísticas solo se pueden leer con una clave secreta (`BROTA_STATS_TOKEN`) que tiene quien lleva el servidor. Su Brota las enseña como recuentos y un mapa del mundo por países, nunca como personas concretas ni ubicaciones exactas.
+- Las estadísticas solo se pueden leer con una clave secreta que tiene quien lleva el servidor. Su Brota las enseña como recuentos y un mapa del mundo por países, nunca como personas concretas ni ubicaciones exactas.
 - Todo se borra solo a los 90 días. Al apagar las estadísticas se borra tu número.
 
 **En Estados Unidos** (incluida la CCPA/CPRA de California): esta sección es el aviso en el momento de la recogida. Los datos no se venden ni se comparten para publicidad, y puedes negarte cuando quieras apagando las estadísticas.

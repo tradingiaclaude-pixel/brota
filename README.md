@@ -83,9 +83,9 @@ Never recorded: the videos you watch, what you search for, the content of your m
 
 **How it is protected.**
 
-- Statistics are only sent over HTTPS. The collector in [`herramientas/recolector.py`](herramientas/recolector.py) stores no IP addresses and keeps only the fields above, trimmed. The IP is used on arrival for two things and then thrown away: the country, and an HMAC-SHA256 fingerprint keyed with a secret that changes every day and lives only in memory. A plain hash of an IP can be reversed by trying every address; once the day's secret is gone, this one cannot, not even by whoever runs the server. Country lookup: [IP Geolocation by DB-IP](https://db-ip.com) (CC BY 4.0), or Cloudflare's country header.
+- Statistics are only sent over HTTPS. The statistics server (Brota Server, which the author runs privately) stores no IP addresses and keeps only the fields above, trimmed. The IP is used on arrival for two things and then thrown away: the country, and an HMAC-SHA256 fingerprint keyed with a secret that changes every day and lives only in memory. A plain hash of an IP can be reversed by trying every address; once the day's secret is gone, this one cannot, not even by whoever runs the server. Country lookup: [IP Geolocation by DB-IP](https://db-ip.com) (CC BY 4.0), or Cloudflare's country header.
 - Every line of the audit log is signed (HMAC-SHA256) and chained to the one before, so a changed or deleted line is detected. To check a day, run `python server.py verificar YYYY-MM-DD`. The signing key never leaves the computer.
-- The statistics can only be read with a secret key (`BROTA_STATS_TOKEN`) held by whoever runs the server. Their Brota shows them as counts and a world map by country, never as individual people or exact locations.
+- The statistics can only be read with a secret key held by whoever runs the server. Their Brota shows them as counts and a world map by country, never as individual people or exact locations.
 - Everything is deleted automatically after 90 days. Turning statistics off deletes your ID.
 
 **In the United States** (including California's CCPA/CPRA): this section is the notice at collection. The data is not sold or shared for advertising, and you can opt out at any time by turning statistics off.
