@@ -1,0 +1,24 @@
+# Lista blanca: solo entra en git lo que se nombra aquí. Todo lo demás (datos personales, copias,
+# perfil del navegador de la ventana, builds, notas internas) se queda fuera por defecto.
+/*
+!/.gitignore
+!/LICENSE
+!/README.md
+!/README.es.md
+!/requirements.txt
+!/server.py
+!/index.html
+!/app.py
+!/manifest.json
+!/logo.svg
+!/hoja.png
+!/brota.ico
+!/version.txt
+!/construir.bat
+!/abrir-brota.bat
+!/Brota.vbs
+!/docs/
+!/herramientas/
+/herramientas/*
+!/herramientas/canal.py
+__pycache__/

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="256" height="256">
+  <!-- Brota 2.0: la «b» del nombre; su cuerpo es la hoja de siempre y el hueco, el triángulo de reproducir -->
+  <path fill="#22c55e" d="M5 5.5a2.75 2.75 0 0 1 5.5 0v9.2C13.3 11 18.6 8.5 27.5 8.5c0 13-8.2 20.5-20 20.5A2.5 2.5 0 0 1 5 26.5z"/>
+  <path fill="#000" d="M15 15.6l6.4 4-6.4 4z"/>
+</svg>

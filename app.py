@@ -1,0 +1,86 @@
+"""Brota como programa de Windows: arranca el servidor y lo abre en su propia ventana (WebView2, que trae Windows 11).
+
+Al abrir Brota.exe desde fuera de su carpeta de instalación, se instala solo: copia el programa a
+%LOCALAPPDATA%\\Programs\\Brota, crea los accesos directos (Escritorio e Inicio) y lo registra en
+«Aplicaciones instaladas» para poder desinstalarlo. «Brota.exe --desinstalar» lo quita.
+"""
+import os, shutil, subprocess, sys, threading, time, winreg
+
+APP = "Brota"
+DESTINO = os.path.join(os.environ["LOCALAPPDATA"], "Programs", APP)
+EXE_DESTINO = os.path.join(DESTINO, f"{APP}.exe")
+CLAVE = rf"Software\Microsoft\Windows\CurrentVersion\Uninstall\{APP}"
+ACCESOS = [os.path.join(os.environ["APPDATA"], r"Microsoft\Windows\Start Menu\Programs", f"{APP}.lnk"),
+           os.path.join(os.path.expanduser("~"), "Desktop", f"{APP}.lnk")]
+
+
+def powershell(cmd):
+    subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", cmd], creationflags=subprocess.CREATE_NO_WINDOW)
+
+
+def cerrar_otros():  # Windows no deja sustituir ni borrar un .exe abierto: se cierran las otras ventanas de Brota
+    # el .exe de un solo archivo son dos procesos (lanzador y programa): nunca cerrar el propio ni su lanzador
+    subprocess.run(["taskkill", "/f", "/im", f"{APP}.exe", "/fi", f"PID ne {os.getpid()}", "/fi", f"PID ne {os.getppid()}"], capture_output=True,
+                   creationflags=subprocess.CREATE_NO_WINDOW)
+
+
+def instalar():
+    cerrar_otros()
+    os.makedirs(DESTINO, exist_ok=True)
+    for intento in range(40):  # Windows tarda un momento en soltar el .exe de la ventana que se acaba de cerrar
+        try:
+            shutil.copyfile(sys.executable, EXE_DESTINO)
+            break
+        except PermissionError:
+            time.sleep(0.25)
+    for lnk in ACCESOS:
+        powershell(f"$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{lnk}');$s.TargetPath='{EXE_DESTINO}';"
+                   f"$s.WorkingDirectory='{DESTINO}';$s.IconLocation='{EXE_DESTINO},0';$s.Description='Brota: vídeos, historias y mensajes con tu propio algoritmo';$s.Save()")
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, CLAVE) as k:
+        for nombre, valor in {"DisplayName": APP, "DisplayIcon": EXE_DESTINO, "Publisher": "Brota", "DisplayVersion": "3.0.0",
+                              "InstallLocation": DESTINO, "UninstallString": f'"{EXE_DESTINO}" --desinstalar'}.items():
+            winreg.SetValueEx(k, nombre, 0, winreg.REG_SZ, valor)
+        winreg.SetValueEx(k, "EstimatedSize", 0, winreg.REG_DWORD, os.path.getsize(EXE_DESTINO) // 1024)
+        winreg.SetValueEx(k, "NoModify", 0, winreg.REG_DWORD, 1)
+    subprocess.Popen([EXE_DESTINO], cwd=DESTINO)
+
+
+def desinstalar():
+    cerrar_otros()
+    for lnk in ACCESOS:
+        if os.path.exists(lnk):
+            os.remove(lnk)
+    try:
+        winreg.DeleteKey(winreg.HKEY_CURRENT_USER, CLAVE)
+    except OSError:
+        pass
+    # el .exe en uso no puede borrarse a sí mismo: lo borra una consola oculta al cerrarse; tus datos (AppData\Brota) se quedan
+    subprocess.Popen(f'cmd /c timeout /t 2 /nobreak >nul & rmdir /s /q "{DESTINO}"', creationflags=subprocess.CREATE_NO_WINDOW)
+
+
+def abrir():
+    import webview, server
+    port = server.PORT
+    # al actualizar, la ventana vieja tarda un momento en soltar el puerto: se espera hasta 10 s en vez de rendirse
+    # (el 21/11/2026 la nueva se rindió a la primera, la vieja se cerró y Brota se quedó sin servidor y en blanco)
+    for _ in range(40):
+        try:
+            httpd = server.make_server(port)
+            threading.Thread(target=httpd.serve_forever, daemon=True).start()
+            break
+        except OSError:
+            time.sleep(0.25)
+    # si sigue ocupado tras 10 s, es otro Brota abierto de verdad: la ventana usa ese
+    # portátiles con Intel y NVIDIA: que la ventana (vídeo y animaciones) vaya por la NVIDIA, no por la gráfica integrada
+    os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = ("--force_high_performance_gpu " + os.environ.get("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "")).strip()
+    webview.create_window(APP,f"http://localhost:{port}/", width=1440, height=900, min_size=(900, 600), background_color="#000000")
+    webview.start(private_mode=False, storage_path=os.path.join(server.HOME, "ventana"))  # guarda ajustes y «Seguir viendo»
+
+
+if __name__ == "__main__":
+    if "--desinstalar" in sys.argv:
+        desinstalar()
+    elif getattr(sys, "frozen", False) and os.path.normcase(sys.executable) != os.path.normcase(EXE_DESTINO):
+        instalar()  # primer arranque desde Descargas o desde dist: se instala y abre la copia instalada
+    else:
+        abrir()
