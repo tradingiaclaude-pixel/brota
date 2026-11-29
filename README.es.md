@@ -2,9 +2,9 @@
 
 # Brota
 
-[English](README.md) · **Español**
+[English](README.md) · **Español** · [Français](README.fr.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md)
 
-Brota es una app de escritorio para Windows para ver YouTube con un algoritmo que manejas tú. También tiene historias, mensajes y grupos para la gente de tu red. Funciona en tu propio ordenador: tus gustos se calculan y se guardan ahí, no en un servidor. Lo único que puede salir de él son estadísticas de uso opcionales (mira [Privacidad y datos](#privacidad-y-datos)).
+Brota es una app de escritorio para Windows, macOS y Linux para ver YouTube con un algoritmo que manejas tú. También tiene historias, mensajes y grupos para la gente de tu red. Funciona en tu propio ordenador: tus gustos se calculan y se guardan ahí, no en un servidor. Lo único que puede salir de él son estadísticas de uso opcionales (mira [Privacidad y datos](#privacidad-y-datos)).
 
 ![Pantalla de bienvenida: elige tres temas o más](docs/img/bienvenida.jpg)
 
@@ -38,12 +38,12 @@ Las grandes plataformas deciden qué ves con un algoritmo que no puedes ver, y g
 
 - `server.py`: un servidor local de un solo archivo que solo usa la librería estándar de Python y [yt-dlp](https://github.com/yt-dlp/yt-dlp). Saca de YouTube los vídeos, las búsquedas y los canales sin clave de API, y sirve la app.
 - `index.html`: toda la interfaz en un archivo.
-- `app.py`: abre Brota en su propia ventana (WebView2, con [pywebview](https://pywebview.flowrl.com)). Si abres `Brota.exe` desde fuera de su carpeta de instalación, se instala solo en `%LOCALAPPDATA%\Programs\Brota`. `Brota.exe --desinstalar` lo quita y conserva tus datos.
-- Tus datos están en `%APPDATA%\Brota`.
+- `app.py`: abre Brota en su propia ventana con [pywebview](https://pywebview.flowrl.com) (WebView2 en Windows, WebKit en macOS). En Windows, si abres `Brota.exe` desde fuera de su carpeta de instalación, se instala solo en `%LOCALAPPDATA%\Programs\Brota`, y `Brota.exe --desinstalar` lo quita y conserva tus datos. En Linux, si no hay con qué dibujar la ventana, Brota se abre en el navegador.
+- Tus datos están en `%APPDATA%\Brota` en Windows, en `~/Library/Application Support/Brota` en macOS y en `~/.local/share/Brota` en Linux.
 
 ## Cómo arrancarlo
 
-Necesitas Windows 10 u 11 (WebView2 ya viene con Windows 11) y Python 3.10 o posterior.
+Necesitas Python 3.10 o posterior. En Windows 10 u 11 (WebView2 ya viene con Windows 11):
 
 ```powershell
 python -m venv .venv
@@ -53,11 +53,15 @@ python -m venv .venv
 
 Después abre http://localhost:8090. Usa `localhost` y no `127.0.0.1`: en `127.0.0.1` YouTube bloquea algunos vídeos incrustados.
 
-Para crear la app de Windows (`dist\Brota.exe`, un solo archivo que se instala y se actualiza solo):
+En macOS o Linux:
 
-```powershell
-construir.bat
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+./abrir-brota.sh
 ```
+
+Para crear la app de Windows (`dist\Brota.exe`, un solo archivo que se instala y se actualiza solo), lanza `construir.bat`. El flujo [Compilar Brota](.github/workflows/compilar.yml) compila Brota para Windows, macOS y Linux en las máquinas de GitHub: lánzalo desde la pestaña Actions, o sube una etiqueta `v*`, y descarga los programas de esa ejecución. La app de macOS no está firmada: la primera vez, ábrela con clic derecho → Abrir.
 
 Otros dispositivos de tu red pueden abrir Brota desde el navegador si lo activas en Ajustes → «Brota en el navegador». Entran como invitados: sus gustos se quedan en su navegador, nunca en el tuyo.
 

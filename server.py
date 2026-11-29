@@ -8,17 +8,25 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 PORT = 8090
-YTDLP = shutil.which("yt-dlp") or os.path.expanduser("~/.local/bin/yt-dlp.exe")
+YTDLP = shutil.which("yt-dlp") or os.path.expanduser("~/.local/bin/yt-dlp" + (".exe" if os.name == "nt" else ""))
 try:
     import yt_dlp  # dentro de Brota.exe va incluido; en desarrollo, si no está, se usa el programa yt-dlp
 except ImportError:
     yt_dlp = None
 FROZEN = getattr(sys, "frozen", False)
 BASE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))  # index.html e iconos (dentro del .exe)
-HOME = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "Brota") if FROZEN else os.path.dirname(os.path.abspath(__file__))  # datos del usuario
+def carpeta_datos():  # donde viven tus datos en cada sistema
+    if os.name == "nt":
+        return os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "Brota")
+    if sys.platform == "darwin":
+        return os.path.expanduser("~/Library/Application Support/Brota")
+    return os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "Brota")
+
+
+HOME = carpeta_datos() if FROZEN else os.path.dirname(os.path.abspath(__file__))  # datos del usuario (en desarrollo, junto al código)
 os.makedirs(HOME, exist_ok=True)
 CACHE = {}  # ponytail: caché en memoria de 10 min, sin límite de tamaño; basta para uso personal
-HD_LOCK = threading.Lock()
+HD_LOCKS = {}  # un candado por (vídeo, calidad) para la extracción en alta calidad
 DATA = os.path.join(HOME, "datos.json")
 VIEJO = os.path.expanduser("~/Documents/Brota/datos.json")
 if FROZEN and not os.path.exists(DATA) and os.path.exists(VIEJO):
@@ -29,7 +37,7 @@ EMPTY = {"history": [], "liked": [], "blocked": [], "interests": "", "subs": [],
 VID = re.compile(r"^[\w-]{11}$")
 CHAN = re.compile(r"^(UC[\w-]{22}|@[\w.\-]{1,100})$")
 DB_LOCK = threading.Lock()  # ponytail: un candado para todos los archivos JSON; basta mientras sean cientos de usuarios, no miles
-SEEN, TYPING = {}, {}  # en memoria: cuándo se vio a cada persona («en línea») y quién escribe en cada conversación
+SEEN, TYPING, NUEVOS = {}, {}, {}  # NUEVOS: perfiles creados por IP en la última hora. En memoria: cuándo se vio a cada persona («en línea») y quién escribe en cada conversación
 MEDIA = re.compile(r"^[0-9a-f]{24}\.(jpg|png|webp|webm|ogg|m4a)$")
 MAGIC = {b"\xff\xd8\xff": "jpg", b"\x89PNG": "png", b"RIFF": "webp", b"\x1aE\xdf\xa3": "webm", b"OggS": "ogg"}
 
@@ -47,7 +55,13 @@ def jsave(name, data):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path + ".tmp", "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False)
-    os.replace(path + ".tmp", path)  # nunca un archivo a medio escribir
+    for intento in range(20):  # nunca un archivo a medio escribir; en Windows falla si otro hilo lo está leyendo justo entonces
+        try:
+            return os.replace(path + ".tmp", path)
+        except PermissionError:
+            if intento == 19:
+                raise
+            time.sleep(0.05)
 
 
 STATIC = {"/", "/index.html", "/hoja.png", "/logo.svg", "/manifest.json"}  # lo único que se sirve como archivo: nunca los datos
@@ -187,7 +201,11 @@ def auditar(evento, usuario=None, ip=None, **detalle):
         if os.path.exists(ruta):  # ponytail: relee el archivo del día; con miles de eventos diarios, guardar la última firma en memoria
             with open(ruta, encoding="utf-8") as f:
                 lineas = f.read().splitlines()
-            prev = json.loads(lineas[-1])["firma"] if lineas else prev
+            if lineas:
+                try:
+                    prev = json.loads(lineas[-1])["firma"]
+                except (ValueError, KeyError):  # línea a medias (corte de luz): se encadena con su huella y verificar() la señalará
+                    prev = hashlib.sha256(lineas[-1].encode()).hexdigest()
         linea = {"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", ahora), "evento": evento, "usuario": usuario,
                  "red": truncar_ip(ip) if ip else None, "detalle": detalle, "prev": prev}
         linea["firma"] = aud_firma(linea)
@@ -201,8 +219,13 @@ def verificar_auditoria(dia):  # número de la primera línea cambiada o borrada
     prev = "0" * 64
     with open(os.path.join(HOME, "auditoria", f"auditoria-{dia}.jsonl"), encoding="utf-8") as f:
         for n, texto in enumerate(f, 1):
-            linea = json.loads(texto)
-            firma_linea = linea.pop("firma", "")
+            try:
+                linea = json.loads(texto)
+            except ValueError:  # línea a medias o estropeada: es la primera dañada
+                return n
+            firma_linea = linea.pop("firma", "") if isinstance(linea, dict) else None
+            if not isinstance(firma_linea, str):
+                return n
             if linea.get("prev") != prev or not hmac.compare_digest(firma_linea, aud_firma(linea)):
                 return n
             prev = firma_linea
@@ -245,18 +268,28 @@ def load_state(u=None):
     return {**EMPTY, **s}
 
 
+def sal():  # aleatoria y guardada la primera vez: con una sal adivinable, las huellas de visita se podrían deshacer probando IPs
+    with DB_LOCK:
+        c = jload("config.json", {})
+        if not c.get("sal"):
+            c["sal"] = secrets.token_hex(16)
+            jsave("config.json", c)
+    return c["sal"]
+
+
 def visit(path, ref, who):
     """Estadísticas al estilo Umami: sin cookies ni datos personales. Un visitante es un resumen del día que no se puede deshacer."""
-    day = time.strftime("%Y-%m-%d")
+    day, s = time.strftime("%Y-%m-%d"), sal()
     with DB_LOCK:
         st = jload("estadisticas.json", {})
         d = st.setdefault(day, {"views": {}, "uniq": [], "refs": {}})
+        path = path if re.fullmatch(r"/[a-z]{1,24}", path) else "/otra"  # solo nombres de página: nadie puede inflar el archivo con rutas inventadas
         d["views"][path] = d["views"].get(path, 0) + 1
-        h = hashlib.sha256(f"{who}|{day}|{cfg().get('sal', HOME)}".encode()).hexdigest()[:12]
-        if h not in d["uniq"]:
+        h = hashlib.sha256(f"{who}|{day}|{s}".encode()).hexdigest()[:12]
+        if h not in d["uniq"] and len(d["uniq"]) < 5000:  # ponytail: tope de 5000 visitantes al día; más allá, el recuento se queda corto
             d["uniq"].append(h)
-        host = urlparse(ref).hostname or ""
-        if host and host not in ("localhost", "127.0.0.1"):
+        host = (urlparse(ref).hostname or "")[:60]
+        if host and host not in ("localhost", "127.0.0.1") and (host in d["refs"] or len(d["refs"]) < 50):
             d["refs"][host] = d["refs"].get(host, 0) + 1
         jsave("estadisticas.json", {k: st[k] for k in sorted(st)[-90:]})  # 90 días
 
@@ -275,7 +308,7 @@ def write_note(s):
     link = lambda v: f"[{v['title']}](https://youtu.be/{v['id']}) · {v.get('channel')}"
     lines = ["---", "nexo_area: personal", "tags: [brota, gustos]", "---",
              "# Brota - lo que veo y me gusta", "",
-             "Se reescribe sola desde Brota cada vez que veo, marco, guardo o me suscribo a algo."
+             "Se reescribe sola desde Brota cada vez que veo, marco, guardo o me suscribo a algo. "
              "Claude: úsala para saber qué me gusta.", "",
              f"**Intereses declarados:** {s.get('interests') or '(ninguno)'}", "",
              "## Suscripciones"] + [f"- {c['name']}" for c in s["subs"]]
@@ -319,7 +352,8 @@ def cached(key, fn):
     if key in CACHE and time.time() - CACHE[key][0] < 600:
         return CACHE[key][1]
     val = fn()
-    CACHE[key] = (time.time(), val)
+    if val and not (isinstance(val, dict) and "title" in val and not val["title"]):  # un fallo pasajero de YouTube no se guarda 10 minutos
+        CACHE[key] = (time.time(), val)
     return val
 
 
@@ -342,7 +376,7 @@ def search(q, n, sort):
 # --- Analizar un canal: todos sus vídeos (título, descripción y lo que se dice, con su segundo) para buscar en ellos y sacar
 #     sus repositorios de GitHub y sus enlaces. Se guarda en canales/<id>.json: se consulta en Brota y Claude puede leerlo ---
 CANAL = re.compile(r"^(UC[\w-]{22}|@[\w.-]{1,60})$")
-JOBS = {}  # análisis en marcha, en memoria: cómo va cada canal
+JOBS, JOBS_LOCK = {}, threading.Lock()  # análisis en marcha, en memoria: cómo va cada canal
 GH = re.compile(r"github\.com/([\w.-]+)/([\w.-]+)")
 GH_NO = {"sponsors", "features", "about", "orgs", "topics", "settings", "marketplace", "login", "pricing"}
 
@@ -370,7 +404,15 @@ TANDA, HILOS, PAUSA = 50, 2, 0.4  # 50 vídeos por vez, 2 a la vez y 0,4 s de pa
 # El 22/11/2026, 4 a la vez y 300 seguidos hicieron que YouTube bloqueara la conexión: no subir de 2 hilos.
 
 
-def analizar(cid, tanda=TANDA):
+def analizar(cid, tanda=TANDA):  # pase lo que pase, el canal no se queda «activo» para siempre
+    try:
+        _analizar(cid, tanda)
+    except Exception as e:
+        tel_fallo(e)
+        JOBS[cid] = {"activo": False, "error": "El análisis se ha parado por un fallo. Lo hecho está guardado: pulsa «Seguir analizando»."}
+
+
+def _analizar(cid, tanda):
     from concurrent.futures import ThreadPoolExecutor
     name = f"canales/{cid}.json"
     prev = jload(name, {})
@@ -388,7 +430,8 @@ def analizar(cid, tanda=TANDA):
     def guardar():
         vids = [hechos[v["id"]] for v in lista if v["id"] in hechos]
         jsave(name, {"id": cid, "name": d.get("channel") or d.get("title") or prev.get("name"), "t": int(time.time() * 1000), "videos": vids,
-                     "pendientes": sum(1 for v in lista if v["id"] not in hechos or hechos[v["id"]].get("frases") is None)})
+                     "pendientes": sum(1 for v in lista if v["id"] not in hechos or hechos[v["id"]].get("frases") is None),
+                     "repos_info": prev.get("repos_info", {})})  # seguir analizando no borra lo que ya se sabe de sus repositorios
 
     def uno(v):
         if alto.is_set():
@@ -433,14 +476,28 @@ def repos_info(cid, n=25):
             g = json.loads(urlopen(Request(f"https://api.github.com/repos/{r['repo']}", headers={"User-Agent": "Brota", "Accept": "application/vnd.github+json"}), timeout=10).read())
             info[k] = {"desc": g.get("description") or "", "stars": g.get("stargazers_count"), "lang": g.get("language"),
                        "pushed": (g.get("pushed_at") or "")[:10], "archived": g.get("archived", False)}
-        except Exception as e:
-            if "403" in str(e) or "429" in str(e):
-                break  # límite de GitHub: el resto, otro rato
+        except HTTPError as e:
+            if e.code != 404:
+                break  # límite de GitHub (403/429) u otro fallo: el resto, otro rato
             info[k] = {"desc": "", "missing": True}  # no existe o es privado
+        except Exception:
+            break  # sin conexión o tiempo agotado: se reintenta la próxima vez, sin darlo por inexistente
     jsave(name, d)
 
 
+RESUMENES = {}  # cid → (fecha del archivo, resumen): durante un análisis se pregunta cada 2 s y el JSON puede pesar decenas de MB
+
+
 def canal_resumen(cid):
+    ruta = os.path.join(HOME, "canales", f"{cid}.json")
+    m = os.path.getmtime(ruta) if os.path.exists(ruta) else 0
+    if cid in RESUMENES and RESUMENES[cid][0] == m:
+        return RESUMENES[cid][1]
+    RESUMENES[cid] = (m, _canal_resumen(cid))
+    return RESUMENES[cid][1]
+
+
+def _canal_resumen(cid):
     d = jload(f"canales/{cid}.json", None)
     if not d:
         return {"analizado": False}
@@ -602,11 +659,19 @@ IMGDIR = os.path.join(HOME, ".cache-img")
 IMGHOST = re.compile(r"^https://(yt3\.googleusercontent\.com|yt3\.ggpht\.com|i\.ytimg\.com)/")
 
 
-def image(u):
-    """Fotos de canales y comentarios: se descargan una vez y se guardan en disco (Google limita las peticiones repetidas)."""
+def es_admin(u):  # «admins» tiene que ser una lista: con una cadena, «"" in "yo@…"» haría administrador a cualquier perfil sin correo
+    admins = cfg().get("admins", [])
+    return bool(u and u.get("email") and isinstance(admins, list) and u["email"] in admins)
+
+
+def image(u, guardar=True):
+    """Fotos de canales y comentarios: se descargan una vez y se guardan en disco (Google limita las peticiones repetidas).
+    guardar=False para invitados sin perfil: las ven, pero no pueden llenar el disco con URLs inventadas."""
     path = os.path.join(IMGDIR, hashlib.sha1(u.encode()).hexdigest())
     if not os.path.exists(path):
-        data = urlopen(Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=10).read()
+        data = urlopen(Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=10).read(3 << 20)
+        if not guardar:
+            return data
         os.makedirs(IMGDIR, exist_ok=True)
         with open(path, "wb") as f:
             f.write(data)
@@ -615,6 +680,8 @@ def image(u):
 
 
 class Handler(SimpleHTTPRequestHandler):
+    timeout = 60  # una conexión que no manda nada en un minuto se cierra: los clientes lentos no retienen hilos para siempre
+
     def do_GET(self):
         url = urlparse(self.path)
         qs = {k: v[0] for k, v in parse_qs(url.query).items()}
@@ -630,7 +697,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.json(load_state(u) if u or not self.guest() else dict(EMPTY))
             if url.path == "/api/config":  # qué necesita saber la página: el botón de Google, quién eres, si administras y si eres invitado
                 u = self.me()
-                return self.json({"google": cfg().get("google_client_id", ""), "me": u, "admin": bool(u and u["email"] in cfg().get("admins", [])),
+                return self.json({"google": cfg().get("google_client_id", ""), "me": u, "admin": es_admin(u),
                                   "guest": self.guest(), "telemetria": None if self.guest() else tel_estado(), "uso": not self.guest() and bool(cfg().get("telemetria_token")),"nota": None if self.guest() else {"ruta": NOTA, "carpeta": os.path.isdir(os.path.dirname(NOTA))}, "red": "" if self.guest() else (f"http://{lan_ip()}:{RED_PORT}/" if "httpd" in LAN else "")})
             if url.path == "/api/uso":  # usuarios en el mundo: solo en este ordenador y con la clave del recolector (config.json → telemetria_token)
                 clave, base = cfg().get("telemetria_token", ""), tel_url().rsplit("/v1/", 1)[0]
@@ -640,7 +707,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.json(json.loads(urlopen(req, timeout=8).read()))
             if url.path == "/api/admin":  # el panel de administración, solo para los correos de config.json → admins
                 u = self.me()
-                if not (u and u["email"] in cfg().get("admins", [])):
+                if not es_admin(u):
                     return self.send_error(403)
                 auditar("admin", usuario=u["sub"], ip=self.client_address[0], accion="ver_panel")  # el panel enseña cuentas: queda apuntado quién lo abre
                 users = jload("usuarios.json", {})
@@ -653,7 +720,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.muro(None)
             if url.path == "/api/media":  # fotos y notas de voz de los mensajes: solo para quien tiene perfil en este Brota
                 name = qs.get("id", "")
-                if not self.me() or not MEDIA.match(name):
+                if not self.me() or not MEDIA.match(name) or not os.path.isfile(os.path.join(HOME, "media", name)):
                     return self.send_error(404)
                 with open(os.path.join(HOME, "media", name), "rb") as f:
                     body = f.read()
@@ -665,7 +732,7 @@ class Handler(SimpleHTTPRequestHandler):
                 u = qs.get("u", "")
                 if not IMGHOST.match(u):
                     return self.send_error(400)
-                body = image(u)
+                body = image(u, guardar=not self.guest() or bool(self.me()))
                 self.send_response(200); self.send_header("Content-Type", "image/jpeg")
                 self.send_header("Content-Length", len(body)); self.send_header("Cache-Control", "max-age=604800")
                 self.end_headers(); self.wfile.write(body)
@@ -684,10 +751,14 @@ class Handler(SimpleHTTPRequestHandler):
                     return self.send_error(400)
                 if (qs.get("empezar") or qs.get("repos")) and not self.same_site():
                     return self.send_error(403)  # otra web no puede lanzar análisis contra YouTube desde tu navegador
-                if qs.get("empezar") and not self.guest() and not JOBS.get(cid, {}).get("activo"):
-                    tanda = min(TANDA, max(1, int(qs.get("max") or TANDA))) if str(qs.get("max") or "1").isdigit() else TANDA  # «&max=20»: solo los 20 últimos pendientes
-                    threading.Thread(target=analizar, args=(cid, tanda), daemon=True).start()
-                    JOBS[cid] = {"activo": True, "hechos": 0, "total": 0}
+                if qs.get("empezar") and not self.guest():
+                    with JOBS_LOCK:  # dos clics a la vez no lanzan dos análisis del mismo canal
+                        libre = not JOBS.get(cid, {}).get("activo")
+                        if libre:
+                            JOBS[cid] = {"activo": True, "hechos": 0, "total": 0}
+                    if libre:
+                        tanda = min(TANDA, max(1, int(qs.get("max") or TANDA))) if str(qs.get("max") or "1").isdigit() else TANDA  # «&max=20»: solo los 20 últimos pendientes
+                        threading.Thread(target=analizar, args=(cid, tanda), daemon=True).start()
                 if qs.get("repos") and not self.guest():
                     repos_info(cid)  # la explicación de sus repositorios, para el prompt para Claude
                 if qs.get("q"):
@@ -707,7 +778,7 @@ class Handler(SimpleHTTPRequestHandler):
                 if part in ("v", "a"):  # alta calidad: YouTube da imagen y sonido por separado y el navegador los junta
                     h = qs.get("h") if qs.get("h") in ("1440", "2160") else "1080"  # más de 1080p solo en AV1, si la gráfica lo decodifica (NVIDIA RTX 30/40)
                     fmt = (f"bv*[height<={h}][vcodec^=av01][ext=mp4]+ba[ext=m4a]/" if h != "1080" else "") + "bv*[height<=1080][vcodec^=avc1][ext=mp4]+ba[ext=m4a]"
-                    with HD_LOCK:  # ponytail: un candado para todo; los dos trozos piden la misma extracción a la vez
+                    with HD_LOCKS.setdefault((vid, h), threading.Lock()):  # un candado por vídeo: los dos trozos piden la misma extracción a la vez, y otro vídeo no espera
                         src = cached(("hd", vid, h), lambda: ytdlp("-f", fmt, "-g", f"https://www.youtube.com/watch?v={vid}").strip().splitlines())
                         if len(src) < 2:
                             CACHE.pop(("hd", vid, h), None)
@@ -722,7 +793,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return
         except Exception as e:
             tel_fallo(e)
-            return self.json({"error": str(e)}, 500)
+            return self.json({"error": str(e) if not self.guest() else "Algo ha fallado. Prueba otra vez."}, 500)  # a un invitado, sin rutas ni detalles del equipo
         if url.path not in STATIC:
             return self.send_error(404)
         return super().do_GET()
@@ -759,7 +830,10 @@ class Handler(SimpleHTTPRequestHandler):
             ss = jload("sesiones.json", {})
             ss[hashlib.sha256(tok.encode()).hexdigest()] = sub
             jsave("sesiones.json", ss)
-        auditar("sesion_inicio", usuario=sub, ip=self.client_address[0])
+        try:  # si la auditoría falla (disco lleno, línea dañada), la sesión ya está guardada y la cookie tiene que llegar
+            auditar("sesion_inicio", usuario=sub, ip=self.client_address[0])
+        except Exception as e:
+            tel_fallo(e)
         return f"brota={tok}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000"
 
     def do_POST(self):
@@ -769,8 +843,16 @@ class Handler(SimpleHTTPRequestHandler):
         if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
             return self.send_error(415)  # obliga al navegador a preguntar antes (preflight): otra web no puede escribir aquí
         try:
-            s = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 4 << 20)) or "{}")
+            n = int(self.headers.get("Content-Length") or 0)
         except ValueError:
+            n = -1
+        if not 0 <= n <= 4 << 20:  # con -1, read() leería sin límite hasta que el otro cierre
+            return self.send_error(413)
+        try:
+            s = json.loads(self.rfile.read(n) or "{}")
+        except ValueError:
+            return self.send_error(400)
+        if not isinstance(s, dict):
             return self.send_error(400)
         try:
             if path == "/api/login":  # «Iniciar sesión con Google»: Google firma quién eres y aquí se comprueba
@@ -783,7 +865,7 @@ class Handler(SimpleHTTPRequestHandler):
                     users = jload("usuarios.json", {})
                     users[u["sub"]] = {**users.get(u["sub"], {"desde": int(time.time() * 1000)}), **u, "t": int(time.time() * 1000)}
                     jsave("usuarios.json", users)
-                return self.json({"me": u, "admin": u["email"] in cfg().get("admins", [])}, cookie=self.session(u["sub"]))
+                return self.json({"me": u, "admin": es_admin(u)}, cookie=self.session(u["sub"]))
             if path == "/api/perfil":  # sin cuenta ni contraseña: solo tu nombre (y cambiarlo cuando quieras)
                 if "foto" in s:  # foto de perfil: se comprueba que es una foto de verdad, como las de los mensajes; vacía la quita
                     u = self.me()
@@ -792,8 +874,12 @@ class Handler(SimpleHTTPRequestHandler):
                     pic = "/api/media?id=" + self.save_media(s["foto"], "img") if s["foto"] else ""
                     with DB_LOCK:
                         users = jload("usuarios.json", {})
+                        vieja = users[u["sub"]].get("picture", "")
                         users[u["sub"]]["picture"] = pic
                         jsave("usuarios.json", users)
+                    vieja = vieja.rsplit("id=", 1)[-1]
+                    if MEDIA.match(vieja) and os.path.isfile(os.path.join(HOME, "media", vieja)):
+                        os.remove(os.path.join(HOME, "media", vieja))  # la foto anterior no se queda ocupando disco
                     return self.json({"me": users[u["sub"]]})
                 if isinstance(s.get("mensajes"), dict):  # mensajes sin presión: horas de entrega, «en línea» y vistos (apagados de fábrica)
                     u, m = self.me(), s["mensajes"]
@@ -819,6 +905,11 @@ class Handler(SimpleHTTPRequestHandler):
                 if not name:
                     raise ValueError("Escribe tu nombre")
                 u, now = self.me(), int(time.time() * 1000)
+                if not u:  # como mucho 20 perfiles nuevos por dirección y hora: un script no puede crear miles
+                    ip = self.client_address[0]
+                    NUEVOS[ip] = [t for t in NUEVOS.get(ip, []) if now - t < 36e5] + [now]
+                    if len(NUEVOS[ip]) > 20:
+                        raise ValueError("Demasiados perfiles nuevos desde este dispositivo. Prueba dentro de un rato.")
                 with DB_LOCK:
                     users = jload("usuarios.json", {})
                     if u:
@@ -880,9 +971,16 @@ class Handler(SimpleHTTPRequestHandler):
             return self.json({"error": str(e)}, 400)
         except Exception as e:
             tel_fallo(e)
-            return self.json({"error": str(e)}, 500)
+            return self.json({"error": str(e) if not self.guest() else "Algo ha fallado. Prueba otra vez."}, 500)  # a un invitado, sin rutas ni detalles del equipo
         if path != "/api/state":
             return self.send_error(404)
+        try:  # si algo falla, la página recibe un error y avisa, en vez de una conexión cortada y un guardado perdido sin saberlo
+            return self.guardar_estado(s)
+        except Exception as e:
+            tel_fallo(e)
+            return self.json({"error": "No he podido guardar. Prueba otra vez."}, 500)
+
+    def guardar_estado(self, s):
         s = {"history": s.get("history", [])[-500:], "liked": s.get("liked", [])[-300:],
              "blocked": s.get("blocked", []), "interests": str(s.get("interests", ""))[:300],
              "subs": s.get("subs", [])[:300], "later": s.get("later", [])[-300:],
@@ -933,8 +1031,9 @@ class Handler(SimpleHTTPRequestHandler):
                 c = db.get(qs["c"])
                 if not c or u["sub"] not in c["m"]:
                     return self.send_error(404)
-                c["read"][u["sub"]] = int(time.time() * 1000)  # abrir la conversación marca los mensajes como vistos
-                jsave("chat.json", db)
+                if max((m.get("t", 0) for m in self.visible(c, u["sub"])), default=0) > c["read"].get(u["sub"], 0):
+                    c["read"][u["sub"]] = int(time.time() * 1000)  # abrir la conversación marca los mensajes como vistos
+                    jsave("chat.json", db)  # solo si hay algo nuevo: se consulta cada 3 s y el archivo tiene todas las conversaciones
                 typing = [users.get(k, {}).get("name", "") for k, t in TYPING.get(qs["c"], {}).items() if k != u["sub"] and time.time() - t < 5]
                 return self.json({"msgs": self.visible(c, u["sub"])[-300:], "name": c.get("name", ""), "members": {k: self.person(users, k) for k in c["m"]},
                                   "read": {k: v for k, v in c["read"].items() if k != u["sub"] and users.get(k, {}).get("vistos")},  # los vistos, solo de quien los enseña
@@ -978,8 +1077,21 @@ class Handler(SimpleHTTPRequestHandler):
         u = self.me()
         if not u:
             return self.send_error(401)
+        if (s.get("img") or s.get("aud")) and not (s.get("to") or s.get("group")):  # el archivo solo se guarda si la conversación existe y eres de ella
+            c = jload("chat.json", {}).get(str(s.get("c", "")))
+            if not c or u["sub"] not in c["m"]:
+                return self.send_error(404)
         img = self.save_media(s["img"], "img") if s.get("img") else None  # fuera del candado: escribir el archivo puede tardar
         aud = self.save_media(s["aud"], "aud") if s.get("aud") else None
+        try:
+            return self._chat_post(s, u, img, aud)
+        except Exception:
+            for f in (img, aud):  # si el mensaje no se guarda, sus archivos tampoco se quedan
+                if f and os.path.isfile(os.path.join(HOME, "media", f)):
+                    os.remove(os.path.join(HOME, "media", f))
+            raise
+
+    def _chat_post(self, s, u, img, aud):
         alg = s["alg"] if isinstance(s.get("alg"), dict) and isinstance(s["alg"].get("alg"), dict) and len(json.dumps(s["alg"])) < 4000 else None
         with DB_LOCK:
             db, users = jload("chat.json", {}), jload("usuarios.json", {})
@@ -1144,8 +1256,8 @@ MANT = {}
 
 
 if __name__ == "__main__":  # desarrollo: python server.py 8091 (el 8090 es del Brota instalado)
-    if sys.argv[1:2] in (["verificar"], ["entrega"]):  # sobre los datos del Brota instalado (%APPDATA%\Brota) si existen
-        instalado = os.path.join(os.environ.get("APPDATA", ""), "Brota")
+    if sys.argv[1:2] in (["verificar"], ["entrega"]):  # sobre los datos del Brota instalado si existen
+        instalado = carpeta_datos()
         if os.path.isdir(instalado):
             HOME = instalado
         if sys.argv[1] == "verificar":  # comprobar la auditoría de un día: python server.py verificar AAAA-MM-DD

@@ -15,7 +15,7 @@ import json, os, re, sys, time, urllib.parse, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import server  # noqa: E402  (el mismo código que la app)
 
-server.HOME = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "Brota")
+server.HOME = server.carpeta_datos()
 APP = "http://127.0.0.1:8090"
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")

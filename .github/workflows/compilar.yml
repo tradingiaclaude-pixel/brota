@@ -1,0 +1,47 @@
+# Compila Brota para Windows, macOS y Linux en las máquinas de GitHub. Se lanza a mano (Actions → Compilar Brota → Run
+# workflow) o al subir una etiqueta v*. Los programas quedan como «artifacts» de la ejecución.
+name: Compilar Brota
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  compilar:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Dependencias
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          # en Linux, sin pywebview: Brota se abre en el navegador (pywebview pediría GTK o Qt en cada equipo)
+          if [ "$RUNNER_OS" = "Linux" ]; then pip install yt-dlp yt-dlp-ejs pyinstaller; else pip install -r requirements.txt pillow; fi
+      - name: Compilar
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then SEP=";"; ICONO=brota.ico; EXTRA="--onefile --version-file version.txt"
+          elif [ "$RUNNER_OS" = "macOS" ]; then SEP=":"; ICONO=hoja.png; EXTRA="--onedir --osx-bundle-identifier com.brota.app"
+          else SEP=":"; ICONO=hoja.png; EXTRA="--onefile"; fi
+          pyinstaller --noconfirm --windowed --name Brota --icon "$ICONO" $EXTRA \
+            --add-data "index.html${SEP}." --add-data "manifest.json${SEP}." --add-data "hoja.png${SEP}." \
+            --collect-submodules yt_dlp --collect-all yt_dlp_ejs app.py
+      - name: Empaquetar
+        shell: bash
+        run: |
+          mkdir salida
+          if [ "$RUNNER_OS" = "Windows" ]; then cp dist/Brota.exe salida/
+          elif [ "$RUNNER_OS" = "macOS" ]; then ditto -c -k --keepParent dist/Brota.app salida/Brota-macOS.zip
+          else tar -czf salida/Brota-Linux.tar.gz -C dist Brota; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Brota-${{ runner.os }}
+          path: salida/*

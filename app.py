@@ -3,12 +3,20 @@
 Al abrir Brota.exe desde fuera de su carpeta de instalación, se instala solo: copia el programa a
 %LOCALAPPDATA%\\Programs\\Brota, crea los accesos directos (Escritorio e Inicio) y lo registra en
 «Aplicaciones instaladas» para poder desinstalarlo. «Brota.exe --desinstalar» lo quita.
+En macOS y Linux no hay instalador: se abre en su ventana (pywebview) o, si no la hay, en el navegador.
 """
-import os, shutil, subprocess, sys, threading, time, winreg
+import os, shutil, subprocess, sys, threading, time, webbrowser
+
+WINDOWS = os.name == "nt"
+if WINDOWS:
+    import winreg
+
 
 def nombrar(app, descripcion):  # el mismo instalador vale para otro programa, con su propio nombre y carpeta
     global APP, DESCRIPCION, DESTINO, EXE_DESTINO, CLAVE, ACCESOS
     APP, DESCRIPCION = app, descripcion
+    if not WINDOWS:
+        return
     DESTINO = os.path.join(os.environ["LOCALAPPDATA"], "Programs", APP)
     EXE_DESTINO = os.path.join(DESTINO, f"{APP}.exe")
     CLAVE = rf"Software\Microsoft\Windows\CurrentVersion\Uninstall\{APP}"
@@ -38,9 +46,15 @@ def instalar():
             break
         except PermissionError:
             time.sleep(0.25)
+    if not os.path.isfile(EXE_DESTINO) or os.path.getsize(EXE_DESTINO) != os.path.getsize(sys.executable):
+        import ctypes  # sin consola: el único aviso posible es una ventanita
+        ctypes.windll.user32.MessageBoxW(0, f"No he podido instalar {APP}: hay otra copia abierta que no se deja cerrar. "
+                                            "Ciérrala y vuelve a abrir este programa.", APP, 0x10)
+        return
+    q = lambda t: str(t).replace("'", "''")  # una carpeta como «D'Angelo» no rompe la orden de PowerShell
     for lnk in ACCESOS:
-        powershell(f"$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{lnk}');$s.TargetPath='{EXE_DESTINO}';"
-                   f"$s.WorkingDirectory='{DESTINO}';$s.IconLocation='{EXE_DESTINO},0';$s.Description='{DESCRIPCION}';$s.Save()")
+        powershell(f"$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{q(lnk)}');$s.TargetPath='{q(EXE_DESTINO)}';"
+                   f"$s.WorkingDirectory='{q(DESTINO)}';$s.IconLocation='{q(EXE_DESTINO)},0';$s.Description='{q(DESCRIPCION)}';$s.Save()")
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, CLAVE) as k:
         for nombre, valor in {"DisplayName": APP, "DisplayIcon": EXE_DESTINO, "Publisher": "Brota", "DisplayVersion": "3.0.0",
                               "InstallLocation": DESTINO, "UninstallString": f'"{EXE_DESTINO}" --desinstalar'}.items():
@@ -64,7 +78,7 @@ def desinstalar():
 
 
 def abrir():
-    import webview, server
+    import server
     port = server.PORT
     # al actualizar, la ventana vieja tarda un momento en soltar el puerto: se espera hasta 10 s en vez de rendirse
     # (el 21/11/2026 la nueva se rindió a la primera, la vieja se cerró y Brota se quedó sin servidor y en blanco)
@@ -78,14 +92,20 @@ def abrir():
     # si sigue ocupado tras 10 s, es otro Brota abierto de verdad: la ventana usa ese
     # portátiles con Intel y NVIDIA: que la ventana (vídeo y animaciones) vaya por la NVIDIA, no por la gráfica integrada
     os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = ("--force_high_performance_gpu " + os.environ.get("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "")).strip()
-    webview.create_window(APP,f"http://localhost:{port}/", width=1440, height=900, min_size=(900, 600), background_color="#000000")
-    webview.start(private_mode=False, storage_path=os.path.join(server.HOME, "ventana"))  # guarda ajustes y «Seguir viendo»
+    url = f"http://localhost:{port}/"
+    try:
+        import webview
+        webview.create_window(APP, url, width=1440, height=900, min_size=(900, 600), background_color="#000000")
+        webview.start(private_mode=False, storage_path=os.path.join(server.HOME, "ventana"))  # guarda ajustes y «Seguir viendo»
+    except Exception:  # sin ventana (un Linux sin pywebview o sin GTK/Qt): Brota en el navegador de siempre
+        webbrowser.open(url)
+        threading.Event().wait()
 
 
 if __name__ == "__main__":
-    if "--desinstalar" in sys.argv:
+    if WINDOWS and "--desinstalar" in sys.argv:
         desinstalar()
-    elif getattr(sys, "frozen", False) and os.path.normcase(sys.executable) != os.path.normcase(EXE_DESTINO):
+    elif WINDOWS and getattr(sys, "frozen", False) and os.path.normcase(sys.executable) != os.path.normcase(EXE_DESTINO):
         instalar()  # primer arranque desde Descargas o desde dist: se instala y abre la copia instalada
     else:
         abrir()
