@@ -128,7 +128,7 @@ def firma(alg):
 
 
 # --- Telemetría opcional (apagada de fábrica; solo con un servidor de estadísticas y el sí de quien usa Brota) ---
-VERSION = "3.0.0"
+VERSION = "2.0.0"
 TELEMETRIA_URL = ""  # el servidor de estadísticas de esta compilación (vale para todas las descargas); config.json → telemetria_url lo cambia
 
 

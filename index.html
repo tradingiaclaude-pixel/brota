@@ -1790,8 +1790,9 @@ function aStep(d) {
 function aClose() { $("aEl")?.pause(); $("abar")?.remove(); $("aqueue")?.remove(); document.body.classList.remove("listening"); AQ = null; if (navigator.mediaSession) navigator.mediaSession.metadata = null; }
 function listenList(lid) { const l = S.lists.find(x => x.id === lid); if (!l?.items.length) return; l.items.forEach(x => VIDS[x.id] = {...x, ...VIDS[x.id]}); listen(l.items[0].id, l.items.map(x => x.id)); }
 // --- Novedades, como la hoja «Qué hay de nuevo» de Apple: sale una vez por versión y lleva a cada función con un toque ---
-const VERSION = "3.0";
-const NOVS = [["sliders", "Tu algoritmo te propone, tú decides", "Brota ya no cambia sus pesos solo: te enseña la propuesta, cuánto mejora y qué vídeos entran y salen. Aceptas, dices que no o vuelves a una versión anterior.", "#/settings"],
+const VERSION = "2.0";
+const NOVS = [["shield", "Más segura y en más sitios", "Una revisión de seguridad completa, y Brota también para Mac, Linux, Android, iPhone e iPad.", "#/privacidad"],
+  ["sliders", "Tu algoritmo te propone, tú decides", "Brota ya no cambia sus pesos solo: te enseña la propuesta, cuánto mejora y qué vídeos entran y salen. Aceptas, dices que no o vuelves a una versión anterior.", "#/settings"],
   ["target", "Tu algoritmo, con tus palabras", "Escribe reglas como «Nada de política después de las 22:00» y cada vídeo que traigan las citará.", "#/settings"],
   ["comment", "Mensajes sin presión", "Elige a qué horas te llegan los mensajes. «En línea», «escribiendo» y los vistos vienen apagados.", "#/chat"],
   ["library", "Un canal, convertido en curso", "Los vídeos de un canal analizado, de lo básico a lo avanzado y con una pregunta tras cada uno.", ""]];
