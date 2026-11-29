@@ -60,15 +60,15 @@ jobs:
       - name: Preparar
         run: |
           python -m pip install --upgrade pip briefcase
-          cp server.py index.html hoja.png logo.svg manifest.json android/src/brota/
-          cp LICENSE android/
-      - name: Compilar el APK
-        working-directory: android
+          cp server.py index.html hoja.png logo.svg manifest.json movil/src/brota/
+          cp LICENSE movil/
+      - name: Compilar el APK (móviles y tabletas)
+        working-directory: movil
         env:
           ANDROID_HOME: ""        # que Briefcase use su propio SDK: pide una versión concreta de las herramientas
           ANDROID_SDK_ROOT: ""
         run: |
-          briefcase create android --no-input
+          yes | briefcase create android   # «yes»: acepta las licencias del SDK de Android de Google (aceptadas por el autor el 29/11/2026)
           briefcase build android --no-input
           briefcase package android -p debug-apk --no-input
           mkdir -p ../salida && find . -name "*.apk" -path "*dist*" -exec cp {} ../salida/Brota-Android.apk \;
@@ -77,3 +77,28 @@ jobs:
         with:
           name: Brota-Android
           path: salida/*.apk
+
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Preparar
+        run: |
+          python -m pip install --upgrade pip briefcase
+          cp server.py index.html hoja.png logo.svg manifest.json movil/src/brota/
+          cp LICENSE movil/
+      - name: Compilar para iPhone e iPad (simulador)
+        working-directory: movil
+        run: |
+          briefcase create iOS --no-input
+          briefcase build iOS --no-input
+          # el proyecto de Xcode, para abrirlo en un Mac, elegir la cuenta de Apple y firmarlo para un iPhone o iPad
+          mkdir -p ../salida && ditto -c -k --keepParent build/brota/ios/xcode ../salida/Brota-iOS-Xcode.zip
+          ls -la ../salida
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Brota-iOS-Xcode
+          path: salida/*.zip
