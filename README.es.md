@@ -4,7 +4,7 @@
 
 [English](README.md) · **Español** · [Français](README.fr.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md)
 
-Brota es una app de escritorio para Windows, macOS y Linux para ver YouTube con un algoritmo que manejas tú. También tiene historias, mensajes y grupos para la gente de tu red. Funciona en tu propio ordenador: tus gustos se calculan y se guardan ahí, no en un servidor. Lo único que puede salir de él son estadísticas de uso opcionales (mira [Privacidad y datos](#privacidad-y-datos)).
+Brota es una app para Windows, macOS, Linux y Android (y para iPhone y iPad si la compilas tú) para ver YouTube con un algoritmo que manejas tú. También tiene historias, mensajes y grupos para la gente de tu red. Funciona en tu propio ordenador: tus gustos se calculan y se guardan ahí, no en un servidor. Lo único que puede salir de él son estadísticas de uso opcionales (mira [Privacidad y datos](#privacidad-y-datos)).
 
 ![Pantalla de bienvenida: elige tres temas o más](docs/img/bienvenida.jpg)
 
@@ -62,6 +62,12 @@ python3 -m venv .venv
 ```
 
 Para crear la app de Windows (`dist\Brota.exe`, un solo archivo que se instala y se actualiza solo), lanza `construir.bat`. El flujo [Compilar Brota](.github/workflows/compilar.yml) compila Brota para Windows, macOS y Linux en las máquinas de GitHub: lánzalo desde la pestaña Actions, o sube una etiqueta `v*`, y descarga los programas de esa ejecución. La app de macOS no está firmada: la primera vez, ábrela con clic derecho → Abrir.
+
+### Móviles y tabletas
+
+- **Android (móviles y tabletas):** el flujo [Compilar Brota](.github/workflows/compilar.yml) también crea `Brota-Android.apk`. Arranca el propio servidor de Brota dentro del móvil, así que funciona sin tu ordenador. Para instalarlo, abre el APK en el móvil (permite instalar apps de ese origen). Es una versión de depuración, y Google Play no admite apps como Brota.
+- **iPhone y iPad:** el flujo compila la app para el simulador de iOS y guarda el proyecto de Xcode (`Brota-iOS-Xcode.zip`). Para instalarla en tu iPhone o iPad necesitas un Mac con Xcode y una cuenta de Apple con la que firmarla. La App Store no admite apps como Brota.
+- **Sin instalar nada:** activa en tu ordenador Ajustes → «Brota en el navegador», abre en Safari o Chrome del móvil o la tableta la dirección que enseña y usa «Añadir a pantalla de inicio».
 
 Otros dispositivos de tu red pueden abrir Brota desde el navegador si lo activas en Ajustes → «Brota en el navegador». Entran como invitados: sus gustos se quedan en su navegador, nunca en el tuyo.
 

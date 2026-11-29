@@ -4,7 +4,7 @@
 
 [English](README.md) · [Español](README.es.md) · [Français](README.fr.md) · **Deutsch** · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md)
 
-Brota ist eine Desktop-App für Windows, macOS und Linux, mit der du YouTube mit einem Algorithmus schaust, den du selbst steuerst. Dazu gibt es Storys, Nachrichten und Gruppen für die Leute in deinem Netzwerk. Brota läuft auf deinem eigenen Computer: Deine Vorlieben werden dort berechnet und gespeichert, nicht auf einem Server. Das Einzige, was ihn verlassen kann, sind freiwillige Nutzungsstatistiken (siehe [Datenschutz und Daten](#datenschutz-und-daten)).
+Brota ist eine App für Windows, macOS, Linux und Android (und für iPhone und iPad, wenn du sie selbst baust), mit der du YouTube mit einem Algorithmus schaust, den du selbst steuerst. Dazu gibt es Storys, Nachrichten und Gruppen für die Leute in deinem Netzwerk. Brota läuft auf deinem eigenen Computer: Deine Vorlieben werden dort berechnet und gespeichert, nicht auf einem Server. Das Einzige, was ihn verlassen kann, sind freiwillige Nutzungsstatistiken (siehe [Datenschutz und Daten](#datenschutz-und-daten)).
 
 > Die Oberfläche ist vorerst auf Spanisch.
 
@@ -64,6 +64,12 @@ python3 -m venv .venv
 ```
 
 Um die Windows-App zu bauen (`dist\Brota.exe`, eine einzige Datei, die sich selbst installiert und aktualisiert), starte `construir.bat`. Der Workflow [Compilar Brota](.github/workflows/compilar.yml) baut Brota für Windows, macOS und Linux auf den Rechnern von GitHub: Starte ihn im Tab „Actions“ oder pushe einen Tag `v*`, und lade die Programme aus dem Lauf herunter. Die macOS-App ist nicht signiert: Öffne sie beim ersten Mal mit Rechtsklick → Öffnen.
+
+### Smartphones und Tablets
+
+- **Android (Smartphones und Tablets):** Der Workflow [Compilar Brota](.github/workflows/compilar.yml) baut auch `Brota-Android.apk`. Sie startet Brotas eigenen Server auf dem Gerät selbst und funktioniert daher ohne deinen Computer. Öffne die APK auf dem Gerät, um sie zu installieren (erlaube Apps aus dieser Quelle). Es ist eine Debug-Version, und Google Play nimmt Apps wie Brota nicht an.
+- **iPhone und iPad:** Der Workflow baut die App für den iOS-Simulator und liefert das Xcode-Projekt (`Brota-iOS-Xcode.zip`). Um sie auf deinem iPhone oder iPad zu installieren, brauchst du einen Mac mit Xcode und ein Apple-Konto zum Signieren. Der App Store nimmt Apps wie Brota nicht an.
+- **Ohne etwas zu installieren:** Schalte auf deinem Computer Ajustes → „Brota en el navegador“ ein, öffne die angezeigte Adresse in Safari oder Chrome auf dem Smartphone oder Tablet und wähle „Zum Home-Bildschirm“.
 
 Andere Geräte in deinem Netzwerk können Brota im Browser öffnen, wenn du das unter Ajustes → „Brota en el navegador“ einschaltest. Sie kommen als Gäste: Ihre Vorlieben bleiben in ihrem Browser, nie in deinem.
 

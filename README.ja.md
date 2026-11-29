@@ -4,7 +4,7 @@
 
 [English](README.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · **日本語**
 
-Brota は Windows・macOS・Linux 向けのデスクトップアプリで、自分で操作できるアルゴリズムで YouTube を見られます。同じネットワークにいる人とのストーリー、メッセージ、グループ機能もあります。動作するのはあなた自身のパソコンの中で、好みはサーバーではなくそこで計算・保存されます。外に出る可能性があるのは、任意の利用統計だけです（[プライバシーとデータ](#プライバシーとデータ)を参照）。
+Brota は Windows・macOS・Linux・Android 向けのアプリで（自分でビルドすれば iPhone と iPad でも使えます）、自分で操作できるアルゴリズムで YouTube を見られます。同じネットワークにいる人とのストーリー、メッセージ、グループ機能もあります。動作するのはあなた自身のパソコンの中で、好みはサーバーではなくそこで計算・保存されます。外に出る可能性があるのは、任意の利用統計だけです（[プライバシーとデータ](#プライバシーとデータ)を参照）。
 
 > 現在、画面はスペイン語のみです。
 
@@ -64,6 +64,12 @@ python3 -m venv .venv
 ```
 
 Windows 版アプリ（`dist\Brota.exe`、自分でインストールと更新を行う単一ファイル）を作るには `construir.bat` を実行します。[Compilar Brota](.github/workflows/compilar.yml) ワークフローは GitHub のマシン上で Windows・macOS・Linux 版をビルドします。Actions タブから手動で実行するか `v*` タグを push し、その実行結果からプログラムをダウンロードしてください。macOS 版は署名されていないため、初回は右クリック →「開く」で起動します。
+
+### スマートフォンとタブレット
+
+- **Android（スマートフォンとタブレット）：** [Compilar Brota](.github/workflows/compilar.yml) ワークフローは `Brota-Android.apk` も作ります。端末の中で Brota 自身のサーバーを動かすので、パソコンなしで使えます。端末で APK を開いてインストールしてください（この提供元からのアプリを許可します）。デバッグ版で、Google Play は Brota のようなアプリを受け付けません。
+- **iPhone と iPad：** ワークフローは iOS シミュレーター用にアプリをビルドし、Xcode プロジェクト（`Brota-iOS-Xcode.zip`）を用意します。自分の iPhone や iPad に入れるには、Xcode の入った Mac と署名用の Apple アカウントが必要です。App Store は Brota のようなアプリを受け付けません。
+- **何もインストールせずに：** パソコンで Ajustes →「Brota en el navegador」をオンにし、スマートフォンやタブレットの Safari か Chrome で表示されたアドレスを開いて「ホーム画面に追加」を選びます。
 
 Ajustes →「Brota en el navegador」をオンにすると、ネットワーク内の他の端末からブラウザで Brota を開けます。ゲストとして入るので、その人の好みはその人のブラウザに残り、あなたの側には入りません。
 

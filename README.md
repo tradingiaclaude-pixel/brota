@@ -4,7 +4,7 @@
 
 **English** · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md)
 
-Brota is a desktop app for Windows, macOS and Linux that lets you watch YouTube with an algorithm you control. It also has stories, messages and group chats for the people on your network. It runs on your own computer: your tastes are calculated and stored there, not on a server. The only thing that can leave it is optional usage statistics (see [Privacy and data](#privacy-and-data)).
+Brota is an app for Windows, macOS, Linux and Android (and for iPhone and iPad if you build it yourself) that lets you watch YouTube with an algorithm you control. It also has stories, messages and group chats for the people on your network. It runs on your own computer: your tastes are calculated and stored there, not on a server. The only thing that can leave it is optional usage statistics (see [Privacy and data](#privacy-and-data)).
 
 > The interface is in Spanish for now.
 
@@ -64,6 +64,12 @@ python3 -m venv .venv
 ```
 
 To build the Windows app (`dist\Brota.exe`, a single file that installs and updates itself), run `construir.bat`. The [Compilar Brota](.github/workflows/compilar.yml) workflow builds Brota for Windows, macOS and Linux on GitHub's machines: start it from the Actions tab, or push a `v*` tag, and download the programs from the run. The macOS app is not signed, so the first time open it with right-click → Open.
+
+### Phones and tablets
+
+- **Android (phones and tablets):** the [Compilar Brota](.github/workflows/compilar.yml) workflow also builds `Brota-Android.apk`. It runs Brota's own server inside the phone, so it works without your computer. Open the APK on the phone to install it (allow installing apps from this source). It is a debug build, and Google Play does not accept apps like Brota.
+- **iPhone and iPad:** the workflow builds the app for the iOS simulator and the Xcode project (`Brota-iOS-Xcode.zip`). To install it on your own iPhone or iPad you need a Mac with Xcode and an Apple account to sign it. The App Store does not accept apps like Brota.
+- **Without installing anything:** turn on Settings → "Brota en el navegador" on your computer, open the address it shows in Safari or Chrome on the phone or tablet, and use "Add to Home Screen".
 
 Other devices on your network can open Brota from their browser if you turn that on in Settings → "Brota en el navegador". They join as guests: their tastes stay in their own browser, never in yours.
 

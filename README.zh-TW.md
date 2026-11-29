@@ -4,7 +4,7 @@
 
 [English](README.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md) · **繁體中文** · [日本語](README.ja.md)
 
-Brota 是一款適用於 Windows、macOS 和 Linux 的桌面應用程式，讓你用自己掌控的演算法觀看 YouTube。它也為你所在網路中的人提供限時動態、訊息和群組。它在你自己的電腦上執行：你的喜好在本機計算和儲存，而不是在伺服器上。唯一可能離開你電腦的，是可選的使用統計（請見[隱私與資料](#隱私與資料)）。
+Brota 是一款適用於 Windows、macOS、Linux 和 Android 的應用程式（自行建置也可用於 iPhone 和 iPad），讓你用自己掌控的演算法觀看 YouTube。它也為你所在網路中的人提供限時動態、訊息和群組。它在你自己的電腦上執行：你的喜好在本機計算和儲存，而不是在伺服器上。唯一可能離開你電腦的，是可選的使用統計（請見[隱私與資料](#隱私與資料)）。
 
 > 目前介面為西班牙文。
 
@@ -64,6 +64,12 @@ python3 -m venv .venv
 ```
 
 要建置 Windows 應用程式（`dist\Brota.exe`，一個會自動安裝和更新的單一檔案），請執行 `construir.bat`。[Compilar Brota](.github/workflows/compilar.yml) 工作流程會在 GitHub 的機器上為 Windows、macOS 和 Linux 建置 Brota：從 Actions 分頁手動啟動，或推送 `v*` 標籤，再從該次執行下載程式。macOS 應用程式未經簽署，第一次開啟時請按右鍵 → 開啟。
+
+### 手機和平板
+
+- **Android（手機和平板）：** [Compilar Brota](.github/workflows/compilar.yml) 工作流程也會產生 `Brota-Android.apk`。它在手機裡執行 Brota 自己的伺服器，因此不需要你的電腦。在手機上開啟 APK 即可安裝（需允許安裝這個來源的應用程式）。這是除錯版本，Google Play 不接受 Brota 這類應用程式。
+- **iPhone 和 iPad：** 工作流程會為 iOS 模擬器建置應用程式，並提供 Xcode 專案（`Brota-iOS-Xcode.zip`）。要安裝到你自己的 iPhone 或 iPad，需要一台裝有 Xcode 的 Mac 和用來簽署的 Apple 帳號。App Store 不接受 Brota 這類應用程式。
+- **不用安裝：** 在電腦上開啟 Ajustes →「Brota en el navegador」，在手機或平板的 Safari 或 Chrome 開啟顯示的網址，再選「加入主畫面」。
 
 如果你在 Ajustes →「Brota en el navegador」中開啟，網路中的其他裝置可以在瀏覽器中開啟 Brota。他們以訪客身分進入：他們的喜好存放在各自的瀏覽器裡，絕不會進入你的。
 
