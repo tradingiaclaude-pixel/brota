@@ -1,0 +1,20 @@
+# Brota para Android con Briefcase (BeeWare): el mismo server.py dentro del móvil y una vista web que lo enseña.
+# No hace falta tocar nada aquí: la compilación de GitHub copia server.py, index.html y los iconos a src/brota.
+[tool.briefcase]
+project_name = "Brota"
+bundle = "com.brota"
+version = "3.0.0"
+url = "https://github.com/tradingiaclaude-pixel/brota"
+license.file = "LICENSE"
+author = "Brota"
+
+[tool.briefcase.app.brota]
+formal_name = "Brota"
+description = "YouTube con un algoritmo que manejas tú"
+sources = ["src/brota"]
+requires = ["yt-dlp"]
+
+[tool.briefcase.app.brota.android]
+requires = ["toga-android"]
+# la vista web abre Brota en http://localhost dentro del propio móvil
+android_manifest_application_attrs_extra_content = 'android:usesCleartextTraffic="true"'

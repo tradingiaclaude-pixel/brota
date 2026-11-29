@@ -30,3 +30,12 @@
 !/herramientas/canal.py
 __pycache__/
 # Brota Server (servidor/, herramientas/recolector.py, construir-server.bat) es privado: solo en el PC de su autor
+!/android/
+/android/src/brota/server.py
+/android/src/brota/index.html
+/android/src/brota/hoja.png
+/android/src/brota/logo.svg
+/android/src/brota/manifest.json
+/android/LICENSE
+/android/build/
+/android/dist/

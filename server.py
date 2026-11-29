@@ -23,7 +23,7 @@ def carpeta_datos():  # donde viven tus datos en cada sistema
     return os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "Brota")
 
 
-HOME = carpeta_datos() if FROZEN else os.path.dirname(os.path.abspath(__file__))  # datos del usuario (en desarrollo, junto al código)
+HOME = os.environ.get("BROTA_HOME") or (carpeta_datos() if FROZEN else os.path.dirname(os.path.abspath(__file__)))  # datos del usuario (en desarrollo, junto al código; en Android, la carpeta privada de la app)
 os.makedirs(HOME, exist_ok=True)
 CACHE = {}  # ponytail: caché en memoria de 10 min, sin límite de tamaño; basta para uso personal
 HD_LOCKS = {}  # un candado por (vídeo, calidad) para la extracción en alta calidad
