@@ -327,6 +327,42 @@ body.listening main{padding-bottom:120px}body.listening aside{height:calc(100vh 
   <main id="main"></main>
 </div>
 <script>
+// --- Idiomas: la interfaz está escrita en español; en los demás idiomas un diccionario cambia cada texto al vuelo,
+//     sin tocar las plantillas. «{}» es un dato (un número, un nombre…) que se copia tal cual; «{2}», el 2.º dato del original ---
+const IDIOMAS = {es: "Español", en: "English", fr: "Français", de: "Deutsch", "zh-CN": "简体中文", "zh-TW": "繁體中文", ja: "日本語"};
+const I18N = {};
+const idioma = () => {
+  let l = ""; try { l = localStorage.idioma || ""; } catch {}
+  if (IDIOMAS[l]) return l;
+  const n = (navigator.language || "es").toLowerCase();
+  return n.startsWith("zh") ? (/tw|hk|mo|hant/.test(n) ? "zh-TW" : "zh-CN") : IDIOMAS[n.slice(0, 2)] ? n.slice(0, 2) : "es";
+};
+const LANG = idioma(), DIC = I18N[LANG] || null;
+const PATRONES = !DIC ? [] : Object.entries(DIC).filter(([es]) => es.includes("{}") && es.replace(/\{\}|[^\p{L}]/gu, "").length >= 3) // nunca un patrón casi vacío: se comería títulos y nombres
+  .map(([es, t]) => [new RegExp("^" + es.split("{}").map(x => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("(.+?)") + "$", "s"), t]);
+function tr(s) { // un texto en el idioma elegido; lo que no está en el diccionario se queda como está
+  const t = s.trim();
+  if (!DIC || !t || !/\p{L}/u.test(t)) return s;
+  let r = DIC[t];
+  if (r == null) for (const [re, p] of PATRONES) { const m = t.match(re); if (m) { let i = 0; r = p.replace(/\{(\d*)\}/g, (_, n) => m[n ? +n : ++i] ?? ""); break; } }
+  return r == null ? s : s.replace(t, () => r);
+}
+function traducir(raiz) {
+  if (raiz.nodeType === 3) { const v = tr(raiz.nodeValue); if (v !== raiz.nodeValue) raiz.nodeValue = v; return; }
+  if (raiz.nodeType !== 1 || raiz.closest("script,style,textarea,[contenteditable]")) return;
+  for (const el of [raiz, ...raiz.querySelectorAll("[placeholder],[title],[aria-label]")])
+    for (const a of ["placeholder", "title", "aria-label"]) if (el.hasAttribute?.(a)) { const v = tr(el.getAttribute(a)); if (v !== el.getAttribute(a)) el.setAttribute(a, v); }
+  const w = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT, {acceptNode: n => n.parentElement?.closest("script,style,textarea,[contenteditable]") ? 2 : 1});
+  for (let n; (n = w.nextNode());) { const v = tr(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; }
+}
+if (DIC) {
+  document.documentElement.lang = LANG;
+  traducir(document.documentElement);
+  new MutationObserver(ms => ms.forEach(m => m.type === "characterData" ? traducir(m.target) : m.addedNodes.forEach(traducir)))
+    .observe(document.documentElement, {childList: true, subtree: true, characterData: true});
+}
+const setIdioma = l => { try { localStorage.idioma = l; } catch {} location.reload(); };
+const idiomaBox = () => `<section class="wb"><label style="display:block">${({es: "Idioma", en: "Language", fr: "Langue", de: "Sprache", "zh-CN": "语言", "zh-TW": "語言", ja: "言語"})[LANG]}<select class="field" style="max-width:320px;margin-top:8px;display:block" onchange="setIdioma(this.value)" aria-label="Idioma · Language">${Object.entries(IDIOMAS).map(([k, v]) => `<option value="${k}" ${k === LANG ? "selected" : ""}>${v}</option>`).join("")}</select></label></section>`;
 let S = {history: [], liked: [], blocked: [], interests: "", subs: [], later: [], hidden: [], skips: [], knobs: {}, wb: {}, insights: {}, lists: [], shown: [], genes: {}, rev: 0, claude: false, reglas: [], prueba: null, cursos: {}};
 const VIDS = {}, $ = id => document.getElementById(id);
 const go = h => location.hash = h;
@@ -815,7 +851,7 @@ const pages = {
   },
   settings: m => {
     title("Ajustes");
-    m.innerHTML = `<h2>Ajustes</h2>${accountBox()}${CFG.guest ? "" : browserBox()}
+    m.innerHTML = `<h2>Ajustes</h2>${idiomaBox()}${accountBox()}${CFG.guest ? "" : browserBox()}
       <section class="wb"><h3>Reproducción</h3><div class="prefs" style="padding:0;gap:14px;color:var(--txt);font-size:15px">
         <label style="display:block">Reproductor<select id="mode" class="field" style="max-width:320px;margin-top:8px;display:block" onchange="localStorage.mode=this.value"><option value="native">Brota, sin anuncios (hasta 1080p)</option><option value="embed">YouTube (puede poner anuncios)</option></select><span class="meta" style="display:block;margin-top:6px">El reproductor de Brota saca el vídeo directamente: sin anuncios. Si alguno no se puede ver así, pasa solo al de YouTube.</span></label>
         <label><input type="checkbox" id="sbOn" onchange="localStorage.sponsor=this.checked?1:0"> Saltar patrocinios, autopromoción y «suscríbete» dentro del vídeo</label>
