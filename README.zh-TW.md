@@ -28,6 +28,8 @@ Brota 是一款適用於 Windows、macOS、Linux 和 Android 的應用程式（�
 - 使用 [SponsorBlock](https://sponsor.ajay.app) 社群資料略過贊助片段。
 - 來自你訂閱頻道的限時動態。
 - 為區域網路中的任何人提供附照片與語音訊息的私訊和群組。只需要一個名字：不用帳號，也不用電話號碼。端對端加密。
+- 社群，和 WhatsApp 一樣：多個群組放在同一個名稱下，還有一個只有管理員能發言的「公告」群組。
+- 你自己的頻道，像 YouTube 一樣：MP4、MOV、M4V、WebM、MKV 或 OGV 可直接上傳，AVI、WMV、FLV、MPEG、3GP 或 TS 會用 FFmpeg（如已安裝）轉成 MP4。你的 Brota 裡的人可以訂閱和觀看，沒有廣告。
 - 試用別人的演算法一週。它以簽署過的卡片分享，包含權重、滑桿、主題和規則，絕不包含觀看紀錄。
 - 把一個頻道變成一門課程：Brota 將頻道的影片從基礎到進階排序，並在每部影片後問你一個問題。
 - 可選的「使用 Google 登入」，只要在 `config.json` 中填入你自己的 Google 用戶端 ID。

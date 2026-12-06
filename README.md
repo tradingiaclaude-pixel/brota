@@ -28,6 +28,8 @@ Big platforms decide what you watch with an algorithm you can't see, and they ge
 - Skips sponsor segments, using the community data from [SponsorBlock](https://sponsor.ajay.app).
 - Stories from your channels.
 - Messages and groups with photos and voice notes for anyone on your local network. You only need a name: no account and no phone number. End-to-end encrypted.
+- Communities, like WhatsApp: several groups under one name, with an Announcements group where only admins write.
+- Your own channel, like YouTube: upload MP4, MOV, M4V, WebM, MKV or OGV as they are, and AVI, WMV, FLV, MPEG, 3GP or TS converted to MP4 with FFmpeg (if it's installed). People on your Brota subscribe and watch, with no ads.
 - Try someone else's algorithm for a week. It is shared as a signed card with weights, sliders, topics and rules, never your history.
 - Turn a channel into a course: Brota orders a channel's videos from basic to advanced and quizzes you after each one.
 - Optional "Sign in with Google" if you add your own Google client ID to `config.json`.

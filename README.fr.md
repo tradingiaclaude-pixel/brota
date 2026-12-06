@@ -28,6 +28,8 @@ Les grandes plateformes décident de ce que vous regardez avec un algorithme que
 - Saute les passages sponsorisés grâce aux données de la communauté [SponsorBlock](https://sponsor.ajay.app).
 - Stories de vos chaînes.
 - Messages et groupes avec photos et notes vocales pour toute personne de votre réseau local. Un prénom suffit : ni compte ni numéro de téléphone. Chiffrés de bout en bout.
+- Communautés, comme sur WhatsApp : plusieurs groupes sous un même nom, avec un groupe d'Annonces où seuls les administrateurs écrivent.
+- Votre propre chaîne, comme sur YouTube : mettez en ligne des MP4, MOV, M4V, WebM, MKV ou OGV tels quels, et des AVI, WMV, FLV, MPEG, 3GP ou TS convertis en MP4 avec FFmpeg (s'il est installé). Les personnes de votre Brota s'abonnent et regardent, sans publicité.
 - Essayer l'algorithme de quelqu'un d'autre pendant une semaine. Il se partage sous forme de carte signée avec les poids, les curseurs, les thèmes et les règles, jamais l'historique.
 - Transformer une chaîne en cours : Brota classe les vidéos d'une chaîne du plus simple au plus avancé et vous pose une question après chacune.
 - « Se connecter avec Google », facultatif, si vous ajoutez votre propre identifiant client Google dans `config.json`.

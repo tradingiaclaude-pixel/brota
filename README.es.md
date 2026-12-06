@@ -26,6 +26,8 @@ Las grandes plataformas deciden qué ves con un algoritmo que no puedes ver, y g
 - Salta los patrocinios dentro de los vídeos con los datos de la comunidad de [SponsorBlock](https://sponsor.ajay.app).
 - Historias de tus canales.
 - Mensajes y grupos con fotos y notas de voz para cualquiera de tu red local. Solo hace falta un nombre: ni cuenta ni número de teléfono. Cifrados de extremo a extremo.
+- Comunidades, como en WhatsApp: varios grupos bajo un nombre, con un grupo de Avisos en el que solo escriben los administradores.
+- Tu propio canal, como en YouTube: sube MP4, MOV, M4V, WebM, MKV u OGV tal cual, y AVI, WMV, FLV, MPEG, 3GP o TS pasados a MP4 con FFmpeg (si está instalado). La gente de tu Brota se suscribe y los ve, sin anuncios.
 - Probar el algoritmo de otra persona durante una semana. Se comparte como una tarjeta firmada con pesos, mandos, temas y reglas, nunca con el historial.
 - Convertir un canal en un curso: Brota ordena los vídeos de un canal de lo básico a lo avanzado y te hace una pregunta después de cada uno.
 - «Iniciar sesión con Google», opcional, si pones tu propio ID de cliente de Google en `config.json`.

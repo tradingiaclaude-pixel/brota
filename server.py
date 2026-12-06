@@ -130,7 +130,80 @@ def firma(alg):
     return hmac.new(clave().encode(), json.dumps(alg, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode(), hashlib.sha256).hexdigest()
 
 
-VERSION = "3.1.0"
+VERSION = "3.2.0"
+
+
+# --- Canales de Brota (como en YouTube): cada persona sube sus vídeos; los ven todos los de este Brota ---
+VIDEOS = {"mp4": "video/mp4", "m4v": "video/mp4", "mov": "video/mp4", "webm": "video/webm", "mkv": "video/x-matroska", "ogv": "video/ogg"}  # se ven tal cual
+CONVERTIR = {"avi", "wmv", "flv", "mpg", "3gp", "ts"}  # otros formatos que admite YouTube: se pasan a MP4 con FFmpeg, si está instalado
+BV = re.compile(r"^[0-9a-f]{24}\.(mp4|m4v|mov|webm|mkv|ogv)$")
+VIDEO_MAX = 4 << 30  # ponytail: 4 GB por vídeo; más allá, mejor subirlo comprimido
+FFMPEG = shutil.which("ffmpeg")
+SUBIDAS = {}  # archivo subido → quién lo subió (solo esa persona puede ponerlo en su canal)
+
+
+def tipo_video(c):
+    """Qué vídeo es de verdad, por sus primeros bytes y no por la extensión que dice tener."""
+    if c[4:8] in (b"ftyp", b"moov", b"mdat", b"wide", b"free", b"skip"):
+        return "3gp" if c[8:11] == b"3gp" else "mov" if c[8:12] == b"qt  " else "mp4"
+    if c.startswith(b"\x1aE\xdf\xa3"):
+        return "webm" if b"webm" in c[:64] else "mkv"
+    if c.startswith(b"OggS"):
+        return "ogv"
+    if c.startswith(b"RIFF") and c[8:11] == b"AVI":
+        return "avi"
+    if c.startswith(b"\x30\x26\xb2\x75\x8e\x66\xcf\x11"):
+        return "wmv"
+    if c.startswith(b"FLV"):
+        return "flv"
+    if c[:4] in (b"\x00\x00\x01\xba", b"\x00\x00\x01\xb3"):
+        return "mpg"
+    if c[:1] == b"\x47" and c[188:189] in (b"\x47", b""):
+        return "ts"
+    return None
+
+
+def poster_ffmpeg(video):  # una imagen del vídeo (al segundo 1) para su miniatura, si no la trae
+    name = secrets.token_hex(12) + ".jpg"
+    ruta = os.path.join(HOME, "media", name)
+    os.makedirs(os.path.dirname(ruta), exist_ok=True)
+    r = subprocess.run([FFMPEG, "-y", "-loglevel", "error", "-ss", "1", "-i", video, "-frames:v", "1", "-vf", "scale=640:-2", ruta],
+                       capture_output=True, timeout=120, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    return name if r.returncode == 0 and os.path.isfile(ruta) else ""
+
+
+def convertir(orig, vid):
+    """AVI, WMV, FLV, MPEG, 3GP, TS o un vídeo que el navegador no reproduce: a MP4 (H.264 + AAC), que se ve en cualquier sitio."""
+    dest = os.path.join(HOME, "videos", vid + ".mp4")
+    try:
+        r = subprocess.run([FFMPEG, "-y", "-loglevel", "error", "-i", orig, "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+                            "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", dest + ".tmp.mp4"],
+                           capture_output=True, timeout=6 * 3600, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        ok = r.returncode == 0 and os.path.isfile(dest + ".tmp.mp4")
+        if ok:
+            os.replace(dest + ".tmp.mp4", dest)
+    except (OSError, subprocess.SubprocessError):
+        ok = False
+    for f in (orig, dest + ".tmp.mp4"):
+        if os.path.isfile(f) and f != dest:
+            os.remove(f)
+    with DB_LOCK:
+        db = jload("canales_brota.json", {})
+        for ch in db.values():
+            for v in ch.get("videos", []):
+                if v["id"] == vid:
+                    v["estado"] = "listo" if ok else "error"
+                    if ok and not v.get("poster") and FFMPEG:
+                        v["poster"] = poster_ffmpeg(dest)
+        jsave("canales_brota.json", db)
+    SUBIDAS.setdefault(vid + ".mp4", {})["estado"] = "listo" if ok else "error"
+
+
+def canal_publico(sub, ch, users, yo):  # lo que ven los demás de un canal
+    return {"id": sub, "name": ch["name"], "desc": ch.get("desc", ""), "picture": users.get(sub, {}).get("picture", ""), "t": ch["t"],
+            "subs": len(ch.get("subs", {})), "suscrito": yo in ch.get("subs", {}), "mio": sub == yo,
+            "videos": sorted(ch.get("videos", []), key=lambda v: -v["t"])}
+
 
 
 # --- Registro de auditoría de sesiones: solo metadatos, nunca mensajes ni lo que se ve; se borra a los 90 días ---
@@ -641,7 +714,7 @@ class Handler(SimpleHTTPRequestHandler):
             if url.path == "/api/config":  # qué necesita saber la página: el botón de Google, quién eres, si administras y si eres invitado
                 u = self.me()
                 return self.json({"google": cfg().get("google_client_id", ""), "me": u, "admin": es_admin(u),
-                                  "guest": self.guest(),"nota": None if self.guest() else {"ruta": NOTA, "carpeta": os.path.isdir(os.path.dirname(NOTA))}, "red": "" if self.guest() else (f"http://{lan_ip()}:{RED_PORT}/" if "httpd" in LAN else "")})
+                                  "guest": self.guest(), "ffmpeg": bool(FFMPEG), "nota": None if self.guest() else {"ruta": NOTA, "carpeta": os.path.isdir(os.path.dirname(NOTA))}, "red": "" if self.guest() else (f"http://{lan_ip()}:{RED_PORT}/" if "httpd" in LAN else "")})
             if url.path == "/api/admin":  # el panel de administración, solo para los correos de config.json → admins
                 u = self.me()
                 if not es_admin(u):
@@ -652,6 +725,14 @@ class Handler(SimpleHTTPRequestHandler):
                                   "en_linea": sum(1 for t in list(SEEN.values()) if time.time() - t < 300)})
             if url.path == "/api/chat":
                 return self.chat_get(qs)
+            if url.path == "/api/comunidad":
+                return self.comunidad(None, qs.get("id"))
+            if url.path == "/api/canalb":
+                return self.canalb(None, qs.get("id"))
+            if url.path == "/api/subida":  # cómo va la conversión de un vídeo subido
+                return self.json(SUBIDAS.get(qs.get("id", ""), {}) if self.me() else {})
+            if url.path == "/api/bvideo":  # los vídeos de los canales de Brota, por trozos: así se puede avanzar y retroceder
+                return self.bvideo(qs.get("id", ""))
             if url.path == "/api/muro":
                 return self.muro(None)
             if url.path == "/api/media":  # fotos y notas de voz de los mensajes: solo para quien tiene perfil en este Brota
@@ -886,6 +967,10 @@ class Handler(SimpleHTTPRequestHandler):
                         l.append({"email": u["email"], "name": u["name"], "t": int(time.time() * 1000), "plus": bool(s.get("plus"))})
                         jsave("espera.json", l)
                 return self.json({"ok": True, "nuevo": nuevo, "name": u["name"], "puesto": next(i for i, x in enumerate(l) if x["email"] == u["email"]) + 1})
+            if path == "/api/comunidad":
+                return self.comunidad(s)
+            if path == "/api/canalb":
+                return self.canalb(s)
             if path == "/api/chat":
                 return self.chat_post(s)
             if path == "/api/algoritmo":  # firmar tu algoritmo para mandarlo, o comprobar que uno que te llega no se ha tocado
@@ -974,7 +1059,8 @@ class Handler(SimpleHTTPRequestHandler):
                 typing = [users.get(k, {}).get("name", "") for k, t in TYPING.get(qs["c"], {}).items() if k != u["sub"] and time.time() - t < 5]
                 return self.json({"msgs": self.visible(c, u["sub"])[-300:], "name": c.get("name", ""), "members": {k: self.person(users, k) for k in c["m"]},
                                   "read": {k: v for k, v in c["read"].items() if k != u["sub"] and users.get(k, {}).get("vistos")},  # los vistos, solo de quien los enseña
-                                  "typing": typing, "me": u["sub"]})
+                                  "typing": typing, "me": u["sub"],
+                                  "puedo": not c.get("solo_admin") or u["sub"] in jload("comunidades.json", {}).get(c.get("com"), {}).get("admins", [])})  # en Avisos, solo los administradores
         out = []
         for cid, c in db.items():
             msgs = self.visible(c, u["sub"])
@@ -991,8 +1077,8 @@ class Handler(SimpleHTTPRequestHandler):
 
     @staticmethod
     def visible(c, sub):  # lo tuyo siempre; lo de los demás, cuando llega su hora de entrega
-        now = time.time() * 1000
-        return [m for m in c["msgs"] if m["f"] == sub or m.get("d", {}).get(sub, 0) <= now]
+        now, desde = time.time() * 1000, c.get("desde", {}).get(sub, 0)  # desde: cuándo entró esa persona (comunidades)
+        return [m for m in c["msgs"] if (m["f"] == sub or m.get("d", {}).get(sub, 0) <= now) and m["t"] >= desde]
 
     @staticmethod
     def save_media(data_url, kind):
@@ -1092,6 +1178,8 @@ class Handler(SimpleHTTPRequestHandler):
                             os.remove(os.path.join(HOME, "media", f))
                     m.update(x="", v=None, img=None, aud=None, e=None, alg=None, r={}, **{"del": True})
             elif e:
+                if c.get("solo_admin") and u["sub"] not in jload("comunidades.json", {}).get(c.get("com"), {}).get("admins", []):
+                    raise ValueError("En Avisos solo escriben los administradores de la comunidad")
                 c["msgs"].append({"id": (c["msgs"][-1]["id"] + 1) if c["msgs"] else 1, "f": u["sub"], "t": now, "e": e,
                                   "img": img, "aud": aud, "dur": min(int(s.get("dur") or 0), 600) if aud else None,
                                   "q": s.get("q") if find(s.get("q")) else None})
@@ -1105,6 +1193,209 @@ class Handler(SimpleHTTPRequestHandler):
         return self.json({"ok": True, "c": cid})
 
     # --- Publicaciones (como en X): frases de hasta 280 letras para todos los de este Brota, con vídeo, me gusta, republicar y respuestas ---
+    # --- Comunidades (como en WhatsApp): varios grupos bajo un nombre, con un grupo de Avisos en el que solo escriben los administradores ---
+    def comunidad(self, s, cid=None):
+        u = self.me()
+        if not u:
+            return self.send_error(401)
+        yo, now = u["sub"], int(time.time() * 1000)
+        with DB_LOCK:
+            db, chats, users = jload("comunidades.json", {}), jload("chat.json", {}), jload("usuarios.json", {})
+            if s is not None:
+                k = next((x for x in ("crear", "añadir", "grupo", "unirse", "salir") if x in s), None)
+                a = s.get(k) if k else None
+                com = db.get(str(a.get("id") if isinstance(a, dict) else a or ""))
+                if k == "crear":
+                    a = a if isinstance(a, dict) else {}
+                    name = re.sub(r"\s+", " ", str(a.get("name", ""))).strip()[:60]
+                    if not name:
+                        raise ValueError("Ponle un nombre a la comunidad")
+                    gente = [x for x in dict.fromkeys(a.get("members") or []) if x in users and x != yo][:1000]
+                    cid, aid = secrets.token_hex(8), secrets.token_hex(8)
+                    chats[aid] = {"m": [yo, *gente], "name": f"{name} · Avisos", "msgs": [], "read": {}, "t": now, "by": yo, "com": cid, "solo_admin": True}
+                    db[cid] = {"name": name, "desc": str(a.get("desc", "")).strip()[:500], "admins": [yo], "m": [yo, *gente], "grupos": [], "avisos": aid, "t": now, "by": yo}
+                elif not com or yo not in com["m"]:
+                    return self.send_error(404)
+                elif k == "añadir":
+                    if yo not in com["admins"]:
+                        raise ValueError("Solo los administradores añaden personas")
+                    nuevos = [x for x in dict.fromkeys(a.get("members") or []) if x in users and x not in com["m"]]
+                    com["m"] += nuevos
+                    av = chats.get(com["avisos"])
+                    if av:
+                        av["m"] += [x for x in nuevos if x not in av["m"]]
+                        av.setdefault("desde", {}).update({x: now for x in nuevos})
+                elif k == "grupo":
+                    if yo not in com["admins"]:
+                        raise ValueError("Solo los administradores crean grupos en la comunidad")
+                    name = re.sub(r"\s+", " ", str(a.get("name", ""))).strip()[:60]
+                    if not name:
+                        raise ValueError("Ponle un nombre al grupo")
+                    g = secrets.token_hex(8)
+                    chats[g] = {"m": [yo], "name": name, "msgs": [], "read": {}, "t": now, "by": yo, "com": a["id"]}
+                    com["grupos"].append(g)
+                elif k == "unirse":
+                    g = chats.get(str(a.get("c", "")))
+                    if not g or a.get("c") not in com["grupos"]:
+                        return self.send_error(404)
+                    if yo not in g["m"]:
+                        g["m"].append(yo)
+                        g.setdefault("desde", {})[yo] = now  # los mensajes de antes ni se ven ni se cifraron para ti
+                elif k == "salir":
+                    com["m"] = [x for x in com["m"] if x != yo]
+                    com["admins"] = [x for x in com["admins"] if x != yo] or com["m"][:1]  # nunca se queda sin administrador
+                    for g in [com["avisos"], *com["grupos"]]:
+                        if g in chats:
+                            chats[g]["m"] = [x for x in chats[g]["m"] if x != yo]
+                    if not com["m"]:
+                        db.pop(a, None)
+                else:
+                    raise ValueError("No sé qué hacer con eso")
+                jsave("comunidades.json", db)
+                jsave("chat.json", chats)
+                if k == "crear":
+                    return self.json({"ok": True, "id": cid})
+            out = []
+            for i, com in db.items():
+                if yo in com["m"] and (not cid or cid == i):
+                    out.append({"id": i, "name": com["name"], "desc": com.get("desc", ""), "n": len(com["m"]), "admin": yo in com["admins"], "avisos": com["avisos"],
+                                "grupos": [{"c": g, "name": chats[g].get("name", ""), "n": len(chats[g]["m"]), "dentro": yo in chats[g]["m"]} for g in com["grupos"] if g in chats],
+                                "gente": {x: self.person(users, x) for x in com["m"]} if cid else {}})
+        return self.json(out[0] if cid and out else out if not cid else {"error": "No eres de esa comunidad"}, 200 if out or not cid else 404)
+
+    # --- Tu canal (como en YouTube): crear el canal, poner los vídeos subidos, suscribirse, contar visitas, borrar ---
+    def canalb(self, s, cid=None):
+        u = self.me()
+        if not u:
+            return self.send_error(401)
+        yo, now = u["sub"], int(time.time() * 1000)
+        quitar = []
+        with DB_LOCK:
+            db, users = jload("canales_brota.json", {}), jload("usuarios.json", {})
+            if s is not None:
+                mio = db.get(yo)
+                if isinstance(s.get("crear"), dict):  # crear o cambiar tu canal
+                    name = re.sub(r"\s+", " ", str(s["crear"].get("name", ""))).strip()[:60]
+                    if not name:
+                        raise ValueError("Ponle un nombre a tu canal")
+                    db[yo] = {**(mio or {"t": now, "videos": [], "subs": {}}), "name": name, "desc": str(s["crear"].get("desc", "")).strip()[:1000]}
+                elif isinstance(s.get("video"), dict):  # poner en tu canal un vídeo que acabas de subir
+                    v = s["video"]
+                    archivo = str(v.get("archivo", ""))
+                    if not mio:
+                        raise ValueError("Crea antes tu canal")
+                    if SUBIDAS.get(archivo, {}).get("sub") != yo:
+                        raise ValueError("Ese vídeo no lo has subido tú")
+                    titulo = re.sub(r"\s+", " ", str(v.get("title", ""))).strip()[:100]
+                    if not titulo:
+                        raise ValueError("Ponle un título al vídeo")
+                    poster = self.save_media(v["poster"], "img") if v.get("poster") else ""
+                    if not poster and FFMPEG and SUBIDAS[archivo].get("estado") == "listo":
+                        poster = poster_ffmpeg(os.path.join(HOME, "videos", archivo))
+                    mio["videos"].append({"id": archivo.split(".")[0], "archivo": archivo, "title": titulo, "desc": str(v.get("desc", "")).strip()[:5000],
+                                          "poster": poster, "dur": min(max(int(v.get("dur") or 0), 0), 86400), "t": now, "vistas": 0,
+                                          "estado": SUBIDAS[archivo].get("estado", "listo")})
+                    SUBIDAS[archivo]["en_canal"] = True
+                elif "borrar" in s:  # borrar un vídeo tuyo: también sus archivos
+                    v = next((x for x in (mio or {}).get("videos", []) if x["id"] == s["borrar"]), None)
+                    if v:
+                        mio["videos"].remove(v)
+                        quitar += [os.path.join(HOME, "videos", v["archivo"]), os.path.join(HOME, "media", v["poster"]) if v.get("poster") else ""]
+                elif "suscribir" in s:  # suscribirse o dejarlo
+                    ch = db.get(str(s["suscribir"]))
+                    if not ch or s["suscribir"] == yo:
+                        raise ValueError("Ese canal no existe")
+                    subs = ch.setdefault("subs", {})
+                    subs.pop(yo) if yo in subs else subs.__setitem__(yo, now)
+                elif isinstance(s.get("visto"), list) and len(s["visto"]) == 2:  # una visita más
+                    v = next((x for x in db.get(str(s["visto"][0]), {}).get("videos", []) if x["id"] == s["visto"][1]), None)
+                    if v:
+                        v["vistas"] += 1
+                else:
+                    raise ValueError("No sé qué hacer con eso")
+                jsave("canales_brota.json", db)
+            out = [canal_publico(k, ch, users, yo) for k, ch in db.items() if not cid or k == cid]
+        for f in quitar:
+            if f and os.path.isfile(f):
+                os.remove(f)
+        if cid:
+            return self.json(out[0] if out else {"id": cid, "nuevo": True, "mio": cid == yo, "ffmpeg": bool(FFMPEG)})
+        return self.json(sorted(out, key=lambda c: -max([v["t"] for v in c["videos"]] or [c["t"]])))
+
+    def bvideo(self, name):
+        ruta = os.path.join(HOME, "videos", name)
+        if not self.me() or not BV.match(name) or not os.path.isfile(ruta):
+            return self.send_error(404)
+        size = os.path.getsize(ruta)
+        m = re.match(r"bytes=(\d*)-(\d*)", self.headers.get("Range") or "")
+        a, b = (int(m[1]), min(int(m[2]) if m[2] else size - 1, size - 1)) if m and m[1] else (max(0, size - int(m[2])), size - 1) if m and m[2] else (0, size - 1)
+        if a > b:
+            return self.send_error(416)
+        self.send_response(206 if m else 200)
+        self.send_header("Content-Type", VIDEOS[name.rsplit(".", 1)[1]]); self.send_header("Accept-Ranges", "bytes"); self.send_header("Content-Length", b - a + 1)
+        if m:
+            self.send_header("Content-Range", f"bytes {a}-{b}/{size}")
+        self.end_headers()
+        with open(ruta, "rb") as f:
+            f.seek(a)
+            quedan = b - a + 1
+            while quedan > 0:
+                trozo = f.read(min(1 << 20, quedan))
+                if not trozo:
+                    break
+                try:
+                    self.wfile.write(trozo)
+                except OSError:
+                    break  # el reproductor ya no quería ese trozo (saltó a otro punto)
+                quedan -= len(trozo)
+
+    def do_PUT(self):
+        """Subir un vídeo a tu canal. El archivo va tal cual, sin JSON; PUT obliga al navegador a preguntar antes desde otra web, así que solo puede subir Brota."""
+        if not self.host_ok() or not self.same_site() or urlparse(self.path).path != "/api/subir":
+            return self.send_error(403)
+        u = self.me()
+        if not u:
+            return self.send_error(401)
+        try:
+            n = int(self.headers.get("Content-Length") or -1)
+        except ValueError:
+            n = -1
+        if not 0 < n <= VIDEO_MAX:
+            return self.json({"error": "El vídeo tiene que pesar menos de 4 GB"}, 413)
+        os.makedirs(os.path.join(HOME, "videos"), exist_ok=True)
+        vid = secrets.token_hex(12)
+        tmp = os.path.join(HOME, "videos", vid + ".subiendo")
+        try:
+            cabeza, quedan = b"", n
+            with open(tmp, "wb") as f:
+                while quedan:
+                    trozo = self.rfile.read(min(1 << 20, quedan))
+                    if not trozo:
+                        raise ValueError("La subida se ha cortado")
+                    if len(cabeza) < 256:
+                        cabeza += trozo[:256 - len(cabeza)]
+                    f.write(trozo)
+                    quedan -= len(trozo)
+            tipo = tipo_video(cabeza)
+            if not tipo:
+                raise ValueError("Ese archivo no es un vídeo que Brota entienda: MP4, MOV, M4V, WebM, MKV, OGV, AVI, WMV, FLV, MPEG, 3GP o TS")
+            convertir_ya = tipo in CONVERTIR or "convertir=1" in (urlparse(self.path).query or "")  # o el navegador avisó de que no lo reproduce
+            if convertir_ya and not FFMPEG:
+                raise ValueError(f"Este vídeo ({tipo.upper()}) hay que pasarlo a MP4 y para eso hace falta FFmpeg (ffmpeg.org). Instálalo o súbelo en MP4.")
+            if convertir_ya:
+                orig = os.path.join(HOME, "videos", vid + ".orig")
+                os.replace(tmp, orig)
+                SUBIDAS[vid + ".mp4"] = {"sub": u["sub"], "estado": "convirtiendo"}
+                threading.Thread(target=convertir, args=(orig, vid), daemon=True).start()
+                return self.json({"ok": True, "archivo": vid + ".mp4", "estado": "convirtiendo"})
+            os.replace(tmp, os.path.join(HOME, "videos", f"{vid}.{tipo}"))
+            SUBIDAS[f"{vid}.{tipo}"] = {"sub": u["sub"], "estado": "listo"}
+            return self.json({"ok": True, "archivo": f"{vid}.{tipo}", "estado": "listo"})
+        except ValueError as e:
+            if os.path.isfile(tmp):
+                os.remove(tmp)
+            return self.json({"error": str(e)}, 400)
+
     def muro(self, s):
         u = self.me()
         if not u:

@@ -28,6 +28,8 @@ Große Plattformen entscheiden mit einem Algorithmus, den du nicht siehst, was d
 - Überspringt Sponsorenabschnitte mit den Community-Daten von [SponsorBlock](https://sponsor.ajay.app).
 - Storys deiner Kanäle.
 - Nachrichten und Gruppen mit Fotos und Sprachnachrichten für alle in deinem lokalen Netzwerk. Ein Name reicht: kein Konto, keine Telefonnummer. Ende-zu-Ende-verschlüsselt.
+- Communitys wie bei WhatsApp: mehrere Gruppen unter einem Namen, mit einer Gruppe „Ankündigungen“, in der nur Admins schreiben.
+- Dein eigener Kanal wie bei YouTube: Lade MP4, MOV, M4V, WebM, MKV oder OGV direkt hoch und AVI, WMV, FLV, MPEG, 3GP oder TS, die mit FFmpeg (falls installiert) in MP4 umgewandelt werden. Die Leute in deinem Brota abonnieren und schauen zu, ohne Werbung.
 - Den Algorithmus einer anderen Person eine Woche lang ausprobieren. Er wird als signierte Karte mit Gewichten, Reglern, Themen und Regeln geteilt, nie mit dem Verlauf.
 - Einen Kanal in einen Kurs verwandeln: Brota ordnet die Videos eines Kanals von einfach bis fortgeschritten und stellt dir nach jedem eine Frage.
 - Optional „Mit Google anmelden“, wenn du deine eigene Google-Client-ID in `config.json` einträgst.
