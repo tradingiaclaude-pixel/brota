@@ -38,7 +38,10 @@ VID = re.compile(r"^[\w-]{11}$")
 CHAN = re.compile(r"^(UC[\w-]{22}|@[\w.\-]{1,100})$")
 DB_LOCK = threading.Lock()  # ponytail: un candado para todos los archivos JSON; basta mientras sean cientos de usuarios, no miles
 SEEN, TYPING, NUEVOS = {}, {}, {}  # NUEVOS: perfiles creados por IP en la última hora. En memoria: cuándo se vio a cada persona («en línea») y quién escribe en cada conversación
-MEDIA = re.compile(r"^[0-9a-f]{24}\.(jpg|png|webp|webm|ogg|m4a)$")
+MEDIA = re.compile(r"^[0-9a-f]{24}\.(jpg|png|webp|webm|ogg|m4a|bin)$")  # .bin: foto o nota de voz cifrada de extremo a extremo
+B64 = re.compile(r"^[A-Za-z0-9+/]*={0,2}$")
+DEV = re.compile(r"^[0-9a-f]{16}$")  # el ID de la clave de un dispositivo
+CLAVE_PUB = re.compile(r"^[A-Za-z0-9_-]{43}$")  # una coordenada de una clave pública P-256 (base64url)
 MAGIC = {b"\xff\xd8\xff": "jpg", b"\x89PNG": "png", b"RIFF": "webp", b"\x1aE\xdf\xa3": "webm", b"OggS": "ogg"}
 
 
@@ -127,7 +130,7 @@ def firma(alg):
     return hmac.new(clave().encode(), json.dumps(alg, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode(), hashlib.sha256).hexdigest()
 
 
-VERSION = "3.0.0"
+VERSION = "3.1.0"
 
 
 # --- Registro de auditoría de sesiones: solo metadatos, nunca mensajes ni lo que se ve; se borra a los 90 días ---
@@ -658,7 +661,7 @@ class Handler(SimpleHTTPRequestHandler):
                 with open(os.path.join(HOME, "media", name), "rb") as f:
                     body = f.read()
                 self.send_response(200)
-                self.send_header("Content-Type", {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp", "webm": "audio/webm", "ogg": "audio/ogg", "m4a": "audio/mp4"}[name.rsplit(".", 1)[1]])
+                self.send_header("Content-Type", {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp", "webm": "audio/webm", "ogg": "audio/ogg", "m4a": "audio/mp4", "bin": "application/octet-stream"}[name.rsplit(".", 1)[1]])
                 self.send_header("Content-Length", len(body)); self.end_headers(); self.wfile.write(body)
                 return
             if url.path == "/api/img":
@@ -765,7 +768,7 @@ class Handler(SimpleHTTPRequestHandler):
             auditar("sesion_inicio", usuario=sub, ip=self.client_address[0])
         except Exception:
             pass
-        return f"brota={tok}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000"
+        return f"brota={tok}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000" + ("; Secure" if cfg().get("web") else "")  # en la web pública (HTTPS), solo por HTTPS
 
     def do_POST(self):
         path = urlparse(self.path).path
@@ -811,6 +814,19 @@ class Handler(SimpleHTTPRequestHandler):
                     vieja = vieja.rsplit("id=", 1)[-1]
                     if MEDIA.match(vieja) and os.path.isfile(os.path.join(HOME, "media", vieja)):
                         os.remove(os.path.join(HOME, "media", vieja))  # la foto anterior no se queda ocupando disco
+                    return self.json({"me": users[u["sub"]]})
+                if isinstance(s.get("clave"), dict):  # la clave pública de este dispositivo para el cifrado de extremo a extremo (la privada no sale de él)
+                    u, k = self.me(), s["clave"]
+                    if not u:
+                        raise ValueError("Elige antes tu nombre")
+                    if not (DEV.match(str(k.get("id", ""))) and CLAVE_PUB.match(str(k.get("x", ""))) and CLAVE_PUB.match(str(k.get("y", "")))):
+                        raise ValueError("Esa clave no vale")
+                    with DB_LOCK:
+                        users = jload("usuarios.json", {})
+                        cl = users[u["sub"]].setdefault("claves", {})
+                        cl[k["id"]] = {"x": k["x"], "y": k["y"], "t": int(time.time() * 1000)}
+                        users[u["sub"]]["claves"] = dict(sorted(cl.items(), key=lambda kv: -kv[1]["t"])[:8])  # ponytail: 8 dispositivos por persona
+                        jsave("usuarios.json", users)
                     return self.json({"me": users[u["sub"]]})
                 if isinstance(s.get("mensajes"), dict):  # mensajes sin presión: horas de entrega, «en línea» y vistos (apagados de fábrica)
                     u, m = self.me(), s["mensajes"]
@@ -935,6 +951,7 @@ class Handler(SimpleHTTPRequestHandler):
         v = users.get(sub, {})
         n = v.get("nota") or {}  # la nota solo se enseña sus primeras 24 horas
         return {"sub": sub, "name": v.get("name") or "Alguien", "picture": v.get("picture", ""), "t": v.get("t", 0),
+                "claves": {k: {"x": c["x"], "y": c["y"]} for k, c in (v.get("claves") or {}).items()},  # públicas: para cifrarle los mensajes
                 "online": bool(v.get("presencia")) and time.time() - SEEN.get(sub, 0) < 60,  # «en línea», solo si esa persona lo enseña
                 "nota": n.get("x", "") if time.time() * 1000 - n.get("t", 0) < 864e5 else ""}
 
@@ -968,6 +985,7 @@ class Handler(SimpleHTTPRequestHandler):
                             "picture": "" if c.get("name") else (others[0]["picture"] if others else ""), "online": not c.get("name") and others and others[0]["online"],
                             "nota": "" if c.get("name") or not others else others[0]["nota"],
                             "last": last, "lastFrom": users.get(last.get("f"), {}).get("name", ""),
+                            "fk": self.person(users, last["f"])["claves"] if last.get("f") else {},  # para descifrar la vista previa en el dispositivo
                             "unread": sum(1 for m in msgs if m["f"] != u["sub"] and max(m["t"], m.get("d", {}).get(u["sub"], 0)) > seen and not m.get("del"))})
         return self.json(sorted(out, key=lambda x: -x["last"]["t"]))
 
@@ -980,6 +998,14 @@ class Handler(SimpleHTTPRequestHandler):
     def save_media(data_url, kind):
         """Foto o nota de voz que llega como data: URL. Se comprueba qué es de verdad por sus primeros bytes, no por lo que dice ser."""
         raw = base64.b64decode(str(data_url).split(",", 1)[-1], validate=False)
+        if kind == "enc":  # cifrado en el dispositivo de quien lo manda: aquí solo se comprueba el tamaño
+            if not raw or len(raw) > (3 << 20) + 64:
+                raise ValueError("Ese archivo no vale: fotos y notas de voz de 3 MB como mucho")
+            name = secrets.token_hex(12) + ".bin"
+            os.makedirs(os.path.join(HOME, "media"), exist_ok=True)
+            with open(os.path.join(HOME, "media", name), "wb") as f:
+                f.write(raw)
+            return name
         ext = next((e for sig, e in MAGIC.items() if raw.startswith(sig)), None)
         if ext == "webp" and raw[8:12] != b"WEBP":
             ext = None
@@ -1001,18 +1027,32 @@ class Handler(SimpleHTTPRequestHandler):
             c = jload("chat.json", {}).get(str(s.get("c", "")))
             if not c or u["sub"] not in c["m"]:
                 return self.send_error(404)
-        img = self.save_media(s["img"], "img") if s.get("img") else None  # fuera del candado: escribir el archivo puede tardar
-        aud = self.save_media(s["aud"], "aud") if s.get("aud") else None
+        cif = isinstance(s.get("e"), dict)  # «e» de texto es el emoji de una reacción; un objeto, el mensaje cifrado
+        if s.get("x") or s.get("v") or s.get("alg") or ((s.get("img") or s.get("aud")) and not cif):
+            raise ValueError("Los mensajes van cifrados de extremo a extremo: recarga Brota para enviar")
+        e = self.cifrado(s["e"]) if cif else None
+        img = self.save_media(s["img"], "enc") if s.get("img") else None  # fuera del candado: escribir el archivo puede tardar
+        aud = self.save_media(s["aud"], "enc") if s.get("aud") else None
         try:
-            return self._chat_post(s, u, img, aud)
+            return self._chat_post(s, u, img, aud, e)
         except Exception:
             for f in (img, aud):  # si el mensaje no se guarda, sus archivos tampoco se quedan
                 if f and os.path.isfile(os.path.join(HOME, "media", f)):
                     os.remove(os.path.join(HOME, "media", f))
             raise
 
-    def _chat_post(self, s, u, img, aud):
-        alg = s["alg"] if isinstance(s.get("alg"), dict) and isinstance(s["alg"].get("alg"), dict) and len(json.dumps(s["alg"])) < 4000 else None
+    @staticmethod
+    def cifrado(e):
+        """Lo único que el servidor ve de un mensaje: el texto cifrado (AES-256-GCM) y su clave envuelta para cada dispositivo.
+        El texto, las fotos, las notas de voz, el vídeo compartido y el algoritmo van dentro, y solo los descifran los de la conversación."""
+        ok = (isinstance(e, dict) and e.get("v") == 1 and DEV.match(str(e.get("d", ""))) and len(str(e.get("iv", ""))) == 16 and B64.match(e["iv"])
+              and B64.match(str(e.get("ct", ""))) and 0 < len(e["ct"]) <= 80000 and isinstance(e.get("k"), dict) and 0 < len(e["k"]) <= 2000
+              and all(DEV.match(str(d)) and isinstance(w, str) and len(w) == 80 and B64.match(w) for d, w in e["k"].items()))
+        if not ok:
+            raise ValueError("Ese mensaje cifrado no vale")
+        return {"v": 1, "d": e["d"], "iv": e["iv"], "ct": e["ct"], "k": dict(e["k"])}
+
+    def _chat_post(self, s, u, img, aud, e):
         with DB_LOCK:
             db, users = jload("chat.json", {}), jload("usuarios.json", {})
             now = int(time.time() * 1000)
@@ -1047,12 +1087,12 @@ class Handler(SimpleHTTPRequestHandler):
             elif "del" in s:  # borrar para todos: solo los tuyos
                 m = find(s["del"])
                 if m and m["f"] == u["sub"]:
-                    m.update(x="", v=None, img=None, aud=None, r={}, **{"del": True})
-            elif s.get("x") or s.get("v") or img or aud or alg:
-                v = s.get("v") if isinstance(s.get("v"), dict) and VID.match(str(s["v"].get("id", ""))) else None
-                c["msgs"].append({"id": (c["msgs"][-1]["id"] + 1) if c["msgs"] else 1, "f": u["sub"], "t": now,
-                                  "x": str(s.get("x", ""))[:2000] or ("Te mando mi algoritmo de Brota" if alg else ""), "alg": alg,
-                                  "v": {k: str(v.get(k, ""))[:200] for k in ("id", "title", "channel")} if v else None,
+                    for f in (m.get("img"), m.get("aud")):  # sus fotos y notas de voz se borran del disco, no solo del chat
+                        if f and MEDIA.match(f) and os.path.isfile(os.path.join(HOME, "media", f)):
+                            os.remove(os.path.join(HOME, "media", f))
+                    m.update(x="", v=None, img=None, aud=None, e=None, alg=None, r={}, **{"del": True})
+            elif e:
+                c["msgs"].append({"id": (c["msgs"][-1]["id"] + 1) if c["msgs"] else 1, "f": u["sub"], "t": now, "e": e,
                                   "img": img, "aud": aud, "dur": min(int(s.get("dur") or 0), 600) if aud else None,
                                   "q": s.get("q") if find(s.get("q")) else None})
                 d = {k: next_batch(users[k]["lotes"]) for k in c["m"] if k != u["sub"] and users.get(k, {}).get("lotes")}
@@ -1128,6 +1168,8 @@ class Handler(SimpleHTTPRequestHandler):
 
     def end_headers(self):
         self.send_header("Cache-Control", "no-cache")  # que el navegador coja siempre la última versión
+        self.send_header("X-Content-Type-Options", "nosniff")  # un archivo subido nunca se toma por una página: así no puede robar las claves de cifrado
+        self.send_header("Content-Security-Policy", "frame-ancestors 'self'")  # otra web no puede meter Brota en un marco para engañar a quien lo usa
         super().end_headers()
 
     def log_message(self, *a):

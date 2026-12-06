@@ -25,7 +25,7 @@ Las grandes plataformas deciden qué ves con un algoritmo que no puedes ver, y g
 - Inicio, búsqueda (también por voz), suscripciones, Shorts, listas y «Seguir viendo».
 - Salta los patrocinios dentro de los vídeos con los datos de la comunidad de [SponsorBlock](https://sponsor.ajay.app).
 - Historias de tus canales.
-- Mensajes y grupos con fotos y notas de voz para cualquiera de tu red local. Solo hace falta un nombre: ni cuenta ni número de teléfono.
+- Mensajes y grupos con fotos y notas de voz para cualquiera de tu red local. Solo hace falta un nombre: ni cuenta ni número de teléfono. Cifrados de extremo a extremo.
 - Probar el algoritmo de otra persona durante una semana. Se comparte como una tarjeta firmada con pesos, mandos, temas y reglas, nunca con el historial.
 - Convertir un canal en un curso: Brota ordena los vídeos de un canal de lo básico a lo avanzado y te hace una pregunta después de cada uno.
 - «Iniciar sesión con Google», opcional, si pones tu propio ID de cliente de Google en `config.json`.
@@ -130,7 +130,7 @@ Otros dispositivos de tu red pueden abrir Brota desde el navegador si lo activas
 
 - Brota no tiene relación con YouTube ni con Google. Lee las páginas públicas de YouTube con yt-dlp. Eres responsable de usarlo según las condiciones de servicio de YouTube y las leyes de donde vivas.
 - Las búsquedas sí llegan a YouTube, aunque sin tu cuenta.
-- Los mensajes se guardan sin cifrar en el ordenador donde funciona Brota. Quien administra ese equipo puede leerlos.
+- Los mensajes, las fotos y las notas de voz van cifrados de extremo a extremo: quien lleva el Brota que usas ve quién escribe a quién y cuándo, pero no lo que dices. La clave vive en tu dispositivo; guarda una copia con contraseña en Mensajes. Los mensajes de antes de la 3.0 siguen sin cifrar.
 
 ## Privacidad y datos
 

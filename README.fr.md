@@ -27,7 +27,7 @@ Les grandes plateformes décident de ce que vous regardez avec un algorithme que
 - Accueil, recherche (aussi à la voix), abonnements, Shorts, listes et « Seguir viendo » (reprendre la lecture).
 - Saute les passages sponsorisés grâce aux données de la communauté [SponsorBlock](https://sponsor.ajay.app).
 - Stories de vos chaînes.
-- Messages et groupes avec photos et notes vocales pour toute personne de votre réseau local. Un prénom suffit : ni compte ni numéro de téléphone.
+- Messages et groupes avec photos et notes vocales pour toute personne de votre réseau local. Un prénom suffit : ni compte ni numéro de téléphone. Chiffrés de bout en bout.
 - Essayer l'algorithme de quelqu'un d'autre pendant une semaine. Il se partage sous forme de carte signée avec les poids, les curseurs, les thèmes et les règles, jamais l'historique.
 - Transformer une chaîne en cours : Brota classe les vidéos d'une chaîne du plus simple au plus avancé et vous pose une question après chacune.
 - « Se connecter avec Google », facultatif, si vous ajoutez votre propre identifiant client Google dans `config.json`.
@@ -81,7 +81,7 @@ Les autres appareils de votre réseau peuvent ouvrir Brota dans leur navigateur 
 
 - Brota n'est pas lié à YouTube ni à Google. Il lit les pages publiques de YouTube avec yt-dlp. Vous êtes responsable de l'utiliser conformément aux conditions d'utilisation de YouTube et aux lois de votre pays.
 - Les recherches arrivent quand même à YouTube, sans votre compte.
-- Les messages sont enregistrés sans chiffrement sur l'ordinateur où tourne Brota. La personne qui administre cet ordinateur peut les lire.
+- Les messages, les photos et les notes vocales sont chiffrés de bout en bout : la personne qui fait tourner le Brota que vous utilisez voit qui écrit à qui et quand, mais pas ce que vous dites. La clé reste sur votre appareil ; gardez-en une copie protégée par mot de passe dans Messages. Les messages d'avant la 3.0 restent non chiffrés.
 
 ## Confidentialité et données
 

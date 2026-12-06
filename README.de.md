@@ -27,7 +27,7 @@ Große Plattformen entscheiden mit einem Algorithmus, den du nicht siehst, was d
 - Startseite, Suche (auch per Sprache), Abos, Shorts, Playlists und „Seguir viendo“ (weiterschauen).
 - Überspringt Sponsorenabschnitte mit den Community-Daten von [SponsorBlock](https://sponsor.ajay.app).
 - Storys deiner Kanäle.
-- Nachrichten und Gruppen mit Fotos und Sprachnachrichten für alle in deinem lokalen Netzwerk. Ein Name reicht: kein Konto, keine Telefonnummer.
+- Nachrichten und Gruppen mit Fotos und Sprachnachrichten für alle in deinem lokalen Netzwerk. Ein Name reicht: kein Konto, keine Telefonnummer. Ende-zu-Ende-verschlüsselt.
 - Den Algorithmus einer anderen Person eine Woche lang ausprobieren. Er wird als signierte Karte mit Gewichten, Reglern, Themen und Regeln geteilt, nie mit dem Verlauf.
 - Einen Kanal in einen Kurs verwandeln: Brota ordnet die Videos eines Kanals von einfach bis fortgeschritten und stellt dir nach jedem eine Frage.
 - Optional „Mit Google anmelden“, wenn du deine eigene Google-Client-ID in `config.json` einträgst.
@@ -81,7 +81,7 @@ Andere Geräte in deinem Netzwerk können Brota im Browser öffnen, wenn du das 
 
 - Brota hat nichts mit YouTube oder Google zu tun. Es liest öffentliche YouTube-Seiten mit yt-dlp. Du bist dafür verantwortlich, es im Einklang mit den Nutzungsbedingungen von YouTube und den Gesetzen deines Landes zu verwenden.
 - Suchanfragen erreichen YouTube trotzdem, nur ohne dein Konto.
-- Nachrichten werden unverschlüsselt auf dem Computer gespeichert, auf dem Brota läuft. Wer diesen Computer verwaltet, kann sie lesen.
+- Nachrichten, Fotos und Sprachnachrichten sind Ende-zu-Ende-verschlüsselt: Wer das Brota betreibt, das du nutzt, sieht, wer wem wann schreibt, aber nicht, was du schreibst. Der Schlüssel bleibt auf deinem Gerät; speichere unter Nachrichten eine passwortgeschützte Kopie. Nachrichten von vor 3.0 bleiben unverschlüsselt.
 
 ## Datenschutz und Daten
 

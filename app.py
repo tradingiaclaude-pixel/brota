@@ -56,7 +56,7 @@ def instalar():
         powershell(f"$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{q(lnk)}');$s.TargetPath='{q(EXE_DESTINO)}';"
                    f"$s.WorkingDirectory='{q(DESTINO)}';$s.IconLocation='{q(EXE_DESTINO)},0';$s.Description='{q(DESCRIPCION)}';$s.Save()")
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, CLAVE) as k:
-        for nombre, valor in {"DisplayName": APP, "DisplayIcon": EXE_DESTINO, "Publisher": "Brota", "DisplayVersion": "3.0.0",
+        for nombre, valor in {"DisplayName": APP, "DisplayIcon": EXE_DESTINO, "Publisher": "Brota", "DisplayVersion": "3.1.0",
                               "InstallLocation": DESTINO, "UninstallString": f'"{EXE_DESTINO}" --desinstalar'}.items():
             winreg.SetValueEx(k, nombre, 0, winreg.REG_SZ, valor)
         winreg.SetValueEx(k, "EstimatedSize", 0, winreg.REG_DWORD, os.path.getsize(EXE_DESTINO) // 1024)
@@ -95,6 +95,7 @@ def abrir():
     url = f"http://localhost:{port}/"
     try:
         import webview
+        webview.settings["ALLOW_DOWNLOADS"] = True  # «Descargar tus datos» y la copia de la clave de cifrado se guardan como archivos
         webview.create_window(APP, url, width=1440, height=900, min_size=(900, 600), background_color="#000000")
         webview.start(private_mode=False, storage_path=os.path.join(server.HOME, "ventana"))  # guarda ajustes y «Seguir viendo»
     except Exception:  # sin ventana (un Linux sin pywebview o sin GTK/Qt): Brota en el navegador de siempre

@@ -27,7 +27,7 @@ Big platforms decide what you watch with an algorithm you can't see, and they ge
 - Home feed, search (also by voice), subscriptions, Shorts, playlists and "Continue watching".
 - Skips sponsor segments, using the community data from [SponsorBlock](https://sponsor.ajay.app).
 - Stories from your channels.
-- Messages and groups with photos and voice notes for anyone on your local network. You only need a name: no account and no phone number.
+- Messages and groups with photos and voice notes for anyone on your local network. You only need a name: no account and no phone number. End-to-end encrypted.
 - Try someone else's algorithm for a week. It is shared as a signed card with weights, sliders, topics and rules, never your history.
 - Turn a channel into a course: Brota orders a channel's videos from basic to advanced and quizzes you after each one.
 - Optional "Sign in with Google" if you add your own Google client ID to `config.json`.
@@ -132,7 +132,7 @@ Other devices on your network can open Brota from their browser if you turn that
 
 - Brota is not affiliated with YouTube or Google. It reads public YouTube pages with yt-dlp. You are responsible for using it in line with YouTube's Terms of Service and the laws where you live.
 - Searches still reach YouTube, without your account.
-- Messages are stored unencrypted on the computer that runs Brota. Whoever manages that computer can read them.
+- Messages, photos and voice notes are end-to-end encrypted: whoever runs the Brota you use sees who writes to whom and when, but not what you say. The key lives on your device; save a password-protected copy in Messages. Messages sent before 3.0 stay unencrypted.
 
 ## Privacy and data
 
