@@ -39,13 +39,18 @@ def _ytdlp_bajada():
     return os.path.join(YTDIR, v) if re.match(r"^[\d.]+$", v) and os.path.isdir(os.path.join(YTDIR, v)) else ""
 YT_EXTRA = _ytdlp_bajada()
 if YT_EXTRA:
-    sys.path.insert(0, YT_EXTRA)
+    import importlib.machinery
+    class _YtdlpBajada(importlib.machinery.PathFinder):  # dentro de Brota.exe, PyInstaller encontraría antes la que va dentro: yt-dlp se busca primero aquí
+        @classmethod
+        def find_spec(cls, name, path=None, target=None):
+            return super().find_spec(name, path or [YT_EXTRA], target) if name.split(".")[0] in ("yt_dlp", "yt_dlp_ejs") else None
+    sys.meta_path.insert(0, _YtdlpBajada)
 try:
     import yt_dlp
 except Exception:
     yt_dlp = None
     if YT_EXTRA:  # la bajada no arranca: vuelve la que trae Brota
-        sys.path.remove(YT_EXTRA); YT_EXTRA = ""
+        sys.meta_path.remove(_YtdlpBajada); YT_EXTRA = ""
         for k in [k for k in sys.modules if k.startswith("yt_dlp")]:
             del sys.modules[k]
         try:
