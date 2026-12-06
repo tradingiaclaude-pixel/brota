@@ -34,12 +34,67 @@ Las grandes plataformas deciden qué ves con un algoritmo que no puedes ver, y g
 |---|---|---|
 | ![Chat](docs/img/chat.jpg) | ![Grupo](docs/img/grupo.jpg) | ![Límite](docs/img/limite.jpg) |
 
-## Cómo funciona
+## Cómo funciona (para desarrolladores)
 
-- `server.py`: un servidor local de un solo archivo que solo usa la librería estándar de Python y [yt-dlp](https://github.com/yt-dlp/yt-dlp). Saca de YouTube los vídeos, las búsquedas y los canales sin clave de API, y sirve la app.
-- `index.html`: toda la interfaz en un archivo.
-- `app.py`: abre Brota en su propia ventana con [pywebview](https://pywebview.flowrl.com) (WebView2 en Windows, WebKit en macOS). En Windows, si abres `Brota.exe` desde fuera de su carpeta de instalación, se instala solo en `%LOCALAPPDATA%\Programs\Brota`, y `Brota.exe --desinstalar` lo quita y conserva tus datos. En Linux, si no hay con qué dibujar la ventana, Brota se abre en el navegador.
-- Tus datos están en `%APPDATA%\Brota` en Windows, en `~/Library/Application Support/Brota` en macOS y en `~/.local/share/Brota` en Linux.
+![Arquitectura de Brota: la ventana carga index.html, que habla por HTTP con server.py en tu propio equipo. El servidor guarda en disco en milisegundos y pide a YouTube, a través de yt-dlp, búsquedas, fichas y vídeos: esa llamada es el cuello de botella.](docs/arquitectura.svg)
+
+Brota son tres archivos y una carpeta de datos. La interfaz no se compila y no hay base de datos.
+
+| Archivo | Qué hace |
+|---|---|
+| `index.html` | Toda la interfaz en un archivo: páginas, reproductor, chat y el **algoritmo de recomendación**. Tus gustos se puntúan en el navegador y se guardan a través del servidor. |
+| `server.py` | Un servidor HTTP local (`ThreadingHTTPServer`, solo librería estándar) en el puerto 8090. Sirve `index.html`, contesta a `/api/*`, tiene una caché en memoria de 10 minutos y guarda tus datos. Usa [yt-dlp](https://github.com/yt-dlp/yt-dlp) como librería, sin clave de API. |
+| `app.py` | Abre el servidor en una ventana propia con [pywebview](https://pywebview.flowrl.com) (WebView2 en Windows, WebKit en macOS). En Windows, `Brota.exe` abierto desde otra carpeta se instala solo en `%LOCALAPPDATA%\Programs\Brota`; `Brota.exe --desinstalar` lo quita y deja tus datos. En Linux sin entorno de ventanas, abre tu navegador. |
+| Carpeta de datos | `%APPDATA%\Brota` en Windows, `~/Library/Application Support/Brota` en macOS y `~/.local/share/Brota` en Linux. Archivos JSON normales (`datos.json`, `chat.json`, `canales/…`), escritos de forma atómica, con una copia diaria de los 7 últimos días. |
+
+### Qué pasa al abrir un vídeo
+
+1. La página pide la ficha a `/api/video?id=…&h=…` y, a la vez, el reproductor pide a `/api/stream` la imagen (`part=v`) y el sonido (`part=a`).
+2. Las tres peticiones esperan a **una sola** extracción de yt-dlp para ese vídeo y esa calidad (un candado por vídeo). De ella salen el título, la descripción, los números y los enlaces directos del vídeo.
+3. El servidor pasa el vídeo al reproductor en trozos de 2 MB, como hace yt-dlp, porque YouTube frena las descargas abiertas. La calidad normal es una simple redirección.
+4. Los comentarios (`/api/comments`) y los tramos de patrocinio (`/api/sponsor`, SponsorBlock) llegan aparte, así que el vídeo nunca los espera.
+5. Si dejas el ratón 400 ms sobre una miniatura, o va a empezar el siguiente de la reproducción automática, la página hace esa misma petición por detrás. Cuando pulsas, el vídeo ya está listo.
+
+### El cuello de botella: YouTube
+
+Todo lo que pasa en tu equipo tarda milisegundos. Cada llamada a YouTube tarda segundos. Medido el 6 de diciembre de 2026 con `herramientas/medir.py` (Windows 11, fibra de casa, yt-dlp 2026.10.21):
+
+| Paso | Tiempo | De dónde sale |
+|---|---:|---|
+| Buscar, 20 resultados | 1,6–2,0 s | Una petición a YouTube (lista plana) |
+| Abrir un vídeo: ficha + vídeo, en frío | 1,6–3,5 s | Una extracción completa; los videoclips piden resolver el reto de JavaScript con Node |
+| Abrir un vídeo ya precargado (ratón encima o reproducción automática) | **0,5 s** hasta el primer fotograma | De la caché |
+| Comentarios | 3,2 s | Otra extracción, por detrás |
+| Guardar tus datos (22 KB) | 3 ms | Escritura JSON atómica |
+| Cargar la interfaz | 422 KB, una vez | `index.html`, servido en local |
+
+Por qué es el cuello de botella, desde los principios: YouTube no tiene una API gratuita para esto, así que yt-dlp descarga y analiza la página del vídeo y, en muchos, además tiene que ejecutar el reto de JavaScript de YouTube para que el enlace funcione. Es red, análisis y un motor de JavaScript en cada vídeo nuevo. Y tiene un segundo coste: con demasiadas peticiones seguidas, YouTube bloquea tu conexión un rato («confirma que no eres un robot»). Por eso el objetivo no es solo ir rápido, sino **pedirle a YouTube lo menos posible**.
+
+Lo que hace Brota:
+
+- **3.0: una sola extracción por vídeo.** Hasta la 2.x, abrir un vídeo hacía dos extracciones del mismo vídeo (la ficha, 1,7 s, y el vídeo, 3,1 s). Ahora la ficha y el vídeo salen de la misma, así que cada vídeo cuesta la mitad de peticiones, y precargar un vídeo precarga también su imagen y su sonido (de 3,8 s a 0,5 s hasta el primer fotograma).
+- Una caché en memoria de 10 minutos: volver atrás, repetir un vídeo o abrir otra vez el mismo canal no cuesta nada.
+- Precarga del siguiente vídeo y de lo que tienes bajo el ratón.
+- El análisis de canales va de 2 en 2 vídeos con una pausa y se para solo si YouTube empieza a frenar.
+
+Límites conocidos y próximos pasos, por impacto:
+
+- La caché vive en memoria: al cerrar Brota se vacía. Una pequeña caché en disco de las fichas (no de los enlaces del vídeo, que caducan) haría más rápidos los primeros minutos.
+- Los comentarios son una segunda extracción completa. Podrían salir de la misma si yt-dlp los trajera barato, pero hoy eso dobla el tiempo de la petición principal, así que van aparte.
+- Un solo candado (`DB_LOCK`) protege todos los JSON. Basta para una persona o una familia, no para miles de usuarios: el siguiente paso sería un candado por archivo o SQLite.
+
+Para medirlo en tu equipo (pocas peticiones y de una en una, para no molestar a YouTube):
+
+```powershell
+.venv\Scripts\python.exe herramientas\medir.py
+.venv\Scripts\python.exe herramientas\medir.py dQw4w9WgXcQ
+```
+
+Antes, comprueba sin YouTube que la ficha y las dos mitades del vídeo comparten una sola extracción.
+
+### Desarrollar
+
+Arranca `.venv\Scripts\python.exe server.py 8091` y abre http://localhost:8091. En desarrollo los datos viven junto al código, así que nunca tocas los del programa instalado. Reglas del código: un archivo para la interfaz y otro para el servidor, solo librería estándar y nada de dependencias nuevas.
 
 ## Cómo arrancarlo
 

@@ -6,7 +6,7 @@
 
 Brota 是一款适用于 Windows、macOS、Linux 和 Android 的应用（自行编译也可用于 iPhone 和 iPad），让你用自己掌控的算法观看 YouTube。它还为你所在网络中的人提供动态、消息和群组。它运行在你自己的电脑上：你的喜好在本机计算和保存，而不是在服务器上。唯一可能离开你电脑的，是可选的使用统计（见[隐私与数据](#隐私与数据)）。
 
-> 目前界面为西班牙语。
+> 界面支持西班牙语、英语、法语、德语、中文和日语，默认跟随系统语言，可在设置中更改。
 
 ![欢迎页面：至少选择三个主题](docs/img/bienvenida.jpg)
 
@@ -37,6 +37,10 @@ Brota 是一款适用于 Windows、macOS、Linux 和 Android 的应用（自行�
 | ![聊天](docs/img/chat.jpg) | ![群组](docs/img/grupo.jpg) | ![上限](docs/img/limite.jpg) |
 
 ## 工作原理
+
+![](docs/arquitectura.svg)
+
+Brota 的架构：一切都在你的电脑上运行，唯一的瓶颈是对 YouTube 的请求（每次 1.5–3.5 秒）。面向开发者的详细说明和测量数据见[英文 README](README.md#how-it-works-for-developers)。
 
 - `server.py`：单文件本地服务器，只使用 Python 标准库和 [yt-dlp](https://github.com/yt-dlp/yt-dlp)。它无需 API 密钥即可从 YouTube 获取视频、搜索结果和频道，并提供应用界面。
 - `index.html`：整个界面都在这一个文件里。

@@ -6,7 +6,7 @@
 
 Brota is an app for Windows, macOS, Linux and Android (and for iPhone and iPad if you build it yourself) that lets you watch YouTube with an algorithm you control. It also has stories, messages and group chats for the people on your network. It runs on your own computer: your tastes are calculated and stored there, not on a server. The only thing that can leave it is optional usage statistics (see [Privacy and data](#privacy-and-data)).
 
-> The interface is in Spanish for now.
+> The interface is in Spanish, English, French, German, Chinese and Japanese. It follows your system's language; change it in Settings.
 
 ![Welcome screen: pick three topics or more](docs/img/bienvenida.jpg)
 
@@ -36,12 +36,67 @@ Big platforms decide what you watch with an algorithm you can't see, and they ge
 |---|---|---|
 | ![Chat](docs/img/chat.jpg) | ![Group](docs/img/grupo.jpg) | ![Limit](docs/img/limite.jpg) |
 
-## How it works
+## How it works (for developers)
 
-- `server.py`: a single-file local server that uses only the Python standard library plus [yt-dlp](https://github.com/yt-dlp/yt-dlp). It gets videos, search results and channels from YouTube with no API key and serves the app.
-- `index.html`: the whole interface in one file.
-- `app.py`: opens Brota in its own window through [pywebview](https://pywebview.flowrl.com) (WebView2 on Windows, WebKit on macOS). On Windows, running `Brota.exe` from outside its install folder installs it to `%LOCALAPPDATA%\Programs\Brota`, and `Brota.exe --desinstalar` removes it and keeps your data. On Linux, if there is no window toolkit, Brota opens in your browser.
-- Your data lives in `%APPDATA%\Brota` on Windows, `~/Library/Application Support/Brota` on macOS and `~/.local/share/Brota` on Linux.
+![Brota's architecture: the window loads index.html, which talks over HTTP to server.py on your own computer. The server saves to disk in milliseconds and asks YouTube, through yt-dlp, for searches, video pages and streams: that call is the bottleneck.](docs/arquitectura.svg)
+
+Brota is three files and a data folder. There is no build step for the interface and no database.
+
+| File | What it does |
+|---|---|
+| `index.html` | The whole interface in one file: pages, player, chat and the **recommendation algorithm**. Your tastes are scored in the browser and saved through the server. |
+| `server.py` | A local HTTP server (`ThreadingHTTPServer`, standard library only) on port 8090. It serves `index.html`, answers `/api/*`, keeps a 10-minute in-memory cache and saves your data. It calls [yt-dlp](https://github.com/yt-dlp/yt-dlp) as a library, with no API key. |
+| `app.py` | Opens the server in a native window with [pywebview](https://pywebview.flowrl.com) (WebView2 on Windows, WebKit on macOS). On Windows, `Brota.exe` run from anywhere else installs itself to `%LOCALAPPDATA%\Programs\Brota`; `Brota.exe --desinstalar` removes it and keeps your data. On Linux without a window toolkit, it opens your browser. |
+| Data folder | `%APPDATA%\Brota` on Windows, `~/Library/Application Support/Brota` on macOS, `~/.local/share/Brota` on Linux. Plain JSON files (`datos.json`, `chat.json`, `canales/…`), written atomically, with a daily backup of the last 7 days. |
+
+### What happens when you open a video
+
+1. The page asks `/api/video?id=…&h=…` for the details and, at the same time, the player asks `/api/stream` for the picture (`part=v`) and the sound (`part=a`).
+2. All three requests wait on **one** yt-dlp extraction for that video and quality (a lock per video). That single extraction gives the title, description, counts and the direct stream URLs.
+3. The server relays the stream to the player in 2 MB ranges, the way yt-dlp does, because YouTube throttles open-ended downloads. Normal quality is a plain redirect.
+4. Comments (`/api/comments`) and sponsor segments (`/api/sponsor`, SponsorBlock) load separately, so the video never waits for them.
+5. When you hover over a thumbnail for 400 ms, or the next video in autoplay is coming up, the page makes the same request in the background. By the time you click, the stream is ready.
+
+### The bottleneck: YouTube
+
+Everything that happens on your computer takes milliseconds. Every call to YouTube takes seconds. Measured on 6 December 2026 with `herramientas/medir.py` (Windows 11, home fibre, yt-dlp 2026.10.21):
+
+| Step | Time | Where it goes |
+|---|---:|---|
+| Search, 20 results | 1.6–2.0 s | One YouTube request (flat playlist) |
+| Open a video: details + stream, cold | 1.6–3.5 s | One full extraction; music videos need the JavaScript challenge solved with Node |
+| Open a video that was preloaded (hover or autoplay) | **0.5 s** to the first frame | From the cache |
+| Comments | 3.2 s | A second extraction, in the background |
+| Save your data (22 KB) | 3 ms | Atomic JSON write |
+| Load the interface | 422 KB, once | `index.html`, served locally |
+
+Why it is the bottleneck, from first principles: YouTube has no free API for this, so yt-dlp downloads and parses the watch page, and for many videos it must also run YouTube's JavaScript challenge before the stream URL works. That is network plus parsing plus a JavaScript engine, on every new video. It also has a second cost: too many requests in a row and YouTube blocks your connection for a while ("confirm you're not a bot"). So the goal is not only to be fast but to **ask YouTube as little as possible**.
+
+What Brota does about it:
+
+- **3.0: one extraction per video.** Up to 2.x, opening a video made two extractions of the same video (details 1.7 s and stream 3.1 s). Now the details and the stream come from the same one, so each video costs half the requests, and preloading a video also preloads its stream (3.8 s → 0.5 s to the first frame).
+- A 10-minute in-memory cache: going back, rewatching or opening the same channel again costs nothing.
+- Preloading the next video and anything you hover over.
+- Channel analysis runs 2 videos at a time with a pause, and stops by itself if YouTube starts refusing.
+
+Known limits and the next steps, in order of impact:
+
+- The cache lives in memory, so restarting Brota empties it. A small disk cache for video details (not stream URLs, which expire) would make the first minutes after opening faster.
+- Comments are a second full extraction. They could come from the same one if yt-dlp fetched them cheaply, but today that doubles the time of the main request, so they stay apart.
+- One lock (`DB_LOCK`) guards all JSON files. That is fine for one person or a family, not for thousands of users: the upgrade would be one lock per file or SQLite.
+
+To measure on your own machine (a few requests, one at a time, so YouTube doesn't mind):
+
+```powershell
+.venv\Scripts\python.exe herramientas\medir.py
+.venv\Scripts\python.exe herramientas\medir.py dQw4w9WgXcQ
+```
+
+It first checks, without YouTube, that the details and both halves of the stream share a single extraction.
+
+### Developing
+
+Run `.venv\Scripts\python.exe server.py 8091` and open http://localhost:8091. In development the data lives next to the code, so you never touch the data of the installed app. Rules the code follows: one file for the interface and one for the server, standard library only, no new dependencies.
 
 ## Run it
 

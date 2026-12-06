@@ -6,7 +6,7 @@
 
 Brota est une application pour Windows, macOS, Linux et Android (et pour iPhone et iPad si vous la compilez vous-même) qui permet de regarder YouTube avec un algorithme que vous contrôlez. Elle propose aussi des stories, des messages et des groupes pour les personnes de votre réseau. Elle fonctionne sur votre propre ordinateur : vos goûts y sont calculés et enregistrés, pas sur un serveur. La seule chose qui peut en sortir, ce sont des statistiques d'utilisation facultatives (voir [Confidentialité et données](#confidentialité-et-données)).
 
-> Pour l'instant, l'interface est en espagnol.
+> L'interface est en espagnol, anglais, français, allemand, chinois et japonais. Elle suit la langue de votre système ; changez-la dans Réglages.
 
 ![Écran d'accueil : choisissez au moins trois thèmes](docs/img/bienvenida.jpg)
 
@@ -37,6 +37,10 @@ Les grandes plateformes décident de ce que vous regardez avec un algorithme que
 | ![Chat](docs/img/chat.jpg) | ![Groupe](docs/img/grupo.jpg) | ![Limite](docs/img/limite.jpg) |
 
 ## Comment ça marche
+
+![](docs/arquitectura.svg)
+
+Architecture de Brota : tout tourne sur votre ordinateur ; le seul goulot d'étranglement, ce sont les appels à YouTube (1,5 à 3,5 s chacun). Détails pour les développeurs, mesures comprises : [README en anglais](README.md#how-it-works-for-developers).
 
 - `server.py` : un serveur local en un seul fichier qui n'utilise que la bibliothèque standard de Python et [yt-dlp](https://github.com/yt-dlp/yt-dlp). Il récupère vidéos, recherches et chaînes sur YouTube sans clé d'API et sert l'application.
 - `index.html` : toute l'interface dans un seul fichier.

@@ -128,7 +128,7 @@ def firma(alg):
 
 
 # --- Telemetría opcional (apagada de fábrica; solo con un servidor de estadísticas y el sí de quien usa Brota) ---
-VERSION = "2.0.0"
+VERSION = "3.0.0"
 TELEMETRIA_URL = ""  # el servidor de estadísticas de esta compilación (vale para todas las descargas); config.json → telemetria_url lo cambia
 
 
@@ -327,7 +327,7 @@ class _Mudo:  # el .exe no tiene consola: yt-dlp no debe escribir nada
 
 
 def ytdlp(*args):
-    js = ["--js-runtimes", "node"] if "-g" in args and shutil.which("node") else []  # el vídeo directo necesita resolver los retos de YouTube
+    js = ["--js-runtimes", "node"] if ("-g" in args or "-f" in args) and shutil.which("node") else []  # el vídeo directo (y la extracción única que lo trae) necesita resolver los retos de YouTube
     if yt_dlp is None:
         out = subprocess.run([YTDLP, "--no-update", "--no-warnings", *js, *args],
                              capture_output=True, text=True, encoding="utf-8", timeout=90)
@@ -598,9 +598,18 @@ def jget(*args):  # yt-dlp en JSON; lo que llega vacío (un canal sin Shorts, un
     return json.loads(ytdlp(*args) or "null") or {}
 
 
-def video(vid):  # los detalles de la ficha, sin comentarios: tardan la mitad (1,7 s frente a 3,3 s medidos el 20/11/2026)
+def extraer(vid, h="1080"):
+    """Una sola extracción por vídeo y calidad: de ella salen la ficha y el vídeo directo (imagen y sonido por separado).
+    Hasta la 2.x eran dos llamadas a YouTube por vídeo (1,7 s + 3,1 s, medido el 06/12/2026 con herramientas/medir.py).
+    El candado hace que la ficha y los dos trozos del reproductor, pedidos a la vez, esperen a la misma extracción."""
+    fmt = (f"bv*[height<={h}][vcodec^=av01][ext=mp4]+ba[ext=m4a]/" if h != "1080" else "") + "bv*[height<=1080][vcodec^=avc1][ext=mp4]+ba[ext=m4a]/b"
+    with HD_LOCKS.setdefault((vid, h), threading.Lock()):
+        return cached(("x", vid, h), lambda: jget("-J", "-f", fmt, f"https://www.youtube.com/watch?v={vid}"))
+
+
+def video(vid, h="1080"):  # los detalles de la ficha, sin comentarios; salen de la misma extracción (y calidad) que el vídeo directo
     def get():
-        d = jget("-J", "--skip-download", f"https://www.youtube.com/watch?v={vid}")
+        d = extraer(vid, h)
         keep = ("id", "title", "description", "channel", "channel_id", "channel_follower_count", "upload_date",
                 "view_count", "like_count", "comment_count", "duration", "tags", "live_status", "categories")
         return {k: d.get(k) for k in keep}
@@ -742,7 +751,7 @@ class Handler(SimpleHTTPRequestHandler):
             if url.path == "/api/suggest":
                 return self.json(suggest(qs.get("q", "")[:100]))
             if url.path == "/api/video":
-                return self.json(video(vid)) if VID.match(vid) else self.send_error(400)
+                return self.json(video(vid, qs.get("h") if qs.get("h") in ("1440", "2160") else "1080")) if VID.match(vid) else self.send_error(400)
             if url.path == "/api/comments":
                 return self.json(comments(vid)) if VID.match(vid) else self.send_error(400)
             if url.path == "/api/canal":  # analizar un canal entero: empezar (solo en este ordenador), ver cómo va, el resumen y buscar
@@ -777,13 +786,12 @@ class Handler(SimpleHTTPRequestHandler):
                 part = qs.get("part")
                 if part in ("v", "a"):  # alta calidad: YouTube da imagen y sonido por separado y el navegador los junta
                     h = qs.get("h") if qs.get("h") in ("1440", "2160") else "1080"  # más de 1080p solo en AV1, si la gráfica lo decodifica (NVIDIA RTX 30/40)
-                    fmt = (f"bv*[height<={h}][vcodec^=av01][ext=mp4]+ba[ext=m4a]/" if h != "1080" else "") + "bv*[height<=1080][vcodec^=avc1][ext=mp4]+ba[ext=m4a]"
-                    with HD_LOCKS.setdefault((vid, h), threading.Lock()):  # un candado por vídeo: los dos trozos piden la misma extracción a la vez, y otro vídeo no espera
-                        src = cached(("hd", vid, h), lambda: ytdlp("-f", fmt, "-g", f"https://www.youtube.com/watch?v={vid}").strip().splitlines())
-                        if len(src) < 2:
-                            CACHE.pop(("hd", vid, h), None)
-                    if len(src) < 2:
+                    fmts = extraer(vid, h).get("requested_formats") or []  # la misma extracción que la ficha: si ya la pidió (o se precargó), no se vuelve a YouTube
+                    src = [f["url"] for f in fmts if f.get("url")]
+                    if len(src) < 2:  # sin imagen y sonido separados: el reproductor pasa solo a la calidad normal
                         return self.send_error(404)
+                    # YouTube no sirve el enlace hasta unos segundos después (available_at): antes da 403
+                    time.sleep(min(10, max(0, max(f.get("available_at") or 0 for f in fmts) - time.time())))
                     return self.chunk(src[part == "a"], "video/mp4" if part == "v" else "audio/mp4")
                 else:
                     src = ytdlp("-f", "18/b[ext=mp4]/b", "-g", f"https://www.youtube.com/watch?v={vid}").strip().splitlines()

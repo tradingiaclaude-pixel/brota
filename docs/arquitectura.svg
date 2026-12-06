@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1184 512" width="1184" height="512" role="img" aria-labelledby="arquitectura-title arquitectura-desc">
+  <title id="arquitectura-title">Cómo funciona Brota por dentro</title>
+  <desc id="arquitectura-desc">La ventana carga index.html, que habla por HTTP con server.py en el propio equipo. El servidor guarda los datos en disco en milisegundos y pide a YouTube, a través de yt-dlp, búsquedas, fichas y vídeos: esa llamada, de 1,5 a 3,5 segundos, es el cuello de botella.</desc>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#98989d"/></marker>
+    <marker id="a-acc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#ff9f0a"/></marker>
+    <marker id="a-link" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#0a84ff"/></marker>
+    <style>
+      .n{fill:#1c1c1e;stroke:#3a3a3c;stroke-width:1}
+      .tag{fill:#2c2c2e}
+      .tt{font:600 9px ui-monospace,SFMono-Regular,Consolas,monospace;fill:#98989d;letter-spacing:.08em}
+      .nm{font:600 15px Inter,-apple-system,"Segoe UI",Roboto,sans-serif;fill:#f5f5f7}
+      .sb{font:400 11px ui-monospace,SFMono-Regular,Consolas,monospace;fill:#98989d}
+      .lb{font:600 10px ui-monospace,SFMono-Regular,Consolas,monospace;fill:#98989d;letter-spacing:.06em}
+      .h1{font:700 22px Inter,-apple-system,"Segoe UI",Roboto,sans-serif;fill:#f5f5f7}
+      .ey{font:600 10px ui-monospace,SFMono-Regular,Consolas,monospace;fill:#30d158;letter-spacing:.12em}
+      .lg{font:400 11px Inter,-apple-system,"Segoe UI",Roboto,sans-serif;fill:#98989d}
+    </style>
+  </defs>
+  <rect width="1184" height="512" fill="#000"/>
+  <text x="40" y="52" class="ey">BROTA 3.0 · ARQUITECTURA</text>
+  <text x="40" y="84" class="h1">Todo corre en tu equipo; lo único lento es YouTube</text>
+
+  <!-- flechas primero: quedan detrás de las cajas -->
+  <line x1="208" y1="210" x2="254" y2="210" stroke="#98989d" stroke-width="1.5" marker-end="url(#a)"/>
+  <line x1="448" y1="210" x2="510" y2="210" stroke="#98989d" stroke-width="1.5" marker-start="url(#a)" marker-end="url(#a)"/>
+  <rect x="461" y="182" width="36" height="14" fill="#000"/><text x="479" y="193" class="lb" text-anchor="middle">HTTP</text>
+  <line x1="720" y1="210" x2="782" y2="210" stroke="#98989d" stroke-width="1.5" marker-end="url(#a)"/>
+  <line x1="928" y1="210" x2="1006" y2="210" stroke="#ff9f0a" stroke-width="2" marker-end="url(#a-acc)"/>
+  <rect x="936" y="182" width="64" height="14" fill="#000"/><text x="968" y="193" class="lb" text-anchor="middle" style="fill:#ff9f0a">1,5–3,5 S</text>
+  <line x1="616" y1="252" x2="616" y2="342" stroke="#98989d" stroke-width="1.5" marker-end="url(#a)"/>
+  <rect x="626" y="290" width="36" height="14" fill="#000"/><text x="644" y="301" class="lb" text-anchor="middle">3 MS</text>
+  <path d="M720 236H744Q752 236 752 244V374Q752 382 760 382H782" fill="none" stroke="#0a84ff" stroke-width="1.5" marker-end="url(#a-link)"/>
+
+  <!-- cajas -->
+  <rect x="40" y="168" width="168" height="84" rx="6" class="n"/>
+  <rect x="52" y="180" width="32" height="14" rx="2" class="tag"/><text x="68" y="190.5" class="tt" text-anchor="middle">APP</text>
+  <text x="52" y="218" class="nm">Ventana</text><text x="52" y="238" class="sb">pywebview · WebView2</text>
+
+  <rect x="256" y="168" width="192" height="84" rx="6" class="n"/>
+  <rect x="268" y="180" width="60" height="14" rx="2" class="tag"/><text x="298" y="190.5" class="tt" text-anchor="middle">INTERFAZ</text>
+  <text x="268" y="218" class="nm">index.html</text><text x="268" y="238" class="sb">algoritmo en el equipo</text>
+
+  <rect x="512" y="168" width="208" height="84" rx="6" class="n"/>
+  <rect x="524" y="180" width="60" height="14" rx="2" class="tag"/><text x="554" y="190.5" class="tt" text-anchor="middle">SERVIDOR</text>
+  <text x="524" y="218" class="nm">server.py</text><text x="524" y="238" class="sb">:8090 · caché 10 min</text>
+
+  <rect x="784" y="168" width="144" height="84" rx="6" class="n"/>
+  <rect x="796" y="180" width="68" height="14" rx="2" class="tag"/><text x="830" y="190.5" class="tt" text-anchor="middle">EXTRACTOR</text>
+  <text x="796" y="218" class="nm">yt-dlp</text><text x="796" y="238" class="sb">+ node (retos)</text>
+
+  <rect x="1008" y="168" width="136" height="84" rx="6" fill="#2b1d05" stroke="#ff9f0a" stroke-width="1.5"/>
+  <rect x="1020" y="180" width="56" height="14" rx="2" fill="#3d2a08"/><text x="1048" y="190.5" class="tt" text-anchor="middle" style="fill:#ff9f0a">EXTERNO</text>
+  <text x="1020" y="218" class="nm">YouTube</text><text x="1020" y="238" class="sb">búsqueda · vídeo</text>
+
+  <rect x="512" y="344" width="208" height="76" rx="6" class="n"/>
+  <rect x="524" y="356" width="44" height="14" rx="2" class="tag"/><text x="546" y="366.5" class="tt" text-anchor="middle">DATOS</text>
+  <text x="524" y="392" class="nm">%APPDATA%\Brota</text><text x="524" y="410" class="sb">JSON atómico, por usuario</text>
+
+  <rect x="784" y="344" width="360" height="76" rx="6" class="n" stroke-dasharray="5,4"/>
+  <rect x="796" y="356" width="56" height="14" rx="2" class="tag"/><text x="824" y="366.5" class="tt" text-anchor="middle">EXTERNO</text>
+  <text x="796" y="392" class="nm">SponsorBlock · GitHub API · sugerencias</text><text x="796" y="410" class="sb">sin tu cuenta · cada uno, opcional</text>
+
+  <!-- leyenda -->
+  <line x1="40" y1="472" x2="68" y2="472" stroke="#ff9f0a" stroke-width="2"/><text x="76" y="476" class="lg">El cuello de botella: cada llamada a YouTube</text>
+  <line x1="360" y1="472" x2="388" y2="472" stroke="#0a84ff" stroke-width="1.5"/><text x="396" y="476" class="lg">Otros servicios por HTTPS</text>
+  <line x1="580" y1="472" x2="608" y2="472" stroke="#98989d" stroke-width="1.5"/><text x="616" y="476" class="lg">Dentro de tu equipo (milisegundos)</text>
+</svg>

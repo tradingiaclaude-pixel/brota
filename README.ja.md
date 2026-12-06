@@ -6,7 +6,7 @@
 
 Brota は Windows・macOS・Linux・Android 向けのアプリで（自分でビルドすれば iPhone と iPad でも使えます）、自分で操作できるアルゴリズムで YouTube を見られます。同じネットワークにいる人とのストーリー、メッセージ、グループ機能もあります。動作するのはあなた自身のパソコンの中で、好みはサーバーではなくそこで計算・保存されます。外に出る可能性があるのは、任意の利用統計だけです（[プライバシーとデータ](#プライバシーとデータ)を参照）。
 
-> 現在、画面はスペイン語のみです。
+> 画面はスペイン語、英語、フランス語、ドイツ語、中国語、日本語に対応しています。システムの言語に合わせて表示され、設定で変更できます。
 
 ![ようこそ画面：テーマを 3 つ以上選ぶ](docs/img/bienvenida.jpg)
 
@@ -37,6 +37,10 @@ Brota は Windows・macOS・Linux・Android 向けのアプリで（自分でビ
 | ![チャット](docs/img/chat.jpg) | ![グループ](docs/img/grupo.jpg) | ![上限](docs/img/limite.jpg) |
 
 ## 仕組み
+
+![](docs/arquitectura.svg)
+
+Brota のアーキテクチャ：すべてあなたのパソコンで動き、唯一のボトルネックは YouTube へのリクエスト（1 回 1.5〜3.5 秒）です。開発者向けの詳細と測定結果は[英語の README](README.md#how-it-works-for-developers) をご覧ください。
 
 - `server.py`：Python 標準ライブラリと [yt-dlp](https://github.com/yt-dlp/yt-dlp) だけを使う、1 ファイルのローカルサーバー。API キーなしで YouTube から動画・検索結果・チャンネルを取得し、アプリを配信します。
 - `index.html`：画面のすべてを 1 ファイルに収めています。
