@@ -4,7 +4,7 @@
 
 [English](README.md) · **Español** · [Français](README.fr.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md)
 
-Brota es una app para Windows, macOS, Linux y Android (y para iPhone y iPad si la compilas tú) para ver YouTube con un algoritmo que manejas tú. También tiene historias, mensajes y grupos para la gente de tu red. Funciona en tu propio ordenador: tus gustos se calculan y se guardan ahí, no en un servidor. Brota no envía estadísticas, informes de fallos ni datos de uso a ningún sitio (mira [Privacidad y datos](#privacidad-y-datos)).
+Brota es una app para Windows, macOS, Linux y Android (y para iPhone y iPad si la compilas tú) para ver vídeos de YouTube, PeerTube e Internet Archive con un algoritmo que manejas tú. También tiene historias, mensajes y grupos para la gente de tu red. Funciona en tu propio ordenador: tus gustos se calculan y se guardan ahí, no en un servidor. Brota no envía estadísticas, informes de fallos ni datos de uso a ningún sitio (mira [Privacidad y datos](#privacidad-y-datos)).
 
 **[Descargar Brota 3.4](https://github.com/tradingiaclaude-pixel/brota/releases/latest)** · [Windows](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota.exe) · [macOS](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-macOS.zip) · [Linux](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Linux.tar.gz) · [Android](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Android.apk) · [iOS (Xcode)](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-iOS-Xcode.zip)
 
@@ -22,6 +22,20 @@ Las grandes plataformas deciden qué ves con un algoritmo que no puedes ver, y g
 <p align="center"><img src="docs/img/por-que.jpg" width="41%" alt="Por qué ves este vídeo: los números reales de una recomendación"> <img src="docs/img/tu-algoritmo.jpg" width="58%" alt="Tu algoritmo: interruptores del algoritmo personal, aprender, mejora automática, red neuronal y que Brota elija por ti"></p>
 
 <p align="center"><img src="docs/img/algoritmo.jpg" width="80%" alt="Cómo crece tu algoritmo: la curva de acierto y la red neuronal con cada conexión"><br><em>Cómo crece tu algoritmo (datos de ejemplo).</em></p>
+
+## YouTube es opcional
+
+Brota saca los vídeos de tres fuentes, y tú eliges cuáles en Ajustes → «De dónde salen los vídeos»:
+
+- **YouTube**, con [yt-dlp](https://github.com/yt-dlp/yt-dlp). Brota mantiene yt-dlp al día él solo: una vez al día baja la versión nueva de PyPI, comprueba su huella SHA-256 y la usa la próxima vez que se abre. Si esa versión no arranca, Brota vuelve a la que trae. Si apagas YouTube, Brota no se conecta ni a YouTube ni a Google.
+- **[PeerTube](https://joinpeertube.org)**, una red de vídeo libre y federada con miles de servidores independientes, buscada con [SepiaSearch](https://sepiasearch.org). Nunca enseña vídeos para adultos.
+- **[Internet Archive](https://archive.org)**, solo vídeos con licencia Creative Commons o de dominio público.
+
+Tu algoritmo funciona igual con todas: el Inicio las mezcla y cada tarjeta dice de dónde viene. Los vídeos de PeerTube y de Internet Archive se ven con su propio reproductor, sin anuncios, y su ficha enseña el autor y la licencia.
+
+**Tu propia red de canales.** Marca tu canal de Brota como público y cualquiera que tenga la dirección de tu Brota podrá seguirlo desde el suyo (Canales de Brota → Otros Brota). No hay ningún servidor en medio: un Brota habla con el otro.
+
+<p align="center"><img src="docs/img/fuentes.jpg" width="55%" alt="De dónde salen los vídeos: YouTube, PeerTube e Internet Archive, cada uno con su interruptor"> <img src="docs/img/sin-youtube.jpg" width="44%" alt="El Inicio con YouTube apagado: vídeos de PeerTube y de Internet Archive"></p>
 
 ## Qué hace
 
@@ -135,6 +149,7 @@ Otros dispositivos de tu red pueden abrir Brota desde el navegador si lo activas
 
 - Brota no tiene relación con YouTube ni con Google. Lee las páginas públicas de YouTube con yt-dlp. Eres responsable de usarlo según las condiciones de servicio de YouTube y las leyes de donde vivas.
 - Las búsquedas sí llegan a YouTube, aunque sin tu cuenta.
+- Si apagas YouTube en Ajustes, Brota no se conecta ni a YouTube ni a Google.
 - Los mensajes, las fotos y las notas de voz van cifrados de extremo a extremo: quien lleva el Brota que usas ve quién escribe a quién y cuándo, pero no lo que dices. La clave vive en tu dispositivo; guarda una copia con contraseña en Mensajes. Los mensajes de antes de la 3.1 siguen sin cifrar.
 
 ## Privacidad y datos
@@ -156,6 +171,8 @@ Nunca se apunta: los vídeos que ves, lo que buscas, el contenido de tus mensaje
 **Peticiones de las autoridades.** Los datos solo se entregan ante una petición válida de una autoridad competente, solo los que existen y los mínimos posibles. Cuando la ley lo permite se avisa a la persona afectada, y cada entrega queda apuntada en el registro de auditoría con `python server.py entrega "autoridad y referencia"`.
 
 Marco legal: Reglamento (UE) 2016/679 (RGPD), Ley Orgánica 3/2018 (LOPDGDD) y Ley 34/2002 (LSSI). Esta sección describe cómo funciona el código; no es asesoramiento legal.
+
+<p align="center"><img src="docs/img/canarias.svg" width="22" alt="Bandera de Canarias"> Hecho en Gran Canaria</p>
 
 ## Licencia
 

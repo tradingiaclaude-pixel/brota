@@ -4,7 +4,7 @@
 
 [English](README.md) · [Español](README.es.md) · [Français](README.fr.md) · **Deutsch** · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md)
 
-Brota ist eine App für Windows, macOS, Linux und Android (und für iPhone und iPad, wenn du sie selbst baust), mit der du YouTube mit einem Algorithmus schaust, den du selbst steuerst. Dazu gibt es Storys, Nachrichten und Gruppen für die Leute in deinem Netzwerk. Brota läuft auf deinem eigenen Computer: Deine Vorlieben werden dort berechnet und gespeichert, nicht auf einem Server. Brota sendet keine Statistiken, Absturzberichte oder Nutzungsdaten irgendwohin (siehe [Datenschutz und Daten](#datenschutz-und-daten)).
+Brota ist eine App für Windows, macOS, Linux und Android (und für iPhone und iPad, wenn du sie selbst baust), mit der du Videos von YouTube, PeerTube und dem Internet Archive mit einem Algorithmus schaust, den du selbst steuerst. Dazu gibt es Storys, Nachrichten und Gruppen für die Leute in deinem Netzwerk. Brota läuft auf deinem eigenen Computer: Deine Vorlieben werden dort berechnet und gespeichert, nicht auf einem Server. Brota sendet keine Statistiken, Absturzberichte oder Nutzungsdaten irgendwohin (siehe [Datenschutz und Daten](#datenschutz-und-daten)).
 
 **[Brota 3.4 herunterladen](https://github.com/tradingiaclaude-pixel/brota/releases/latest)** · [Windows](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota.exe) · [macOS](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-macOS.zip) · [Linux](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Linux.tar.gz) · [Android](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Android.apk) · [iOS (Xcode)](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-iOS-Xcode.zip)
 
@@ -24,6 +24,20 @@ Große Plattformen entscheiden mit einem Algorithmus, den du nicht siehst, was d
 <p align="center"><img src="docs/img/por-que.jpg" width="41%" alt="Warum du dieses Video siehst: die echten Zahlen hinter einer Empfehlung"> <img src="docs/img/tu-algoritmo.jpg" width="58%" alt="Dein Algorithmus: Schalter für den persönlichen Algorithmus, das Lernen, die automatische Verbesserung, das neuronale Netz und die Auswahl durch Brota"></p>
 
 <p align="center"><img src="docs/img/algoritmo.jpg" width="80%" alt="Wie dein Algorithmus wächst: die Trefferkurve und das neuronale Netz mit jeder Verbindung"><br><em>Wie dein Algorithmus wächst (Beispieldaten).</em></p>
+
+## YouTube ist optional
+
+Brota holt Videos aus drei Quellen, und du wählst in Einstellungen → „Woher die Videos kommen“, welche:
+
+- **YouTube**, über [yt-dlp](https://github.com/yt-dlp/yt-dlp). Brota hält yt-dlp selbst aktuell: Einmal am Tag lädt es die neue Version von PyPI, prüft ihren SHA-256-Fingerabdruck und nutzt sie beim nächsten Start. Startet diese Version nicht, kehrt Brota zur mitgelieferten zurück. Schaltest du YouTube aus, kontaktiert Brota weder YouTube noch Google.
+- **[PeerTube](https://joinpeertube.org)**, ein freies, föderiertes Videonetz mit Tausenden unabhängigen Servern, durchsucht mit [SepiaSearch](https://sepiasearch.org). Videos für Erwachsene werden nie angezeigt.
+- **[Internet Archive](https://archive.org)**, nur Videos unter Creative-Commons-Lizenz oder gemeinfreie.
+
+Dein Algorithmus funktioniert bei allen gleich: Die Startseite mischt sie, und jede Karte zeigt, woher sie kommt. Videos von PeerTube und dem Internet Archive laufen in ihrem eigenen Player, ohne Werbung, und ihre Seite zeigt Urheber und Lizenz.
+
+**Dein eigenes Kanal-Netz.** Mach deinen Brota-Kanal öffentlich, dann kann ihm jeder mit der Adresse deines Brota von seinem eigenen aus folgen (Brota-Kanäle → Andere Brotas). Kein Server dazwischen: Ein Brota spricht mit dem anderen.
+
+<p align="center"><img src="docs/img/fuentes.jpg" width="55%" alt="Woher die Videos kommen: YouTube, PeerTube und Internet Archive, jeweils mit eigenem Schalter"> <img src="docs/img/sin-youtube.jpg" width="44%" alt="Startseite mit ausgeschaltetem YouTube: Videos von PeerTube und dem Internet Archive"></p>
 
 ## Was Brota kann
 
@@ -86,6 +100,7 @@ Andere Geräte in deinem Netzwerk können Brota im Browser öffnen, wenn du das 
 
 - Brota hat nichts mit YouTube oder Google zu tun. Es liest öffentliche YouTube-Seiten mit yt-dlp. Du bist dafür verantwortlich, es im Einklang mit den Nutzungsbedingungen von YouTube und den Gesetzen deines Landes zu verwenden.
 - Suchanfragen erreichen YouTube trotzdem, nur ohne dein Konto.
+- Wenn du YouTube in den Einstellungen ausschaltest, kontaktiert Brota weder YouTube noch Google.
 - Nachrichten, Fotos und Sprachnachrichten sind Ende-zu-Ende-verschlüsselt: Wer das Brota betreibt, das du nutzt, sieht, wer wem wann schreibt, aber nicht, was du schreibst. Der Schlüssel bleibt auf deinem Gerät; speichere unter Nachrichten eine passwortgeschützte Kopie. Nachrichten von vor 3.1 bleiben unverschlüsselt.
 
 ## Datenschutz und Daten
@@ -107,6 +122,8 @@ Nie aufgezeichnet: die Videos, die du ansiehst, was du suchst, der Inhalt deiner
 **Anfragen von Behörden.** Daten werden nur auf eine gültige Anfrage einer zuständigen Behörde herausgegeben, nur was vorhanden ist und so wenig wie möglich. Wo das Gesetz es erlaubt, wird die betroffene Person informiert, und jede Herausgabe wird im Audit-Protokoll mit `python server.py entrega "Behörde und Aktenzeichen"` festgehalten.
 
 Rechtsrahmen: Verordnung (EU) 2016/679 (DSGVO), spanisches Organgesetz 3/2018 (LOPDGDD) und Gesetz 34/2002 (LSSI). Dieser Abschnitt beschreibt, wie der Code funktioniert; er ist keine Rechtsberatung.
+
+<p align="center"><img src="docs/img/canarias.svg" width="22" alt="Flagge der Kanarischen Inseln"> Gemacht auf Gran Canaria</p>
 
 ## Lizenz
 
