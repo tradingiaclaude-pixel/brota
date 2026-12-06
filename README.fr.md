@@ -4,7 +4,7 @@
 
 [English](README.md) · [Español](README.es.md) · **Français** · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md)
 
-Brota est une application pour Windows, macOS, Linux et Android (et pour iPhone et iPad si vous la compilez vous-même) qui permet de regarder YouTube avec un algorithme que vous contrôlez. Elle propose aussi des stories, des messages et des groupes pour les personnes de votre réseau. Elle fonctionne sur votre propre ordinateur : vos goûts y sont calculés et enregistrés, pas sur un serveur. La seule chose qui peut en sortir, ce sont des statistiques d'utilisation facultatives (voir [Confidentialité et données](#confidentialité-et-données)).
+Brota est une application pour Windows, macOS, Linux et Android (et pour iPhone et iPad si vous la compilez vous-même) qui permet de regarder YouTube avec un algorithme que vous contrôlez. Elle propose aussi des stories, des messages et des groupes pour les personnes de votre réseau. Elle fonctionne sur votre propre ordinateur : vos goûts y sont calculés et enregistrés, pas sur un serveur. Brota n'envoie ni statistiques, ni rapports de plantage, ni données d'utilisation nulle part (voir [Confidentialité et données](#confidentialité-et-données)).
 
 > L'interface est en espagnol, anglais, français, allemand, chinois et japonais. Elle suit la langue de votre système ; changez-la dans Réglages.
 
@@ -85,28 +85,21 @@ Les autres appareils de votre réseau peuvent ouvrir Brota dans leur navigateur 
 
 ## Confidentialité et données
 
-Le code de ce dépôt n'envoie rien à aucun serveur par défaut. Deux choses sont enregistrées, et les deux sont expliquées ici.
+Brota n'a pas de télémétrie : il n'envoie ni statistiques d'utilisation, ni rapports de plantage, ni mesures d'audience à aucun serveur, pas même à son auteur. Vos goûts sont calculés et enregistrés sur votre ordinateur. Ce que vous cherchez et regardez arrive bien à YouTube, sans votre compte.
+
+Une seule chose est enregistrée, et seulement sur un Brota utilisé par d'autres personnes :
 
 | Quoi | Quand | Pourquoi | Base légale | Durée |
 |---|---|---|---|---|
-| Statistiques d'utilisation : un identifiant aléatoire qui change chaque mois, la version de Brota, le système d'exploitation et un signal toutes les 5 minutes. Le serveur ajoute votre pays, déduit de votre IP, et une empreinte de l'IP qui change chaque jour et ne peut pas être inversée. L'IP elle-même n'est jamais enregistrée | Seulement si Brota a un serveur de statistiques (`TELEMETRIA_URL` dans `server.py`, ou `telemetria_url` dans `config.json`) et que vous dites oui. Brota pose la question une seule fois, avec deux boutons identiques ; vous pouvez changer d'avis dans « Tus datos ». Jamais dans le profil enfant | Compter combien de personnes utilisent Brota en même temps et depuis quels pays | Votre consentement (art. 6.1.a du RGPD ; art. 22.2 de la LSSI espagnole) | 90 jours |
-| Rapport de plantage : type d'erreur, et fichier, ligne et fonction du code de Brota | Seulement avec les statistiques activées | Corriger les bugs | Votre consentement | 90 jours |
-| Journal d'audit : date, événement (début et fin de session, connexion échouée, ouverture du panneau d'administration), votre identifiant Brota et votre réseau tronqué (par exemple 203.0.113.0) | Si vous avez un profil sur un Brota qui sert d'hôte | Sécurité et modération | Intérêt légitime (art. 6.1.f du RGPD) | 90 jours, uniquement sur l'ordinateur hôte |
+| Journal d'audit : date, événement (début et fin de session, échec de connexion, ouverture du panneau d'administration), votre identifiant Brota et votre réseau tronqué (par exemple 203.0.113.0) | Quand vous avez un profil sur un Brota qui sert d'hôte | Sécurité et modération | Intérêt légitime (art. 6.1.f du RGPD) | 90 jours, uniquement sur l'ordinateur hôte |
 
-Jamais enregistré : les vidéos que vous regardez, vos recherches, le contenu de vos messages, votre adresse IP complète, votre nom ou votre e-mail. Les rapports de plantage n'incluent jamais le message d'erreur, qui peut contenir des titres, des liens ou des chemins de fichiers.
+Jamais enregistré : les vidéos que vous regardez, ce que vous cherchez, le contenu de vos messages, votre adresse IP complète, votre nom ou votre e-mail.
 
-**Comment c'est protégé.**
+**Comment c'est protégé.** Chaque ligne du journal d'audit est signée (HMAC-SHA256) et chaînée à la précédente : une ligne modifiée ou supprimée est détectée. Pour vérifier un jour : `python server.py verificar AAAA-MM-JJ`. La clé de signature ne quitte jamais l'ordinateur, et tout est effacé automatiquement au bout de 90 jours.
 
-- Les statistiques ne sont envoyées qu'en HTTPS. Le serveur de statistiques (Brota Server, que l'auteur fait tourner en privé) n'enregistre aucune adresse IP et ne garde que les champs ci-dessus, tronqués. À l'arrivée, l'IP sert à deux choses puis est jetée : le pays, et une empreinte HMAC-SHA256 calculée avec un secret qui change chaque jour et ne vit qu'en mémoire. Un simple hachage d'IP peut être inversé en essayant toutes les adresses ; une fois le secret du jour disparu, celle-ci ne le peut plus, même par la personne qui gère le serveur. Pays : [IP Geolocation by DB-IP](https://db-ip.com) (CC BY 4.0), ou l'en-tête de pays de Cloudflare.
-- Chaque ligne du journal d'audit est signée (HMAC-SHA256) et chaînée à la précédente : une ligne modifiée ou supprimée est détectée. Pour vérifier un jour : `python server.py verificar AAAA-MM-JJ`. La clé de signature ne quitte jamais l'ordinateur.
-- Les statistiques ne peuvent être lues qu'avec une clé secrète détenue par la personne qui gère le serveur. Son Brota les affiche sous forme de chiffres et d'une carte du monde par pays, jamais comme des personnes ni des positions exactes.
-- Tout est supprimé automatiquement au bout de 90 jours. Désactiver les statistiques supprime votre identifiant.
+**Qui est responsable.** La personne qui héberge un Brota utilisé par d'autres est responsable du traitement de son journal d'audit et doit indiquer comment la contacter. On peut lui demander l'accès, la rectification, l'effacement, l'opposition ou la portabilité, et porter plainte auprès de l'autorité de protection des données (en Espagne, l'AEPD sur aepd.es).
 
-**Aux États-Unis** (y compris le CCPA/CPRA californien) : cette section tient lieu d'avis au moment de la collecte. Les données ne sont ni vendues ni partagées à des fins publicitaires, et vous pouvez refuser à tout moment en désactivant les statistiques.
-
-**Qui est responsable.** La personne qui met en place un serveur de statistiques, ou qui héberge un Brota utilisé par d'autres, est responsable de ces données et doit indiquer comment la contacter. Vous pouvez lui demander l'accès, la rectification, l'effacement, l'opposition ou la portabilité, et porter plainte auprès de votre autorité de protection des données (en France, la CNIL ; en Espagne, l'AEPD).
-
-**Demandes des autorités.** Les données ne sont remises qu'en réponse à une demande valable d'une autorité compétente, uniquement celles qui existent et le moins possible. Quand la loi le permet, la personne concernée est prévenue, et chaque remise est consignée dans le journal d'audit avec `python server.py entrega "autorité et référence"`.
+**Demandes des autorités.** Les données ne sont remises que sur demande valable d'une autorité compétente, uniquement celles qui existent et le moins possible. Quand la loi le permet, la personne concernée est prévenue, et chaque remise est consignée dans le journal d'audit avec `python server.py entrega "autorité et référence"`.
 
 Cadre légal : règlement (UE) 2016/679 (RGPD), loi organique espagnole 3/2018 (LOPDGDD) et loi 34/2002 (LSSI). Cette section décrit le fonctionnement du code ; ce n'est pas un conseil juridique.
 

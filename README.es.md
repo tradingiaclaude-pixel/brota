@@ -4,7 +4,7 @@
 
 [English](README.md) · **Español** · [Français](README.fr.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md)
 
-Brota es una app para Windows, macOS, Linux y Android (y para iPhone y iPad si la compilas tú) para ver YouTube con un algoritmo que manejas tú. También tiene historias, mensajes y grupos para la gente de tu red. Funciona en tu propio ordenador: tus gustos se calculan y se guardan ahí, no en un servidor. Lo único que puede salir de él son estadísticas de uso opcionales (mira [Privacidad y datos](#privacidad-y-datos)).
+Brota es una app para Windows, macOS, Linux y Android (y para iPhone y iPad si la compilas tú) para ver YouTube con un algoritmo que manejas tú. También tiene historias, mensajes y grupos para la gente de tu red. Funciona en tu propio ordenador: tus gustos se calculan y se guardan ahí, no en un servidor. Brota no envía estadísticas, informes de fallos ni datos de uso a ningún sitio (mira [Privacidad y datos](#privacidad-y-datos)).
 
 ![Pantalla de bienvenida: elige tres temas o más](docs/img/bienvenida.jpg)
 
@@ -134,30 +134,23 @@ Otros dispositivos de tu red pueden abrir Brota desde el navegador si lo activas
 
 ## Privacidad y datos
 
-El código de este repositorio no envía nada a ningún servidor de fábrica. Se registran dos cosas, y las dos se explican aquí.
+Brota no tiene telemetría: no envía estadísticas de uso, informes de fallos ni analítica a ningún servidor, tampoco a su autor. Tus gustos se calculan y se guardan en tu equipo. Lo que buscas y ves sí llega a YouTube, sin tu cuenta.
+
+Solo se apunta una cosa, y solo en un Brota que usan otras personas:
 
 | Qué | Cuándo | Para qué | Base legal | Cuánto tiempo |
 |---|---|---|---|---|
-| Estadísticas de uso: un número aleatorio que cambia cada mes, la versión de Brota, el sistema operativo y un latido cada 5 minutos. El servidor añade tu país, sacado de tu IP, y una huella de la IP que cambia cada día y no se puede deshacer. La IP no se guarda nunca | Solo si Brota tiene un servidor de estadísticas (`TELEMETRIA_URL` en `server.py`, o `telemetria_url` en `config.json`) y dices que sí. Brota lo pregunta una vez, con dos botones iguales, y no vuelve a preguntar; lo cambias en Tus datos. Nunca se pregunta en el perfil infantil | Contar cuánta gente usa Brota a la vez y desde qué países | Tu consentimiento (art. 6.1.a RGPD; art. 22.2 LSSI) | 90 días |
-| Informe de fallo: tipo de error y archivo, línea y función del código de Brota | Solo con las estadísticas activadas | Arreglar fallos | Tu consentimiento | 90 días |
-| Registro de auditoría: fecha, evento (inicio y fin de sesión, acceso fallido, apertura del panel de administración), tu ID dentro de Brota y tu red recortada (por ejemplo 203.0.113.0) | Si tienes perfil en un Brota que hace de anfitrión | Seguridad y moderación | Interés legítimo (art. 6.1.f RGPD) | 90 días, solo en el equipo anfitrión |
+| Registro de auditoría: fecha, evento (inicio y fin de sesión, inicio de sesión fallido, abrir el panel de administración), tu ID de Brota y tu red recortada (por ejemplo, 203.0.113.0) | Cuando tienes un perfil en un Brota que hace de anfitrión | Seguridad y moderación | Interés legítimo (art. 6.1.f del RGPD) | 90 días, solo en el ordenador anfitrión |
 
-Nunca se registra: los vídeos que ves, lo que buscas, el contenido de tus mensajes, tu IP completa, tu nombre ni tu correo. Los informes de fallo nunca llevan el mensaje del error, porque puede contener títulos, enlaces o rutas de archivos.
+Nunca se apunta: los vídeos que ves, lo que buscas, el contenido de tus mensajes, tu IP completa, tu nombre ni tu correo.
 
-**Cómo se protege.**
+**Cómo se protege.** Cada línea del registro de auditoría va firmada (HMAC-SHA256) y encadenada a la anterior, así que se nota si alguien cambia o borra una. Para comprobar un día: `python server.py verificar AAAA-MM-DD`. La clave de firma nunca sale del ordenador y todo se borra solo a los 90 días.
 
-- Las estadísticas solo se envían por HTTPS. El servidor de estadísticas (Brota Server, que lleva su autor en privado) no guarda direcciones IP y solo conserva los campos de arriba, recortados. La IP se usa al llegar para dos cosas y se tira: el país y una huella HMAC-SHA256 con una clave que cambia cada día y solo vive en memoria. Un hash normal de una IP se deshace probando todas las direcciones; borrada la clave del día, este no, ni siquiera quien lleva el servidor. País: [IP Geolocation by DB-IP](https://db-ip.com) (CC BY 4.0), o la cabecera de país de Cloudflare.
-- Cada línea del registro de auditoría va firmada (HMAC-SHA256) y encadenada con la anterior, así que se detecta si se cambia o se borra una. Para comprobar un día: `python server.py verificar AAAA-MM-DD`. La clave de firma no sale del equipo.
-- Las estadísticas solo se pueden leer con una clave secreta que tiene quien lleva el servidor. Su Brota las enseña como recuentos y un mapa del mundo por países, nunca como personas concretas ni ubicaciones exactas.
-- Todo se borra solo a los 90 días. Al apagar las estadísticas se borra tu número.
+**Quién es responsable.** Quien lleva un Brota que usan otras personas es el responsable del tratamiento de su registro de auditoría y tiene que decir cómo contactar con él. Se le puede pedir acceso, rectificación, supresión, oposición o portabilidad, y reclamar ante la autoridad de protección de datos (en España, la AEPD, en aepd.es).
 
-**En Estados Unidos** (incluida la CCPA/CPRA de California): esta sección es el aviso en el momento de la recogida. Los datos no se venden ni se comparten para publicidad, y puedes negarte cuando quieras apagando las estadísticas.
+**Peticiones de las autoridades.** Los datos solo se entregan ante una petición válida de una autoridad competente, solo los que existen y los mínimos posibles. Cuando la ley lo permite se avisa a la persona afectada, y cada entrega queda apuntada en el registro de auditoría con `python server.py entrega "autoridad y referencia"`.
 
-**Quién es responsable.** Quien pone un servidor de estadísticas, o aloja un Brota que usan otras personas, es el responsable de esos datos y tiene que decir cómo contactar con él. Ante esa persona puedes pedir acceso, rectificación, supresión, oposición o portabilidad, y reclamar ante la autoridad de protección de datos (en España, la AEPD, en aepd.es).
-
-**Requerimientos de autoridades.** Solo se entregan datos ante un requerimiento válido de una autoridad competente, solo los que existan y en la medida mínima. Si la ley lo permite, se avisa a la persona afectada, y cada entrega se apunta en el registro de auditoría con `python server.py entrega "autoridad y referencia"`.
-
-Marco legal: Reglamento (UE) 2016/679 (RGPD), Ley Orgánica 3/2018 (LOPDGDD) y Ley 34/2002 (LSSI). Esta sección describe cómo funciona el código; no es asesoría legal.
+Marco legal: Reglamento (UE) 2016/679 (RGPD), Ley Orgánica 3/2018 (LOPDGDD) y Ley 34/2002 (LSSI). Esta sección describe cómo funciona el código; no es asesoramiento legal.
 
 ## Licencia
 

@@ -1,5 +1,5 @@
 """Brota (antes Open YouTube): servidor local. Saca todo de YouTube con yt-dlp (sin clave de API ni anuncios) y sirve index.html."""
-import base64, hashlib, hmac, ipaddress, json, os, platform, re, secrets, shutil, subprocess, sys, threading, time, traceback
+import base64, hashlib, hmac, ipaddress, json, os, re, secrets, shutil, subprocess, sys, threading, time
 from collections import Counter
 from functools import partial
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
@@ -127,48 +127,7 @@ def firma(alg):
     return hmac.new(clave().encode(), json.dumps(alg, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode(), hashlib.sha256).hexdigest()
 
 
-# --- Telemetría opcional (apagada de fábrica; solo con un servidor de estadísticas y el sí de quien usa Brota) ---
 VERSION = "3.0.0"
-TELEMETRIA_URL = ""  # el servidor de estadísticas de esta compilación (vale para todas las descargas); config.json → telemetria_url lo cambia
-
-
-def tel_url():
-    return cfg().get("telemetria_url", TELEMETRIA_URL)
-
-
-def tel_previa():  # exactamente lo que se envía: «Tus datos» lo enseña junto al interruptor
-    mes = time.strftime("%Y-%m", time.gmtime())
-    with DB_LOCK:
-        t = jload("telemetria.json", {})
-        if t.get("activa") and t.get("mes") != mes:  # un ID aleatorio nuevo cada mes: sirve para contar, no para seguir a nadie
-            t.update(id=secrets.token_hex(16), mes=mes)
-            jsave("telemetria.json", t)
-    return {"tipo": "latido", "id": t["id"] if t.get("activa") else "(se crea al activarla)", "version": VERSION, "so": platform.system()}
-
-
-def tel_estado():  # preguntado: la pregunta del Inicio sale una sola vez, y nunca más tras un sí o un no
-    t = jload("telemetria.json", {})
-    return {"url": tel_url(), "activa": bool(t.get("activa")), "preguntado": bool(t.get("preguntado")), "previa": tel_previa()}
-
-
-def tel_enviar(tipo="latido", **extra):  # en segundo plano: sin red o sin servidor no pasa nada ni se frena Brota
-    url = tel_url()
-    if not (url.startswith(("https://", "http://127.0.0.1")) and jload("telemetria.json", {}).get("activa")):
-        return
-    cuerpo = json.dumps({**tel_previa(), "tipo": tipo, **extra}).encode()
-
-    def post():
-        try:
-            urlopen(Request(url, cuerpo, {"Content-Type": "application/json", "User-Agent": "Brota"}), timeout=5).close()
-        except Exception:
-            pass
-
-    threading.Thread(target=post, daemon=True).start()
-
-
-def tel_fallo(e):  # tipo de error y archivo:línea función del código; nunca el mensaje, que puede llevar títulos, URLs o rutas
-    tel_enviar("fallo", error=type(e).__name__,
-               pila=[f"{os.path.basename(m.filename)}:{m.lineno} {m.name}" for m in traceback.extract_tb(e.__traceback__)][-15:])
 
 
 # --- Registro de auditoría de sesiones: solo metadatos, nunca mensajes ni lo que se ve; se borra a los 90 días ---
@@ -232,10 +191,9 @@ def verificar_auditoria(dia):  # número de la primera línea cambiada o borrada
     return None
 
 
-def mantenimiento():  # cada 5 minutos, el latido (si la telemetría está activada); una vez al día, borrar la auditoría vieja
+def mantenimiento():  # una vez al día, borrar la auditoría vieja (Brota no envía estadísticas ni fallos a ningún sitio)
     hoy = ""
     while True:
-        tel_enviar()
         if hoy != time.strftime("%Y-%m-%d"):
             hoy = time.strftime("%Y-%m-%d")
             limite = time.strftime("auditoria-%Y-%m-%d", time.gmtime(time.time() - AUD_DIAS * 86400))
@@ -266,32 +224,6 @@ def load_state(u=None):
     if "claude" not in s:  # de antes del interruptor: sigue como estaba solo si la nota ya existía
         s["claude"] = os.path.isfile(NOTA)
     return {**EMPTY, **s}
-
-
-def sal():  # aleatoria y guardada la primera vez: con una sal adivinable, las huellas de visita se podrían deshacer probando IPs
-    with DB_LOCK:
-        c = jload("config.json", {})
-        if not c.get("sal"):
-            c["sal"] = secrets.token_hex(16)
-            jsave("config.json", c)
-    return c["sal"]
-
-
-def visit(path, ref, who):
-    """Estadísticas al estilo Umami: sin cookies ni datos personales. Un visitante es un resumen del día que no se puede deshacer."""
-    day, s = time.strftime("%Y-%m-%d"), sal()
-    with DB_LOCK:
-        st = jload("estadisticas.json", {})
-        d = st.setdefault(day, {"views": {}, "uniq": [], "refs": {}})
-        path = path if re.fullmatch(r"/[a-z]{1,24}", path) else "/otra"  # solo nombres de página: nadie puede inflar el archivo con rutas inventadas
-        d["views"][path] = d["views"].get(path, 0) + 1
-        h = hashlib.sha256(f"{who}|{day}|{s}".encode()).hexdigest()[:12]
-        if h not in d["uniq"] and len(d["uniq"]) < 5000:  # ponytail: tope de 5000 visitantes al día; más allá, el recuento se queda corto
-            d["uniq"].append(h)
-        host = (urlparse(ref).hostname or "")[:60]
-        if host and host not in ("localhost", "127.0.0.1") and (host in d["refs"] or len(d["refs"]) < 50):
-            d["refs"][host] = d["refs"].get(host, 0) + 1
-        jsave("estadisticas.json", {k: st[k] for k in sorted(st)[-90:]})  # 90 días
 
 
 def write_note(s):
@@ -407,8 +339,7 @@ TANDA, HILOS, PAUSA = 50, 2, 0.4  # 50 vídeos por vez, 2 a la vez y 0,4 s de pa
 def analizar(cid, tanda=TANDA):  # pase lo que pase, el canal no se queda «activo» para siempre
     try:
         _analizar(cid, tanda)
-    except Exception as e:
-        tel_fallo(e)
+    except Exception:
         JOBS[cid] = {"activo": False, "error": "El análisis se ha parado por un fallo. Lo hecho está guardado: pulsa «Seguir analizando»."}
 
 
@@ -707,13 +638,7 @@ class Handler(SimpleHTTPRequestHandler):
             if url.path == "/api/config":  # qué necesita saber la página: el botón de Google, quién eres, si administras y si eres invitado
                 u = self.me()
                 return self.json({"google": cfg().get("google_client_id", ""), "me": u, "admin": es_admin(u),
-                                  "guest": self.guest(), "telemetria": None if self.guest() else tel_estado(), "uso": not self.guest() and bool(cfg().get("telemetria_token")),"nota": None if self.guest() else {"ruta": NOTA, "carpeta": os.path.isdir(os.path.dirname(NOTA))}, "red": "" if self.guest() else (f"http://{lan_ip()}:{RED_PORT}/" if "httpd" in LAN else "")})
-            if url.path == "/api/uso":  # usuarios en el mundo: solo en este ordenador y con la clave del recolector (config.json → telemetria_token)
-                clave, base = cfg().get("telemetria_token", ""), tel_url().rsplit("/v1/", 1)[0]
-                if self.guest() or not clave or not base.startswith(("https://", "http://127.0.0.1")):  # la clave nunca viaja sin cifrar
-                    return self.send_error(403)
-                req = Request(base + "/v1/activos", headers={"Authorization": "Bearer " + clave, "User-Agent": "Brota"})
-                return self.json(json.loads(urlopen(req, timeout=8).read()))
+                                  "guest": self.guest(),"nota": None if self.guest() else {"ruta": NOTA, "carpeta": os.path.isdir(os.path.dirname(NOTA))}, "red": "" if self.guest() else (f"http://{lan_ip()}:{RED_PORT}/" if "httpd" in LAN else "")})
             if url.path == "/api/admin":  # el panel de administración, solo para los correos de config.json → admins
                 u = self.me()
                 if not es_admin(u):
@@ -721,8 +646,7 @@ class Handler(SimpleHTTPRequestHandler):
                 auditar("admin", usuario=u["sub"], ip=self.client_address[0], accion="ver_panel")  # el panel enseña cuentas: queda apuntado quién lo abre
                 users = jload("usuarios.json", {})
                 return self.json({"users": sorted(users.values(), key=lambda x: -x.get("t", 0)), "espera": jload("espera.json", []),
-                                  "en_linea": sum(1 for t in list(SEEN.values()) if time.time() - t < 300),
-                                  "stats": {k: {**v, "uniq": len(v["uniq"])} for k, v in jload("estadisticas.json", {}).items()}})
+                                  "en_linea": sum(1 for t in list(SEEN.values()) if time.time() - t < 300)})
             if url.path == "/api/chat":
                 return self.chat_get(qs)
             if url.path == "/api/muro":
@@ -800,7 +724,6 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_response(302); self.send_header("Location", src[0]); self.end_headers()
                 return
         except Exception as e:
-            tel_fallo(e)
             return self.json({"error": str(e) if not self.guest() else "Algo ha fallado. Prueba otra vez."}, 500)  # a un invitado, sin rutas ni detalles del equipo
         if url.path not in STATIC:
             return self.send_error(404)
@@ -840,8 +763,8 @@ class Handler(SimpleHTTPRequestHandler):
             jsave("sesiones.json", ss)
         try:  # si la auditoría falla (disco lleno, línea dañada), la sesión ya está guardada y la cookie tiene que llegar
             auditar("sesion_inicio", usuario=sub, ip=self.client_address[0])
-        except Exception as e:
-            tel_fallo(e)
+        except Exception:
+            pass
         return f"brota={tok}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000"
 
     def do_POST(self):
@@ -947,9 +870,6 @@ class Handler(SimpleHTTPRequestHandler):
                         l.append({"email": u["email"], "name": u["name"], "t": int(time.time() * 1000), "plus": bool(s.get("plus"))})
                         jsave("espera.json", l)
                 return self.json({"ok": True, "nuevo": nuevo, "name": u["name"], "puesto": next(i for i, x in enumerate(l) if x["email"] == u["email"]) + 1})
-            if path == "/api/v":  # una visita a una página (la web y la app la mandan): ni cookies ni IP guardada
-                visit(str(s.get("p", "/"))[:100], str(s.get("r", ""))[:300], self.client_address[0] + self.headers.get("User-Agent", ""))
-                return self.json({"ok": True})
             if path == "/api/chat":
                 return self.chat_post(s)
             if path == "/api/algoritmo":  # firmar tu algoritmo para mandarlo, o comprobar que uno que te llega no se ha tocado
@@ -969,23 +889,15 @@ class Handler(SimpleHTTPRequestHandler):
                 with DB_LOCK:
                     jsave("config.json", {**cfg(), "red": bool(s.get("on"))})
                 return self.json({"red": lan(bool(s.get("on")))})
-            if path == "/api/telemetria":  # el interruptor de «Tus datos»: solo desde este ordenador; al apagarla se borra el ID
-                if self.guest():
-                    return self.send_error(403)
-                with DB_LOCK:
-                    jsave("telemetria.json", {"activa": s.get("on") is True and bool(tel_url()), "preguntado": True})
-                return self.json({"telemetria": tel_estado()})
         except ValueError as e:
             return self.json({"error": str(e)}, 400)
         except Exception as e:
-            tel_fallo(e)
             return self.json({"error": str(e) if not self.guest() else "Algo ha fallado. Prueba otra vez."}, 500)  # a un invitado, sin rutas ni detalles del equipo
         if path != "/api/state":
             return self.send_error(404)
         try:  # si algo falla, la página recibe un error y avisa, en vez de una conexión cortada y un guardado perdido sin saberlo
             return self.guardar_estado(s)
-        except Exception as e:
-            tel_fallo(e)
+        except Exception:
             return self.json({"error": "No he podido guardar. Prueba otra vez."}, 500)
 
     def guardar_estado(self, s):
