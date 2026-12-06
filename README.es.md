@@ -1,4 +1,4 @@
-<p align="center"><img src="logo.svg" width="96" alt="Logo de Brota"></p>
+<p align="center"><img src="docs/img/portada.png" alt="Brota: YouTube con un algoritmo que ves y cambias tú"></p>
 
 # Brota
 
@@ -7,8 +7,6 @@
 Brota es una app para Windows, macOS, Linux y Android (y para iPhone y iPad si la compilas tú) para ver YouTube con un algoritmo que manejas tú. También tiene historias, mensajes y grupos para la gente de tu red. Funciona en tu propio ordenador: tus gustos se calculan y se guardan ahí, no en un servidor. Brota no envía estadísticas, informes de fallos ni datos de uso a ningún sitio (mira [Privacidad y datos](#privacidad-y-datos)).
 
 **[Descargar Brota 3.4](https://github.com/tradingiaclaude-pixel/brota/releases/latest)** · [Windows](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota.exe) · [macOS](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-macOS.zip) · [Linux](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Linux.tar.gz) · [Android](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Android.apk) · [iOS (Xcode)](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-iOS-Xcode.zip)
-
-![Pantalla de bienvenida: elige tres temas o más](docs/img/bienvenida.jpg)
 
 ## Por qué
 
@@ -21,7 +19,9 @@ Las grandes plataformas deciden qué ves con un algoritmo que no puedes ver, y g
 - Una red neuronal pequeña (8 rasgos → hasta 16 neuronas → una puntuación) aprende las combinaciones que los pesos sueltos no ven; solo entra si acierta más, y ajusta sola su tamaño y su velocidad de aprender. En Ajustes ves cómo crece tu algoritmo (su curva de acierto) y el dibujo de la red con cada conexión. Con tu permiso, Brota también puede elegir los vídeos por ti: un toque y sigue poniendo lo que mejor cree tu algoritmo.
 - Puedes poner un límite diario («Por hoy, suficiente»), pausas conscientes, modo concentración y perfil infantil con PIN. Sin rachas ni trucos para que veas más.
 
-![Tu algoritmo: dos mandos](docs/img/settings.jpg)
+<p align="center"><img src="docs/img/por-que.jpg" width="41%" alt="Por qué ves este vídeo: los números reales de una recomendación"> <img src="docs/img/tu-algoritmo.jpg" width="58%" alt="Tu algoritmo: interruptores del algoritmo personal, aprender, mejora automática, red neuronal y que Brota elija por ti"></p>
+
+<p align="center"><img src="docs/img/algoritmo.jpg" width="80%" alt="Cómo crece tu algoritmo: la curva de acierto y la red neuronal con cada conexión"><br><em>Cómo crece tu algoritmo (datos de ejemplo).</em></p>
 
 ## Qué hace
 

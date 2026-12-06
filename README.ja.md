@@ -1,4 +1,4 @@
-<p align="center"><img src="logo.svg" width="96" alt="Brota のロゴ"></p>
+<p align="center"><img src="docs/img/portada.png" alt="Brota：アルゴリズムを見て、変えられる YouTube"></p>
 
 # Brota
 
@@ -9,8 +9,6 @@ Brota は Windows・macOS・Linux・Android 向けのアプリで（自分でビ
 **[Brota 3.4 をダウンロード](https://github.com/tradingiaclaude-pixel/brota/releases/latest)** · [Windows](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota.exe) · [macOS](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-macOS.zip) · [Linux](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Linux.tar.gz) · [Android](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Android.apk) · [iOS (Xcode)](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-iOS-Xcode.zip)
 
 > 画面はスペイン語、英語、フランス語、ドイツ語、中国語、日本語に対応しています。システムの言語に合わせて表示され、設定で変更できます。
-
-![ようこそ画面：テーマを 3 つ以上選ぶ](docs/img/bienvenida.jpg)
 
 ## なぜ Brota か
 
@@ -23,7 +21,9 @@ Brota は Windows・macOS・Linux・Android 向けのアプリで（自分でビ
 - 小さなニューラルネットワーク（特徴 8 個 → 最大 16 ニューロン → スコア 1 つ）が、個々の重みでは見えない組み合わせを学びます。より当たる場合だけ使われ、サイズと学習速度も自分で調整します。設定ではアルゴリズムの成長（正答率の曲線）と、すべてのつながりを描いたネットワークを見られます。許可すれば、Brota が動画を選ぶこともでき、ワンタップでアルゴリズムが一番合うと考えるものを再生し続けます。
 - 1 日の上限（「Por hoy, suficiente」）、意識的な休憩、集中モード、PIN 付きの子どもプロフィールを設定できます。連続記録や、長く見させるための仕掛けはありません。
 
-![あなたのアルゴリズム：2 本のスライダー](docs/img/settings.jpg)
+<p align="center"><img src="docs/img/por-que.jpg" width="41%" alt="この動画が表示される理由：おすすめの裏にある実際の数字"> <img src="docs/img/tu-algoritmo.jpg" width="58%" alt="あなたのアルゴリズム：個人アルゴリズム、学習、自動改善、ニューラルネットワーク、Brota に選ばせる、の各スイッチ"></p>
+
+<p align="center"><img src="docs/img/algoritmo.jpg" width="80%" alt="アルゴリズムの成長：正答率の曲線と、すべてのつながりを描いたニューラルネットワーク"><br><em>アルゴリズムの成長（サンプルデータ）。</em></p>
 
 ## できること
 

@@ -1,4 +1,4 @@
-<p align="center"><img src="logo.svg" width="96" alt="Brota logo"></p>
+<p align="center"><img src="docs/img/portada.png" alt="Brota: YouTube with an algorithm you can see and change"></p>
 
 # Brota
 
@@ -9,8 +9,6 @@ Brota is an app for Windows, macOS, Linux and Android (and for iPhone and iPad i
 **[Download Brota 3.4](https://github.com/tradingiaclaude-pixel/brota/releases/latest)** · [Windows](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota.exe) · [macOS](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-macOS.zip) · [Linux](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Linux.tar.gz) · [Android](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Android.apk) · [iOS (Xcode)](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-iOS-Xcode.zip)
 
 > The interface is in Spanish, English, French, German, Chinese and Japanese. It follows your system's language; change it in Settings.
-
-![Welcome screen: pick three topics or more](docs/img/bienvenida.jpg)
 
 ## Why
 
@@ -23,7 +21,9 @@ Big platforms decide what you watch with an algorithm you can't see, and they ge
 - A small neural network (8 features → up to 16 neurons → a score) learns combinations the individual weights can't see; it only kicks in if it predicts better, and it tunes its own size and learning speed. Settings shows how your algorithm grows (its accuracy curve) and draws the network with every connection. With your permission, Brota can also choose the videos for you: one tap and it keeps playing what your algorithm thinks fits best.
 - You can set a daily limit ("That's enough for today"), mindful pauses, a focus mode and a kids' profile with a PIN. There are no streaks or tricks to keep you watching.
 
-![Your algorithm: two sliders](docs/img/settings.jpg)
+<p align="center"><img src="docs/img/por-que.jpg" width="41%" alt="Why you're seeing this video: the real numbers behind a recommendation"> <img src="docs/img/tu-algoritmo.jpg" width="58%" alt="Your algorithm: switches for the personal algorithm, learning, automatic improvement, the neural network and letting Brota choose"></p>
+
+<p align="center"><img src="docs/img/algoritmo.jpg" width="80%" alt="How your algorithm grows: the accuracy curve and the neural network with every connection"><br><em>How your algorithm grows (example data).</em></p>
 
 ## What it does
 

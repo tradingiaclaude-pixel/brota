@@ -1,4 +1,4 @@
-<p align="center"><img src="logo.svg" width="96" alt="Brota 标志"></p>
+<p align="center"><img src="docs/img/portada.png" alt="Brota：一个你看得见、改得了算法的 YouTube"></p>
 
 # Brota
 
@@ -9,8 +9,6 @@ Brota 是一款适用于 Windows、macOS、Linux 和 Android 的应用（自行�
 **[下载 Brota 3.4](https://github.com/tradingiaclaude-pixel/brota/releases/latest)** · [Windows](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota.exe) · [macOS](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-macOS.zip) · [Linux](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Linux.tar.gz) · [Android](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Android.apk) · [iOS (Xcode)](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-iOS-Xcode.zip)
 
 > 界面支持西班牙语、英语、法语、德语、中文和日语，默认跟随系统语言，可在设置中更改。
-
-![欢迎页面：至少选择三个主题](docs/img/bienvenida.jpg)
 
 ## 为什么
 
@@ -23,7 +21,9 @@ Brota 是一款适用于 Windows、macOS、Linux 和 Android 的应用（自行�
 - 一个小型神经网络（8 个特征 → 最多 16 个神经元 → 一个评分）能学到单个权重看不到的组合；只有预测更准时才会启用，并会自己调整大小和学习速度。在设置中可以看到算法如何成长（准确率曲线），以及画出每条连接的网络图。经你允许，Brota 还能替你选视频：点一下，它就会持续播放你的算法认为最合适的内容。
 - 你可以设置每日上限（"Por hoy, suficiente"）、正念休息、专注模式以及带 PIN 码的儿童模式。没有连续打卡，也没有让你多看的花招。
 
-![你的算法：两个滑块](docs/img/settings.jpg)
+<p align="center"><img src="docs/img/por-que.jpg" width="41%" alt="你为什么会看到这个视频：推荐背后的真实数字"> <img src="docs/img/tu-algoritmo.jpg" width="58%" alt="你的算法：个人算法、学习、自动改进、神经网络和让 Brota 替你选的开关"></p>
+
+<p align="center"><img src="docs/img/algoritmo.jpg" width="80%" alt="你的算法如何成长：准确率曲线和画出每条连接的神经网络"><br><em>你的算法如何成长（示例数据）。</em></p>
 
 ## 功能
 

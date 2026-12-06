@@ -1,4 +1,4 @@
-<p align="center"><img src="logo.svg" width="96" alt="Brota-Logo"></p>
+<p align="center"><img src="docs/img/portada.png" alt="Brota: YouTube mit einem Algorithmus, den du siehst und änderst"></p>
 
 # Brota
 
@@ -9,8 +9,6 @@ Brota ist eine App für Windows, macOS, Linux und Android (und für iPhone und i
 **[Brota 3.4 herunterladen](https://github.com/tradingiaclaude-pixel/brota/releases/latest)** · [Windows](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota.exe) · [macOS](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-macOS.zip) · [Linux](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Linux.tar.gz) · [Android](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Android.apk) · [iOS (Xcode)](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-iOS-Xcode.zip)
 
 > Die Oberfläche gibt es auf Spanisch, Englisch, Französisch, Deutsch, Chinesisch und Japanisch. Sie folgt der Sprache deines Systems; ändern kannst du sie in den Einstellungen.
-
-![Startbildschirm: wähle mindestens drei Themen](docs/img/bienvenida.jpg)
 
 ## Warum
 
@@ -23,7 +21,9 @@ Große Plattformen entscheiden mit einem Algorithmus, den du nicht siehst, was d
 - Ein kleines neuronales Netz (8 Merkmale → bis zu 16 Neuronen → eine Punktzahl) lernt Kombinationen, die einzelne Gewichte nicht sehen; es greift nur ein, wenn es besser trifft, und stellt Größe und Lerntempo selbst ein. In den Einstellungen siehst du, wie dein Algorithmus wächst (seine Trefferkurve), und das Netz mit jeder Verbindung. Mit deiner Erlaubnis kann Brota auch die Videos für dich auswählen: einmal tippen, und es spielt weiter, was dein Algorithmus für am besten hält.
 - Du kannst ein Tageslimit setzen („Por hoy, suficiente“), achtsame Pausen, einen Fokusmodus und ein Kinderprofil mit PIN. Keine Serien und keine Tricks, damit du länger schaust.
 
-![Dein Algorithmus: zwei Regler](docs/img/settings.jpg)
+<p align="center"><img src="docs/img/por-que.jpg" width="41%" alt="Warum du dieses Video siehst: die echten Zahlen hinter einer Empfehlung"> <img src="docs/img/tu-algoritmo.jpg" width="58%" alt="Dein Algorithmus: Schalter für den persönlichen Algorithmus, das Lernen, die automatische Verbesserung, das neuronale Netz und die Auswahl durch Brota"></p>
+
+<p align="center"><img src="docs/img/algoritmo.jpg" width="80%" alt="Wie dein Algorithmus wächst: die Trefferkurve und das neuronale Netz mit jeder Verbindung"><br><em>Wie dein Algorithmus wächst (Beispieldaten).</em></p>
 
 ## Was Brota kann
 
