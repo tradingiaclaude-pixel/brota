@@ -17,7 +17,7 @@ Big platforms decide what you watch with an algorithm you can't see, and they ge
 - Two sliders ("the usual ↔ something new", "most watched ↔ most recent") change your home feed right away.
 - "Why am I seeing this?" shows the real numbers behind each recommendation.
 - You can write rules like "This week, more cooking" or "No football after 22:00". They are parsed locally, with no AI, and the text never leaves your computer. For now the rules have to be written in Spanish.
-- When Brota learns better weights, it tests them on data it held back and shows you what would change. Nothing changes until you accept.
+- The algorithm improves itself (recursive self-improvement): it learns from every video, how much of it you watch, and your Library, and it also tunes the way it learns. It only applies weights that predict better on data it held back, rolls back on its own if they then do worse, keeps every version so you can go back, and is different on each computer or phone. You can turn off the algorithm, the learning or the automatic improvement at any time in Settings.
 - You can set a daily limit ("That's enough for today"), mindful pauses, a focus mode and a kids' profile with a PIN. There are no streaks or tricks to keep you watching.
 
 ![Your algorithm: two sliders](docs/img/settings.jpg)

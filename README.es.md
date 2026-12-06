@@ -15,7 +15,7 @@ Las grandes plataformas deciden qué ves con un algoritmo que no puedes ver, y g
 - Dos mandos («lo de siempre ↔ descubrir cosas nuevas» y «lo más visto ↔ lo más reciente») cambian tu Inicio al momento.
 - «¿Por qué veo esto?» enseña los números reales de cada recomendación.
 - Puedes escribir reglas como «Esta semana, más cocina» o «Nada de fútbol después de las 22:00». Se entienden en tu equipo, sin IA, y la frase no sale de él.
-- Cuando Brota aprende unos pesos mejores, los prueba con datos que ha apartado y te enseña qué cambiaría. No cambia nada hasta que aceptas.
+- El algoritmo se mejora solo (automejora recursiva): aprende de cada vídeo, de cuánto lo ves y de tu Biblioteca, y afina también su forma de aprender. Solo aplica pesos que aciertan más con datos que ha apartado, vuelve atrás solo si después aciertan menos, guarda cada versión para que puedas volver y es distinto en cada ordenador o móvil. Puedes apagar el algoritmo, el aprendizaje o la mejora automática cuando quieras en Ajustes.
 - Puedes poner un límite diario («Por hoy, suficiente»), pausas conscientes, modo concentración y perfil infantil con PIN. Sin rachas ni trucos para que veas más.
 
 ![Tu algoritmo: dos mandos](docs/img/settings.jpg)

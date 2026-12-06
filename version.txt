@@ -1,16 +1,16 @@
 # Información de versión de Brota.exe (la ve Windows en Propiedades → Detalles y en el Administrador de tareas). La usa construir.bat.
 VSVersionInfo(
-  ffi=FixedFileInfo(filevers=(3, 2, 0, 0), prodvers=(3, 2, 0, 0), mask=0x3f, flags=0x0, OS=0x40004, fileType=0x1, subtype=0x0, date=(0, 0)),
+  ffi=FixedFileInfo(filevers=(3, 3, 0, 0), prodvers=(3, 3, 0, 0), mask=0x3f, flags=0x0, OS=0x40004, fileType=0x1, subtype=0x0, date=(0, 0)),
   kids=[
     StringFileInfo([StringTable('0C0A04B0', [
       StringStruct('CompanyName', 'Brota'),
       StringStruct('FileDescription', 'Brota: vídeos, historias y mensajes con tu propio algoritmo'),
-      StringStruct('FileVersion', '3.2.0'),
+      StringStruct('FileVersion', '3.3.0'),
       StringStruct('InternalName', 'Brota'),
       StringStruct('LegalCopyright', '© 2026 Brota'),
       StringStruct('OriginalFilename', 'Brota.exe'),
       StringStruct('ProductName', 'Brota'),
-      StringStruct('ProductVersion', '3.2.0')])]),
+      StringStruct('ProductVersion', '3.3.0')])]),
     VarFileInfo([VarStruct('Translation', [0x0C0A, 1200])])
   ]
 )

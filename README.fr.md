@@ -17,7 +17,7 @@ Les grandes plateformes décident de ce que vous regardez avec un algorithme que
 - Deux curseurs (« comme d'habitude ↔ découvrir », « le plus vu ↔ le plus récent ») modifient tout de suite votre accueil.
 - « ¿Por qué veo esto? » (pourquoi je vois ceci ?) montre les vrais chiffres derrière chaque recommandation.
 - Vous pouvez écrire des règles comme « Cette semaine, plus de cuisine » ou « Pas de football après 22 h ». Elles sont interprétées sur votre ordinateur, sans IA, et le texte n'en sort jamais. Pour l'instant, les règles doivent être écrites en espagnol.
-- Quand Brota apprend de meilleurs poids, il les teste sur des données mises de côté et vous montre ce qui changerait. Rien ne change tant que vous n'acceptez pas.
+- L'algorithme s'améliore tout seul (auto-amélioration récursive) : il apprend de chaque vidéo, de la part que vous en regardez et de votre Bibliothèque, et il affine aussi sa façon d'apprendre. Il n'applique que des poids qui prédisent mieux sur des données mises de côté, revient en arrière tout seul s'ils font moins bien ensuite, garde chaque version pour que vous puissiez y revenir et diffère sur chaque ordinateur ou téléphone. Vous pouvez désactiver l'algorithme, l'apprentissage ou l'amélioration automatique à tout moment dans Réglages.
 - Vous pouvez fixer une limite quotidienne (« Por hoy, suficiente »), des pauses conscientes, un mode concentration et un profil enfant avec code PIN. Pas de séries ni d'astuces pour vous faire regarder plus.
 
 ![Votre algorithme : deux curseurs](docs/img/settings.jpg)

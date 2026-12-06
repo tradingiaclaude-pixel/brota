@@ -17,7 +17,7 @@ Große Plattformen entscheiden mit einem Algorithmus, den du nicht siehst, was d
 - Zwei Regler („das Übliche ↔ Neues entdecken“, „am meisten gesehen ↔ am neuesten“) ändern deine Startseite sofort.
 - „¿Por qué veo esto?“ (Warum sehe ich das?) zeigt die echten Zahlen hinter jeder Empfehlung.
 - Du kannst Regeln schreiben wie „Diese Woche mehr Kochen“ oder „Kein Fußball nach 22 Uhr“. Sie werden lokal ausgewertet, ohne KI, und der Text verlässt nie deinen Computer. Vorerst müssen die Regeln auf Spanisch geschrieben werden.
-- Wenn Brota bessere Gewichte lernt, testet er sie an zurückgehaltenen Daten und zeigt dir, was sich ändern würde. Nichts ändert sich, bis du zustimmst.
+- Der Algorithmus verbessert sich selbst (rekursive Selbstverbesserung): Er lernt aus jedem Video, aus dem, wie viel du davon ansiehst, und aus deiner Mediathek, und er verfeinert auch seine Art zu lernen. Er übernimmt nur Gewichte, die an zurückgehaltenen Daten besser treffen, macht sie von selbst rückgängig, wenn sie danach schlechter sind, behält jede Version, damit du zurückkannst, und ist auf jedem Computer oder Handy anders. Du kannst den Algorithmus, das Lernen oder die automatische Verbesserung jederzeit in den Einstellungen ausschalten.
 - Du kannst ein Tageslimit setzen („Por hoy, suficiente“), achtsame Pausen, einen Fokusmodus und ein Kinderprofil mit PIN. Keine Serien und keine Tricks, damit du länger schaust.
 
 ![Dein Algorithmus: zwei Regler](docs/img/settings.jpg)
