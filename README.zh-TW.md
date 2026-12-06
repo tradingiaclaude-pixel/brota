@@ -6,6 +6,8 @@
 
 Brota 是一款適用於 Windows、macOS、Linux 和 Android 的應用程式（自行建置也可用於 iPhone 和 iPad），讓你用自己掌控的演算法觀看 YouTube。它也為你所在網路中的人提供限時動態、訊息和群組。它在你自己的電腦上執行：你的喜好在本機計算和儲存，而不是在伺服器上。Brota 不會把統計資料、當機報告或使用資料傳送到任何地方（請見[隱私與資料](#隱私與資料)）。
 
+**[下載 Brota 3.4](https://github.com/tradingiaclaude-pixel/brota/releases/latest)** · [Windows](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota.exe) · [macOS](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-macOS.zip) · [Linux](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Linux.tar.gz) · [Android](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Android.apk) · [iOS (Xcode)](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-iOS-Xcode.zip)
+
 > 介面支援西班牙文、英文、法文、德文、中文和日文，預設跟隨系統語言，可在設定中更改。
 
 ![歡迎畫面：至少選擇三個主題](docs/img/bienvenida.jpg)
@@ -84,7 +86,7 @@ python3 -m venv .venv
 
 - Brota 與 YouTube 和 Google 沒有任何關係。它透過 yt-dlp 讀取 YouTube 的公開頁面。你必須自行確保使用方式符合 YouTube 服務條款和你所在地的法律。
 - 搜尋內容仍會送到 YouTube，但不帶你的帳號。
-- 訊息、照片和語音訊息採用端對端加密：執行你所用 Brota 的人能看到誰在何時傳訊息給誰，但看不到內容。金鑰保存在你的裝置上；可以在「訊息」中儲存一份有密碼保護的副本。3.0 之前的訊息仍未加密。
+- 訊息、照片和語音訊息採用端對端加密：執行你所用 Brota 的人能看到誰在何時傳訊息給誰，但看不到內容。金鑰保存在你的裝置上；可以在「訊息」中儲存一份有密碼保護的副本。3.1 之前的訊息仍未加密。
 
 ## 隱私與資料
 

@@ -6,6 +6,8 @@
 
 Brota es una app para Windows, macOS, Linux y Android (y para iPhone y iPad si la compilas tú) para ver YouTube con un algoritmo que manejas tú. También tiene historias, mensajes y grupos para la gente de tu red. Funciona en tu propio ordenador: tus gustos se calculan y se guardan ahí, no en un servidor. Brota no envía estadísticas, informes de fallos ni datos de uso a ningún sitio (mira [Privacidad y datos](#privacidad-y-datos)).
 
+**[Descargar Brota 3.4](https://github.com/tradingiaclaude-pixel/brota/releases/latest)** · [Windows](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota.exe) · [macOS](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-macOS.zip) · [Linux](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Linux.tar.gz) · [Android](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Android.apk) · [iOS (Xcode)](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-iOS-Xcode.zip)
+
 ![Pantalla de bienvenida: elige tres temas o más](docs/img/bienvenida.jpg)
 
 ## Por qué
@@ -133,7 +135,7 @@ Otros dispositivos de tu red pueden abrir Brota desde el navegador si lo activas
 
 - Brota no tiene relación con YouTube ni con Google. Lee las páginas públicas de YouTube con yt-dlp. Eres responsable de usarlo según las condiciones de servicio de YouTube y las leyes de donde vivas.
 - Las búsquedas sí llegan a YouTube, aunque sin tu cuenta.
-- Los mensajes, las fotos y las notas de voz van cifrados de extremo a extremo: quien lleva el Brota que usas ve quién escribe a quién y cuándo, pero no lo que dices. La clave vive en tu dispositivo; guarda una copia con contraseña en Mensajes. Los mensajes de antes de la 3.0 siguen sin cifrar.
+- Los mensajes, las fotos y las notas de voz van cifrados de extremo a extremo: quien lleva el Brota que usas ve quién escribe a quién y cuándo, pero no lo que dices. La clave vive en tu dispositivo; guarda una copia con contraseña en Mensajes. Los mensajes de antes de la 3.1 siguen sin cifrar.
 
 ## Privacidad y datos
 

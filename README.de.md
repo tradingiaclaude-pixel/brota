@@ -6,6 +6,8 @@
 
 Brota ist eine App für Windows, macOS, Linux und Android (und für iPhone und iPad, wenn du sie selbst baust), mit der du YouTube mit einem Algorithmus schaust, den du selbst steuerst. Dazu gibt es Storys, Nachrichten und Gruppen für die Leute in deinem Netzwerk. Brota läuft auf deinem eigenen Computer: Deine Vorlieben werden dort berechnet und gespeichert, nicht auf einem Server. Brota sendet keine Statistiken, Absturzberichte oder Nutzungsdaten irgendwohin (siehe [Datenschutz und Daten](#datenschutz-und-daten)).
 
+**[Brota 3.4 herunterladen](https://github.com/tradingiaclaude-pixel/brota/releases/latest)** · [Windows](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota.exe) · [macOS](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-macOS.zip) · [Linux](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Linux.tar.gz) · [Android](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Android.apk) · [iOS (Xcode)](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-iOS-Xcode.zip)
+
 > Die Oberfläche gibt es auf Spanisch, Englisch, Französisch, Deutsch, Chinesisch und Japanisch. Sie folgt der Sprache deines Systems; ändern kannst du sie in den Einstellungen.
 
 ![Startbildschirm: wähle mindestens drei Themen](docs/img/bienvenida.jpg)
@@ -84,7 +86,7 @@ Andere Geräte in deinem Netzwerk können Brota im Browser öffnen, wenn du das 
 
 - Brota hat nichts mit YouTube oder Google zu tun. Es liest öffentliche YouTube-Seiten mit yt-dlp. Du bist dafür verantwortlich, es im Einklang mit den Nutzungsbedingungen von YouTube und den Gesetzen deines Landes zu verwenden.
 - Suchanfragen erreichen YouTube trotzdem, nur ohne dein Konto.
-- Nachrichten, Fotos und Sprachnachrichten sind Ende-zu-Ende-verschlüsselt: Wer das Brota betreibt, das du nutzt, sieht, wer wem wann schreibt, aber nicht, was du schreibst. Der Schlüssel bleibt auf deinem Gerät; speichere unter Nachrichten eine passwortgeschützte Kopie. Nachrichten von vor 3.0 bleiben unverschlüsselt.
+- Nachrichten, Fotos und Sprachnachrichten sind Ende-zu-Ende-verschlüsselt: Wer das Brota betreibt, das du nutzt, sieht, wer wem wann schreibt, aber nicht, was du schreibst. Der Schlüssel bleibt auf deinem Gerät; speichere unter Nachrichten eine passwortgeschützte Kopie. Nachrichten von vor 3.1 bleiben unverschlüsselt.
 
 ## Datenschutz und Daten
 

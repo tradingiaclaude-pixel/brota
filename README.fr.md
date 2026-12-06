@@ -6,6 +6,8 @@
 
 Brota est une application pour Windows, macOS, Linux et Android (et pour iPhone et iPad si vous la compilez vous-même) qui permet de regarder YouTube avec un algorithme que vous contrôlez. Elle propose aussi des stories, des messages et des groupes pour les personnes de votre réseau. Elle fonctionne sur votre propre ordinateur : vos goûts y sont calculés et enregistrés, pas sur un serveur. Brota n'envoie ni statistiques, ni rapports de plantage, ni données d'utilisation nulle part (voir [Confidentialité et données](#confidentialité-et-données)).
 
+**[Télécharger Brota 3.4](https://github.com/tradingiaclaude-pixel/brota/releases/latest)** · [Windows](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota.exe) · [macOS](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-macOS.zip) · [Linux](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Linux.tar.gz) · [Android](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Android.apk) · [iOS (Xcode)](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-iOS-Xcode.zip)
+
 > L'interface est en espagnol, anglais, français, allemand, chinois et japonais. Elle suit la langue de votre système ; changez-la dans Réglages.
 
 ![Écran d'accueil : choisissez au moins trois thèmes](docs/img/bienvenida.jpg)
@@ -84,7 +86,7 @@ Les autres appareils de votre réseau peuvent ouvrir Brota dans leur navigateur 
 
 - Brota n'est pas lié à YouTube ni à Google. Il lit les pages publiques de YouTube avec yt-dlp. Vous êtes responsable de l'utiliser conformément aux conditions d'utilisation de YouTube et aux lois de votre pays.
 - Les recherches arrivent quand même à YouTube, sans votre compte.
-- Les messages, les photos et les notes vocales sont chiffrés de bout en bout : la personne qui fait tourner le Brota que vous utilisez voit qui écrit à qui et quand, mais pas ce que vous dites. La clé reste sur votre appareil ; gardez-en une copie protégée par mot de passe dans Messages. Les messages d'avant la 3.0 restent non chiffrés.
+- Les messages, les photos et les notes vocales sont chiffrés de bout en bout : la personne qui fait tourner le Brota que vous utilisez voit qui écrit à qui et quand, mais pas ce que vous dites. La clé reste sur votre appareil ; gardez-en une copie protégée par mot de passe dans Messages. Les messages d'avant la 3.1 restent non chiffrés.
 
 ## Confidentialité et données
 

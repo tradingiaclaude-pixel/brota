@@ -6,6 +6,8 @@
 
 Brota は Windows・macOS・Linux・Android 向けのアプリで（自分でビルドすれば iPhone と iPad でも使えます）、自分で操作できるアルゴリズムで YouTube を見られます。同じネットワークにいる人とのストーリー、メッセージ、グループ機能もあります。動作するのはあなた自身のパソコンの中で、好みはサーバーではなくそこで計算・保存されます。Brota は統計、クラッシュレポート、利用データをどこにも送信しません（[プライバシーとデータ](#プライバシーとデータ)を参照）。
 
+**[Brota 3.4 をダウンロード](https://github.com/tradingiaclaude-pixel/brota/releases/latest)** · [Windows](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota.exe) · [macOS](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-macOS.zip) · [Linux](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Linux.tar.gz) · [Android](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Android.apk) · [iOS (Xcode)](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-iOS-Xcode.zip)
+
 > 画面はスペイン語、英語、フランス語、ドイツ語、中国語、日本語に対応しています。システムの言語に合わせて表示され、設定で変更できます。
 
 ![ようこそ画面：テーマを 3 つ以上選ぶ](docs/img/bienvenida.jpg)
@@ -84,7 +86,7 @@ Ajustes →「Brota en el navegador」をオンにすると、ネットワーク
 
 - Brota は YouTube や Google とは関係ありません。yt-dlp で YouTube の公開ページを読み込んでいます。YouTube の利用規約とお住まいの地域の法律に沿って使う責任は利用者にあります。
 - 検索内容は YouTube に届きますが、あなたのアカウントは使いません。
-- メッセージ、写真、ボイスメッセージはエンドツーエンドで暗号化されます。あなたが使う Brota の運営者には、誰がいつ誰に送ったかは見えますが、内容は見えません。鍵はあなたの端末にあり、「メッセージ」でパスワード付きのコピーを保存できます。3.0 より前のメッセージは暗号化されないままです。
+- メッセージ、写真、ボイスメッセージはエンドツーエンドで暗号化されます。あなたが使う Brota の運営者には、誰がいつ誰に送ったかは見えますが、内容は見えません。鍵はあなたの端末にあり、「メッセージ」でパスワード付きのコピーを保存できます。3.1 より前のメッセージは暗号化されないままです。
 
 ## プライバシーとデータ
 

@@ -6,6 +6,8 @@
 
 Brota is an app for Windows, macOS, Linux and Android (and for iPhone and iPad if you build it yourself) that lets you watch YouTube with an algorithm you control. It also has stories, messages and group chats for the people on your network. It runs on your own computer: your tastes are calculated and stored there, not on a server. Brota sends no statistics, crash reports or usage data anywhere (see [Privacy and data](#privacy-and-data)).
 
+**[Download Brota 3.4](https://github.com/tradingiaclaude-pixel/brota/releases/latest)** · [Windows](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota.exe) · [macOS](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-macOS.zip) · [Linux](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Linux.tar.gz) · [Android](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Android.apk) · [iOS (Xcode)](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-iOS-Xcode.zip)
+
 > The interface is in Spanish, English, French, German, Chinese and Japanese. It follows your system's language; change it in Settings.
 
 ![Welcome screen: pick three topics or more](docs/img/bienvenida.jpg)
@@ -135,7 +137,7 @@ Other devices on your network can open Brota from their browser if you turn that
 
 - Brota is not affiliated with YouTube or Google. It reads public YouTube pages with yt-dlp. You are responsible for using it in line with YouTube's Terms of Service and the laws where you live.
 - Searches still reach YouTube, without your account.
-- Messages, photos and voice notes are end-to-end encrypted: whoever runs the Brota you use sees who writes to whom and when, but not what you say. The key lives on your device; save a password-protected copy in Messages. Messages sent before 3.0 stay unencrypted.
+- Messages, photos and voice notes are end-to-end encrypted: whoever runs the Brota you use sees who writes to whom and when, but not what you say. The key lives on your device; save a password-protected copy in Messages. Messages sent before 3.1 stay unencrypted.
 
 ## Privacy and data
 
