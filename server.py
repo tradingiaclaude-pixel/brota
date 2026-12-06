@@ -1,6 +1,7 @@
 """Brota (antes Open YouTube): servidor local. Saca todo de YouTube con yt-dlp (sin clave de API ni anuncios) y sirve index.html."""
-import base64, hashlib, hmac, ipaddress, json, os, re, secrets, shutil, subprocess, sys, threading, time
+import base64, hashlib, hmac, io, ipaddress, json, os, re, secrets, shutil, socket, subprocess, sys, threading, time, zipfile
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, quote
@@ -9,10 +10,6 @@ from urllib.request import Request, urlopen
 
 PORT = 8090
 YTDLP = shutil.which("yt-dlp") or os.path.expanduser("~/.local/bin/yt-dlp" + (".exe" if os.name == "nt" else ""))
-try:
-    import yt_dlp  # dentro de Brota.exe va incluido; en desarrollo, si no está, se usa el programa yt-dlp
-except ImportError:
-    yt_dlp = None
 FROZEN = getattr(sys, "frozen", False)
 BASE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))  # index.html e iconos (dentro del .exe)
 def carpeta_datos():  # donde viven tus datos en cada sistema
@@ -25,6 +22,36 @@ def carpeta_datos():  # donde viven tus datos en cada sistema
 
 HOME = os.environ.get("BROTA_HOME") or (carpeta_datos() if FROZEN else os.path.dirname(os.path.abspath(__file__)))  # datos del usuario (en desarrollo, junto al código; en Android, la carpeta privada de la app)
 os.makedirs(HOME, exist_ok=True)
+# yt-dlp: dentro de Brota.exe va incluido; si Brota ya bajó una más nueva (ver actualizar_ytdlp), se usa esa; en desarrollo, si no hay ninguna, el programa yt-dlp
+YTDIR = os.path.join(HOME, "ytdlp")
+def _ytdlp_bajada():
+    try:
+        with open(os.path.join(HOME, "config.json"), encoding="utf-8") as f:
+            if json.load(f).get("ytdlp_auto") is False:
+                return ""  # actualizar apagado: la que trae Brota
+    except (OSError, ValueError):
+        pass
+    try:
+        with open(os.path.join(YTDIR, "actual.txt"), encoding="utf-8") as f:
+            v = f.read().strip()
+    except OSError:
+        return ""
+    return os.path.join(YTDIR, v) if re.match(r"^[\d.]+$", v) and os.path.isdir(os.path.join(YTDIR, v)) else ""
+YT_EXTRA = _ytdlp_bajada()
+if YT_EXTRA:
+    sys.path.insert(0, YT_EXTRA)
+try:
+    import yt_dlp
+except Exception:
+    yt_dlp = None
+    if YT_EXTRA:  # la bajada no arranca: vuelve la que trae Brota
+        sys.path.remove(YT_EXTRA); YT_EXTRA = ""
+        for k in [k for k in sys.modules if k.startswith("yt_dlp")]:
+            del sys.modules[k]
+        try:
+            import yt_dlp
+        except Exception:
+            pass
 CACHE = {}  # ponytail: caché en memoria de 10 min, sin límite de tamaño; basta para uso personal
 HD_LOCKS = {}  # un candado por (vídeo, calidad) para la extracción en alta calidad
 DATA = os.path.join(HOME, "datos.json")
@@ -33,7 +60,7 @@ if FROZEN and not os.path.exists(DATA) and os.path.exists(VIEJO):
     shutil.copyfile(VIEJO, DATA)  # la primera vez, el programa instalado se lleva tus datos de la versión de desarrollo
 # Nota que Claude lee en cualquier sesión (vault «Nexo - Memoria»)
 NOTA = os.path.expanduser("~/Documents/Nexo - Memoria/01 Notas/Brota - lo que veo y me gusta.md")
-EMPTY = {"history": [], "liked": [], "blocked": [], "interests": "", "subs": [], "later": [], "hidden": [], "skips": [], "knobs": {}, "wb": {}, "insights": {}, "lists": [], "shown": [], "genes": {}, "rev": 0, "claude": False, "reglas": [], "prueba": None, "cursos": {}}
+EMPTY = {"history": [], "liked": [], "blocked": [], "interests": "", "subs": [], "later": [], "hidden": [], "skips": [], "knobs": {}, "wb": {}, "insights": {}, "lists": [], "shown": [], "genes": {}, "rev": 0, "claude": False, "reglas": [], "prueba": None, "cursos": {}, "fed": []}
 VID = re.compile(r"^[\w-]{11}$")
 CHAN = re.compile(r"^(UC[\w-]{22}|@[\w.\-]{1,100})$")
 DB_LOCK = threading.Lock()  # ponytail: un candado para todos los archivos JSON; basta mientras sean cientos de usuarios, no miles
@@ -130,7 +157,7 @@ def firma(alg):
     return hmac.new(clave().encode(), json.dumps(alg, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode(), hashlib.sha256).hexdigest()
 
 
-VERSION = "3.4.1"
+VERSION = "3.5.0"
 
 
 # --- Canales de Brota (como en YouTube): cada persona sube sus vídeos; los ven todos los de este Brota ---
@@ -201,7 +228,7 @@ def convertir(orig, vid):
 
 def canal_publico(sub, ch, users, yo):  # lo que ven los demás de un canal
     return {"id": sub, "name": ch["name"], "desc": ch.get("desc", ""), "picture": users.get(sub, {}).get("picture", ""), "t": ch["t"],
-            "subs": len(ch.get("subs", {})), "suscrito": yo in ch.get("subs", {}), "mio": sub == yo,
+            "subs": len(ch.get("subs", {})), "suscrito": yo in ch.get("subs", {}), "mio": sub == yo, "publico": bool(ch.get("publico")),
             "videos": sorted(ch.get("videos", []), key=lambda v: -v["t"])}
 
 
@@ -671,6 +698,185 @@ def sponsor(vid):
     return cached(("sb", vid), get)
 
 
+# --- Brota 3.5: más fuentes que YouTube. PeerTube (red de vídeo libre y federada, buscada con SepiaSearch) e Internet Archive
+#     (solo Creative Commons y dominio público). YouTube pasa a ser una fuente más, y se puede apagar ---
+FUENTES = ("yt", "pt", "ia")
+XID = re.compile(r"^(pt~[a-z0-9.-]{4,100}~[0-9a-f-]{36}|ia~[\w.-]{1,100})$")  # el ID de un vídeo de PeerTube (instancia~uuid) o de Internet Archive
+PTHOST = re.compile(r"^(?=.{4,100}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$")
+
+
+def leer_json(url, limite=2 << 20, timeout=8):
+    with urlopen(Request(url, headers={"User-Agent": "Brota"}), timeout=timeout) as r:
+        return json.loads(r.read(limite).decode("utf-8", "replace"))
+
+
+def host_publico(host):  # una instancia de PeerTube de internet, nunca un aparato de tu red: así nadie usa Brota para llegar a tu router
+    if not PTHOST.match(host):
+        return False
+    try:
+        return all(ipaddress.ip_address(a[4][0]).is_global for a in socket.getaddrinfo(host, 443))
+    except (OSError, ValueError):
+        return False
+
+
+def segundos(t):  # «6:21», «01:02:03» o «381.5» → segundos
+    try:
+        return int(sum(float(x) * 60 ** i for i, x in enumerate(reversed(str(t).split(":"))))) if t else None
+    except ValueError:
+        return None
+
+
+def peertube(q, n, sort):
+    def get():
+        orden = "-publishedAt" if sort == "date" else "-match"
+        d = leer_json(f"https://sepiasearch.org/api/v1/search/videos?search={quote(q)}&start=0&count={n}&nsfw=false&sort={orden}")
+        out = []
+        for v in d.get("data") or []:
+            host, th = ((v.get("account") or {}).get("host") or "").lower(), v.get("thumbnailUrl") or ""
+            if v.get("nsfw") or v.get("isLive") or not PTHOST.match(host) or not re.match(r"^[0-9a-f-]{36}$", v.get("uuid") or ""):
+                continue
+            out.append({"id": f"pt~{host}~{v['uuid']}", "title": v.get("name"), "channel": (v.get("channel") or {}).get("displayName") or (v.get("account") or {}).get("displayName"),
+                        "channel_id": None, "duration": v.get("duration"), "view_count": v.get("views"), "thumb": th if th.startswith("https://") else None,
+                        "thumb2": f"https://{host}{v['thumbnailPath']}" if str(v.get("thumbnailPath") or "").startswith("/lazy-static/") else None})  # si el proxy de SepiaSearch falla, la de su instancia
+        return out
+    try:
+        return cached(("pt", q, n, sort), get)
+    except Exception:
+        return []  # PeerTube o SepiaSearch caídos: el resto de fuentes sigue
+
+
+def archivo(q, n):
+    def get():
+        consulta = f"({q}) AND mediatype:movies AND (licenseurl:*creativecommons* OR licenseurl:*publicdomain*)"  # solo lo que se puede ver y compartir libremente
+        campos = "".join(f"&{quote('fl[]')}={c}" for c in ("identifier", "title", "creator", "downloads", "runtime"))
+        d = leer_json(f"https://archive.org/advancedsearch.php?q={quote(consulta)}{campos}&rows={n}&output=json")
+        out = []
+        for x in (d.get("response") or {}).get("docs") or []:
+            i, cr = x.get("identifier") or "", x.get("creator")
+            if not re.match(r"^[\w.-]{1,100}$", i):
+                continue
+            out.append({"id": "ia~" + i, "title": x.get("title") if isinstance(x.get("title"), str) else i, "channel": (", ".join(cr) if isinstance(cr, list) else cr) or "Internet Archive",
+                        "channel_id": None, "duration": segundos(x.get("runtime")), "view_count": x.get("downloads"), "thumb": f"https://archive.org/services/img/{i}"})
+        return out
+    try:
+        return cached(("ia", q, n), get)
+    except Exception:
+        return []
+
+
+def buscar(q, n, sort, fuentes):
+    """Busca en las fuentes encendidas a la vez y las mezcla repartidas por la lista: con YouTube encendido, las otras ponen
+    una de cada cuatro o cinco; sin YouTube, se reparten la lista entera."""
+    fs = [f for f in FUENTES if f in fuentes] or ["yt"]
+    if fs == ["yt"]:
+        return search(q, n, sort)
+    cuota = {"yt": n, "pt": max(3, n // 4), "ia": max(2, n // 6)} if "yt" in fs else {f: n for f in fs}
+    fn = {"yt": lambda: search(q, cuota["yt"], sort), "pt": lambda: peertube(q, cuota["pt"], sort), "ia": lambda: archivo(q, cuota["ia"])}
+    with ThreadPoolExecutor(len(fs)) as ex:
+        listas = [l or [] for l in ex.map(lambda f: fn[f](), fs)]
+    junta = [((i + .5) / len(l), k, v) for k, l in enumerate(listas) for i, v in enumerate(l)]  # cada una repartida a lo largo de la lista, sin amontonarse
+    return [v for _, _, v in sorted(junta, key=lambda x: x[:2])]
+
+
+def video_ext(xid):  # la ficha de un vídeo de PeerTube o de Internet Archive, con su licencia y el enlace a su página
+    def get():
+        if xid.startswith("pt~"):
+            _, host, uuid = xid.split("~")
+            if not host_publico(host):
+                return {}
+            d = leer_json(f"https://{host}/api/v1/videos/{uuid}")
+            return {"id": xid, "title": d.get("name"), "description": d.get("description") or d.get("truncatedDescription") or "",
+                    "channel": (d.get("channel") or {}).get("displayName") or (d.get("account") or {}).get("displayName"),
+                    "view_count": d.get("views"), "like_count": d.get("likes"), "duration": d.get("duration"), "tags": d.get("tags") or [],
+                    "upload_date": (d.get("publishedAt") or "")[:10].replace("-", ""), "licencia": "" if (d.get("licence") or {}).get("label") in (None, "", "Unknown") else d["licence"]["label"],  # sin licencia indicada, no se inventa
+                    "url": f"https://{host}/videos/watch/{uuid}", "embed": f"https://{host}/videos/embed/{uuid}"}
+        i = xid[3:]
+        d = leer_json(f"https://archive.org/metadata/{quote(i)}").get("metadata") or {}
+        txt = lambda x: ", ".join(map(str, x)) if isinstance(x, list) else str(x or "")
+        return {"id": xid, "title": txt(d.get("title")) or i, "description": re.sub(r"\s+\n", "\n", re.sub(r"<[^>]+>", " ", txt(d.get("description")))).strip(),
+                "channel": txt(d.get("creator")) or "Internet Archive", "upload_date": re.sub(r"\D", "", txt(d.get("date")))[:8],
+                "tags": [t for t in txt(d.get("subject")).replace(";", ",").split(",") if t.strip()][:8], "licencia": txt(d.get("licenseurl")),
+                "url": f"https://archive.org/details/{i}", "embed": f"https://archive.org/embed/{i}"}
+    try:
+        return cached(("vx", xid), get)
+    except Exception:
+        return {}
+
+
+# --- yt-dlp al día sin pelear con YouTube: su comunidad sigue los cambios de YouTube y Brota se baja la versión nueva ---
+YTD = {"nueva": ""}
+_ver = lambda v: tuple(int(x) for x in re.findall(r"\d+", v or "0"))
+
+
+def ytdlp_version():
+    try:
+        return yt_dlp.version.__version__
+    except Exception:
+        return ""
+
+
+def ytd_info():
+    return {"version": ytdlp_version(), "auto": cfg().get("ytdlp_auto", True) is not False, "nueva": YTD["nueva"], "bajada": bool(YT_EXTRA)}
+
+
+def bajar_ytdlp():
+    """Si en PyPI hay una yt-dlp más nueva que la que usa Brota, baja yt-dlp y yt-dlp-ejs (comprobando su huella SHA-256)
+    a la carpeta de datos. Entra la próxima vez que se abra Brota; si no arrancara, Brota vuelve sola a la que trae."""
+    if yt_dlp is None or not cfg().get("ytdlp_auto", True):
+        return
+    ultima = leer_json("https://pypi.org/pypi/yt-dlp/json")["info"]["version"]
+    if not re.match(r"^[\d.]+$", ultima) or _ver(ultima) <= _ver(ytdlp_version()) or os.path.isdir(os.path.join(YTDIR, ultima)):
+        return
+    tmp = os.path.join(YTDIR, ultima + ".tmp")
+    shutil.rmtree(tmp, ignore_errors=True)
+    os.makedirs(tmp)
+    for pkg in ("yt-dlp", "yt-dlp-ejs"):
+        whl = next(f for f in leer_json(f"https://pypi.org/pypi/{pkg}/json")["urls"] if f["packagetype"] == "bdist_wheel" and f["filename"].endswith("-py3-none-any.whl"))
+        with urlopen(Request(whl["url"], headers={"User-Agent": "Brota"}), timeout=120) as r:
+            data = r.read(60 << 20)
+        if hashlib.sha256(data).hexdigest() != whl["digests"]["sha256"]:
+            raise ValueError(f"La huella de {pkg} no coincide: no se instala")
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            z.extractall(tmp)  # zipfile no deja escribir fuera de la carpeta (quita «..» y rutas absolutas)
+    os.replace(tmp, os.path.join(YTDIR, ultima))
+    with open(os.path.join(YTDIR, "actual.txt"), "w", encoding="utf-8") as f:
+        f.write(ultima)
+    for d in os.listdir(YTDIR):  # fuera las viejas, menos la que está en uso ahora mismo
+        if d not in (ultima, os.path.basename(YT_EXTRA), "actual.txt"):
+            shutil.rmtree(os.path.join(YTDIR, d), ignore_errors=True)
+    YTD["nueva"] = ultima
+
+
+def bajar_callado():
+    try:
+        bajar_ytdlp()
+    except Exception:
+        pass  # sin red o PyPI caído: se prueba mañana
+
+
+def actualizar_ytdlp():  # una vez al día
+    while True:
+        bajar_callado()
+        time.sleep(86400)
+
+
+# --- Otros Brota: los canales que su dueño marca como públicos se pueden seguir desde otro Brota de la red ---
+FEDURL = re.compile(r"^https?://[\w.-]{1,100}(:\d{2,5})?/?$")
+
+
+def canales_federados():
+    db = jload("canales_brota.json", {})
+    campos = ("id", "archivo", "title", "desc", "poster", "dur", "t", "vistas")
+    return {"canales": [{"id": k, "name": ch["name"], "desc": ch.get("desc", ""),
+                         "videos": [{c: v.get(c) for c in campos} for v in sorted(ch.get("videos", []), key=lambda v: -v["t"]) if v.get("estado", "listo") == "listo"][:60]}
+                        for k, ch in db.items() if ch.get("publico")]}
+
+
+def archivo_publico(name):  # un vídeo o una miniatura de un canal público: se puede ver sin perfil en este Brota
+    return any(name in (v.get("archivo"), v.get("poster")) for ch in jload("canales_brota.json", {}).values() if ch.get("publico")
+               for v in ch.get("videos", []) if v.get("estado", "listo") == "listo")
+
+
 IMGDIR = os.path.join(HOME, ".cache-img")
 IMGHOST = re.compile(r"^https://(yt3\.googleusercontent\.com|yt3\.ggpht\.com|i\.ytimg\.com)/")
 
@@ -706,7 +912,14 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_error(403)
         try:
             if url.path == "/api/search":
-                return self.json(search(qs.get("q", "")[:200], min(int(qs.get("n", 20)), 50), qs.get("sort", "")))
+                return self.json(buscar(qs.get("q", "")[:200], min(int(qs.get("n", 20)), 50), qs.get("sort", ""), qs.get("f", "yt").split(",")))
+            if url.path == "/api/federado":  # los canales que su dueño comparte con otros Brota; sin perfil, solo lo público
+                return self.json(canales_federados())
+            if url.path == "/api/fed":  # los canales públicos de otro Brota que sigues: lo pide tu Brota, no tu navegador
+                base = qs.get("u", "")
+                if self.guest() or not FEDURL.match(base):
+                    return self.send_error(403 if self.guest() else 400)
+                return self.json(cached(("fed", base), lambda: leer_json(base.rstrip("/") + "/api/federado", 1 << 20, 6)))
             if url.path == "/api/state":  # un invitado (otro dispositivo o la web) sin cuenta no ve los datos de nadie
                 u = self.me()
                 u = u if u and not u.get("anon") else None  # un perfil de solo nombre es para los mensajes: tus gustos siguen donde estaban
@@ -714,7 +927,7 @@ class Handler(SimpleHTTPRequestHandler):
             if url.path == "/api/config":  # qué necesita saber la página: el botón de Google, quién eres, si administras y si eres invitado
                 u = self.me()
                 return self.json({"google": cfg().get("google_client_id", ""), "me": u, "admin": es_admin(u),
-                                  "guest": self.guest(), "ffmpeg": bool(FFMPEG), "nota": None if self.guest() else {"ruta": NOTA, "carpeta": os.path.isdir(os.path.dirname(NOTA))}, "red": "" if self.guest() else (f"http://{lan_ip()}:{RED_PORT}/" if "httpd" in LAN else "")})
+                                  "guest": self.guest(), "ffmpeg": bool(FFMPEG), "ytdlp": None if self.guest() else ytd_info(), "nota": None if self.guest() else {"ruta": NOTA, "carpeta": os.path.isdir(os.path.dirname(NOTA))}, "red": "" if self.guest() else (f"http://{lan_ip()}:{RED_PORT}/" if "httpd" in LAN else "")})
             if url.path == "/api/admin":  # el panel de administración, solo para los correos de config.json → admins
                 u = self.me()
                 if not es_admin(u):
@@ -737,7 +950,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.muro(None)
             if url.path == "/api/media":  # fotos y notas de voz de los mensajes: solo para quien tiene perfil en este Brota
                 name = qs.get("id", "")
-                if not self.me() or not MEDIA.match(name) or not os.path.isfile(os.path.join(HOME, "media", name)):
+                if not MEDIA.match(name) or not (self.me() or archivo_publico(name)) or not os.path.isfile(os.path.join(HOME, "media", name)):
                     return self.send_error(404)
                 with open(os.path.join(HOME, "media", name), "rb") as f:
                     body = f.read()
@@ -759,8 +972,12 @@ class Handler(SimpleHTTPRequestHandler):
             if url.path == "/api/suggest":
                 return self.json(suggest(qs.get("q", "")[:100]))
             if url.path == "/api/video":
+                if XID.match(vid):
+                    return self.json(video_ext(vid))
                 return self.json(video(vid, qs.get("h") if qs.get("h") in ("1440", "2160") else "1080")) if VID.match(vid) else self.send_error(400)
             if url.path == "/api/comments":
+                if XID.match(vid):
+                    return self.json([])  # los comentarios de PeerTube y de Internet Archive se ven en su página
                 return self.json(comments(vid)) if VID.match(vid) else self.send_error(400)
             if url.path == "/api/canal":  # analizar un canal entero: empezar (solo en este ordenador), ver cómo va, el resumen y buscar
                 cid = qs.get("id", "")
@@ -990,6 +1207,14 @@ class Handler(SimpleHTTPRequestHandler):
                 with DB_LOCK:
                     jsave("config.json", {**cfg(), "red": bool(s.get("on"))})
                 return self.json({"red": lan(bool(s.get("on")))})
+            if path == "/api/ytdlp":  # tener yt-dlp al día sola, o quedarse con la que trae Brota: solo desde este ordenador
+                if self.guest():
+                    return self.send_error(403)
+                with DB_LOCK:
+                    jsave("config.json", {**cfg(), "ytdlp_auto": bool(s.get("auto"))})
+                if s.get("auto"):
+                    threading.Thread(target=bajar_callado, daemon=True).start()
+                return self.json(ytd_info())
         except ValueError as e:
             return self.json({"error": str(e)}, 400)
         except Exception as e:
@@ -1014,6 +1239,7 @@ class Handler(SimpleHTTPRequestHandler):
              "rev": s.get("rev") if isinstance(s.get("rev"), int) else 0, "claude": s.get("claude") is True,
              "cursos": s.get("cursos") if isinstance(s.get("cursos"), dict) and len(json.dumps(s["cursos"])) < 200000 else {},  # lo aprendido en cada canal-curso
              "prueba": s.get("prueba") if isinstance(s.get("prueba"), dict) else None,  # el algoritmo de otra persona que estás probando
+             "fed": [u for u in s.get("fed", []) if isinstance(u, str) and FEDURL.match(u)][:20] if isinstance(s.get("fed"), list) else [],  # otros Brota que sigues
              "reglas": [{"src": str(r.get("src", ""))[:120], "t": r["t"] if isinstance(r.get("t"), int) else 0} for r in s.get("reglas", [])[:30] if isinstance(r, dict)] if isinstance(s.get("reglas"), list) else []}
         u = self.me()
         u = u if u and not u.get("anon") else None  # cada cuenta de Google, con sus gustos aparte; la nota de Obsidian es solo la del dueño del equipo
@@ -1278,7 +1504,8 @@ class Handler(SimpleHTTPRequestHandler):
                     name = re.sub(r"\s+", " ", str(s["crear"].get("name", ""))).strip()[:60]
                     if not name:
                         raise ValueError("Ponle un nombre a tu canal")
-                    db[yo] = {**(mio or {"t": now, "videos": [], "subs": {}}), "name": name, "desc": str(s["crear"].get("desc", "")).strip()[:1000]}
+                    db[yo] = {**(mio or {"t": now, "videos": [], "subs": {}}), "name": name, "desc": str(s["crear"].get("desc", "")).strip()[:1000],
+                              "publico": bool(s["crear"].get("publico"))}  # público: se puede seguir desde otros Brota
                 elif isinstance(s.get("video"), dict):  # poner en tu canal un vídeo que acabas de subir
                     v = s["video"]
                     archivo = str(v.get("archivo", ""))
@@ -1324,7 +1551,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     def bvideo(self, name):
         ruta = os.path.join(HOME, "videos", name)
-        if not self.me() or not BV.match(name) or not os.path.isfile(ruta):
+        if not BV.match(name) or not (self.me() or archivo_publico(name)) or not os.path.isfile(ruta):
             return self.send_error(404)
         size = os.path.getsize(ruta)
         m = re.match(r"bytes=(\d*)-(\d*)", self.headers.get("Range") or "")
@@ -1499,9 +1726,10 @@ def make_server(port=PORT):
             lan(True)  # se quedó encendido la última vez
         except OSError:
             pass  # otro Brota ya tiene la red abierta
-    if not MANT:  # un solo hilo de mantenimiento aunque se cree otro servidor
+    if not MANT:  # un solo hilo de mantenimiento (y de yt-dlp al día) aunque se cree otro servidor
         MANT["hilo"] = threading.Thread(target=mantenimiento, daemon=True)
         MANT["hilo"].start()
+        threading.Thread(target=actualizar_ytdlp, daemon=True).start()
     return httpd
 
 

@@ -4,7 +4,7 @@
 
 **English** · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md)
 
-Brota is an app for Windows, macOS, Linux and Android (and for iPhone and iPad if you build it yourself) that lets you watch YouTube with an algorithm you control. It also has stories, messages and group chats for the people on your network. It runs on your own computer: your tastes are calculated and stored there, not on a server. Brota sends no statistics, crash reports or usage data anywhere (see [Privacy and data](#privacy-and-data)).
+Brota is an app for Windows, macOS, Linux and Android (and for iPhone and iPad if you build it yourself) that lets you watch videos from YouTube, PeerTube and Internet Archive with an algorithm you control. It also has stories, messages and group chats for the people on your network. It runs on your own computer: your tastes are calculated and stored there, not on a server. Brota sends no statistics, crash reports or usage data anywhere (see [Privacy and data](#privacy-and-data)).
 
 **[Download Brota 3.4](https://github.com/tradingiaclaude-pixel/brota/releases/latest)** · [Windows](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota.exe) · [macOS](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-macOS.zip) · [Linux](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Linux.tar.gz) · [Android](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Android.apk) · [iOS (Xcode)](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-iOS-Xcode.zip)
 
@@ -24,6 +24,20 @@ Big platforms decide what you watch with an algorithm you can't see, and they ge
 <p align="center"><img src="docs/img/por-que.jpg" width="41%" alt="Why you're seeing this video: the real numbers behind a recommendation"> <img src="docs/img/tu-algoritmo.jpg" width="58%" alt="Your algorithm: switches for the personal algorithm, learning, automatic improvement, the neural network and letting Brota choose"></p>
 
 <p align="center"><img src="docs/img/algoritmo.jpg" width="80%" alt="How your algorithm grows: the accuracy curve and the neural network with every connection"><br><em>How your algorithm grows (example data).</em></p>
+
+## YouTube is optional
+
+Brota gets videos from three sources, and you choose which ones in Settings → "Where your videos come from":
+
+- **YouTube**, through [yt-dlp](https://github.com/yt-dlp/yt-dlp). Brota keeps yt-dlp up to date by itself: once a day it downloads the new version from PyPI, checks its SHA-256 fingerprint and uses it the next time it opens. If that version doesn't start, Brota goes back to the one it ships with. Turn YouTube off and Brota doesn't contact YouTube or Google at all.
+- **[PeerTube](https://joinpeertube.org)**, a free, federated video network with thousands of independent servers, searched with [SepiaSearch](https://sepiasearch.org). Adult videos are never shown.
+- **[Internet Archive](https://archive.org)**, only videos under Creative Commons licences or in the public domain.
+
+Your algorithm works the same on all of them: the home feed mixes them and each card says where it comes from. Videos from PeerTube and Internet Archive play in their own player, without ads, and their page shows the author and the licence.
+
+**Your own network of channels.** Mark your Brota channel as public and anyone with your Brota's address can follow it from their own Brota (Brota channels → Other Brotas). There's no server in between: one Brota talks to the other.
+
+<p align="center"><img src="docs/img/fuentes.jpg" width="55%" alt="Where your videos come from: YouTube, PeerTube and Internet Archive, each with its own switch"> <img src="docs/img/sin-youtube.jpg" width="44%" alt="Home with YouTube turned off: videos from PeerTube and Internet Archive"></p>
 
 ## What it does
 
@@ -137,6 +151,7 @@ Other devices on your network can open Brota from their browser if you turn that
 
 - Brota is not affiliated with YouTube or Google. It reads public YouTube pages with yt-dlp. You are responsible for using it in line with YouTube's Terms of Service and the laws where you live.
 - Searches still reach YouTube, without your account.
+- If you turn YouTube off in Settings, Brota doesn't contact YouTube or Google at all.
 - Messages, photos and voice notes are end-to-end encrypted: whoever runs the Brota you use sees who writes to whom and when, but not what you say. The key lives on your device; save a password-protected copy in Messages. Messages sent before 3.1 stay unencrypted.
 
 ## Privacy and data
@@ -158,6 +173,8 @@ Never recorded: the videos you watch, what you search for, the content of your m
 **Requests from authorities.** Data is handed over only in response to a valid request from a competent authority, only what exists, and as little as possible. Where the law allows, the person affected is told, and each handover is recorded in the audit log with `python server.py entrega "authority and reference"`.
 
 Legal framework: Regulation (EU) 2016/679 (GDPR), Spanish Organic Law 3/2018 (LOPDGDD) and Law 34/2002 (LSSI). This section describes how the code works; it is not legal advice.
+
+<p align="center"><img src="docs/img/canarias.svg" width="22" alt="Flag of the Canary Islands"> Made in Gran Canaria</p>
 
 ## License
 

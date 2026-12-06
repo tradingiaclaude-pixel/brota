@@ -4,7 +4,7 @@
 
 [English](README.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md) · **繁體中文** · [日本語](README.ja.md)
 
-Brota 是一款適用於 Windows、macOS、Linux 和 Android 的應用程式（自行建置也可用於 iPhone 和 iPad），讓你用自己掌控的演算法觀看 YouTube。它也為你所在網路中的人提供限時動態、訊息和群組。它在你自己的電腦上執行：你的喜好在本機計算和儲存，而不是在伺服器上。Brota 不會把統計資料、當機報告或使用資料傳送到任何地方（請見[隱私與資料](#隱私與資料)）。
+Brota 是一款適用於 Windows、macOS、Linux 和 Android 的應用程式（自行建置也可用於 iPhone 和 iPad），讓你用自己掌控的演算法觀看 YouTube、PeerTube 和 Internet Archive 的影片。它也為你所在網路中的人提供限時動態、訊息和群組。它在你自己的電腦上執行：你的喜好在本機計算和儲存，而不是在伺服器上。Brota 不會把統計資料、當機報告或使用資料傳送到任何地方（請見[隱私與資料](#隱私與資料)）。
 
 **[下載 Brota 3.4](https://github.com/tradingiaclaude-pixel/brota/releases/latest)** · [Windows](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota.exe) · [macOS](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-macOS.zip) · [Linux](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Linux.tar.gz) · [Android](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Android.apk) · [iOS (Xcode)](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-iOS-Xcode.zip)
 
@@ -24,6 +24,20 @@ Brota 是一款適用於 Windows、macOS、Linux 和 Android 的應用程式（�
 <p align="center"><img src="docs/img/por-que.jpg" width="41%" alt="為什麼你會看到這部影片：推薦背後的真實數字"> <img src="docs/img/tu-algoritmo.jpg" width="58%" alt="你的演算法：個人演算法、學習、自動改進、神經網路和讓 Brota 替你選的開關"></p>
 
 <p align="center"><img src="docs/img/algoritmo.jpg" width="80%" alt="你的演算法如何成長：準確率曲線和畫出每條連接的神經網路"><br><em>你的演算法如何成長（範例資料）。</em></p>
+
+## YouTube 是可選的
+
+Brota 從三個來源取得影片，你可以在 設定 → 「影片來自哪裡」 中選擇：
+
+- **YouTube**，透過 [yt-dlp](https://github.com/yt-dlp/yt-dlp)。Brota 會自動讓 yt-dlp 保持最新：每天從 PyPI 下載一次新版本，校驗其 SHA-256 指紋，並在下次開啟時使用。如果新版本無法啟動，Brota 會回到內建的版本。關閉 YouTube 後，Brota 完全不會連線到 YouTube 或 Google。
+- **[PeerTube](https://joinpeertube.org)**，一個由成千上萬台獨立伺服器組成的自由、聯邦式影片網路，透過 [SepiaSearch](https://sepiasearch.org) 搜尋。絕不顯示成人影片。
+- **[Internet Archive](https://archive.org)**，只包括採用創用 CC 授權或屬於公有領域的影片。
+
+你的演算法對所有來源一視同仁：首頁會把它們混在一起，每張卡片都會標明來源。PeerTube 和 Internet Archive 的影片用它們自己的播放器播放，沒有廣告，詳情頁會顯示作者和授權。
+
+**你自己的頻道網路。** 把你的 Brota 頻道設為公開，任何知道你的 Brota 位址的人都能在自己的 Brota 裡追蹤它（Brota 頻道 → 其他 Brota）。中間沒有任何伺服器：一個 Brota 直接和另一個通訊。
+
+<p align="center"><img src="docs/img/fuentes.jpg" width="55%" alt="影片來自哪裡：YouTube、PeerTube 和 Internet Archive，各有開關"> <img src="docs/img/sin-youtube.jpg" width="44%" alt="關閉 YouTube 後的首頁：來自 PeerTube 和 Internet Archive 的影片"></p>
 
 ## 功能
 
@@ -86,6 +100,7 @@ python3 -m venv .venv
 
 - Brota 與 YouTube 和 Google 沒有任何關係。它透過 yt-dlp 讀取 YouTube 的公開頁面。你必須自行確保使用方式符合 YouTube 服務條款和你所在地的法律。
 - 搜尋內容仍會送到 YouTube，但不帶你的帳號。
+- 如果在設定中關閉 YouTube，Brota 完全不會連線到 YouTube 或 Google。
 - 訊息、照片和語音訊息採用端對端加密：執行你所用 Brota 的人能看到誰在何時傳訊息給誰，但看不到內容。金鑰保存在你的裝置上；可以在「訊息」中儲存一份有密碼保護的副本。3.1 之前的訊息仍未加密。
 
 ## 隱私與資料
@@ -107,6 +122,8 @@ Brota 沒有遙測：不會向任何伺服器傳送使用統計、當機報告�
 **政府機關的請求。** 只有在主管機關提出有效請求時才會提供資料，只提供現有的、盡可能少的資料。在法律允許的情況下會通知當事人，每次提供都會用 `python server.py entrega "機關和文號"` 記入稽核紀錄。
 
 法律架構：歐盟第 2016/679 號規則（GDPR）、西班牙第 3/2018 號組織法（LOPDGDD）和第 34/2002 號法律（LSSI）。本節說明程式碼如何運作，不構成法律建議。
+
+<p align="center"><img src="docs/img/canarias.svg" width="22" alt="加那利群島旗幟"> 在大加那利島製作</p>
 
 ## 授權
 

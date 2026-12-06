@@ -4,7 +4,7 @@
 
 [English](README.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · **日本語**
 
-Brota は Windows・macOS・Linux・Android 向けのアプリで（自分でビルドすれば iPhone と iPad でも使えます）、自分で操作できるアルゴリズムで YouTube を見られます。同じネットワークにいる人とのストーリー、メッセージ、グループ機能もあります。動作するのはあなた自身のパソコンの中で、好みはサーバーではなくそこで計算・保存されます。Brota は統計、クラッシュレポート、利用データをどこにも送信しません（[プライバシーとデータ](#プライバシーとデータ)を参照）。
+Brota は Windows・macOS・Linux・Android 向けのアプリで（自分でビルドすれば iPhone と iPad でも使えます）、自分で操作できるアルゴリズムで YouTube・PeerTube・Internet Archive の動画を見られます。同じネットワークにいる人とのストーリー、メッセージ、グループ機能もあります。動作するのはあなた自身のパソコンの中で、好みはサーバーではなくそこで計算・保存されます。Brota は統計、クラッシュレポート、利用データをどこにも送信しません（[プライバシーとデータ](#プライバシーとデータ)を参照）。
 
 **[Brota 3.4 をダウンロード](https://github.com/tradingiaclaude-pixel/brota/releases/latest)** · [Windows](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota.exe) · [macOS](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-macOS.zip) · [Linux](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Linux.tar.gz) · [Android](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Android.apk) · [iOS (Xcode)](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-iOS-Xcode.zip)
 
@@ -24,6 +24,20 @@ Brota は Windows・macOS・Linux・Android 向けのアプリで（自分でビ
 <p align="center"><img src="docs/img/por-que.jpg" width="41%" alt="この動画が表示される理由：おすすめの裏にある実際の数字"> <img src="docs/img/tu-algoritmo.jpg" width="58%" alt="あなたのアルゴリズム：個人アルゴリズム、学習、自動改善、ニューラルネットワーク、Brota に選ばせる、の各スイッチ"></p>
 
 <p align="center"><img src="docs/img/algoritmo.jpg" width="80%" alt="アルゴリズムの成長：正答率の曲線と、すべてのつながりを描いたニューラルネットワーク"><br><em>アルゴリズムの成長（サンプルデータ）。</em></p>
+
+## YouTube はオプション
+
+Brota は 3 つの取得元から動画を集めます。どれを使うかは 設定 → 「動画の取得元」 で選べます。
+
+- **YouTube**：[yt-dlp](https://github.com/yt-dlp/yt-dlp) を使います。Brota は yt-dlp を自動で最新に保ちます。1 日 1 回 PyPI から新しい版をダウンロードし、SHA-256 の指紋を確認して、次に起動したときに使います。その版が起動しなければ、同梱の版に戻ります。YouTube をオフにすると、Brota は YouTube にも Google にも接続しません。
+- **[PeerTube](https://joinpeertube.org)**：何千もの独立したサーバーからなる、自由で連合型の動画ネットワーク。[SepiaSearch](https://sepiasearch.org) で検索します。成人向け動画は表示しません。
+- **[Internet Archive](https://archive.org)**：クリエイティブ・コモンズのライセンスかパブリックドメインの動画だけ。
+
+アルゴリズムはどの取得元でも同じように働きます。ホームではそれらが混ざり、各カードに取得元が表示されます。PeerTube と Internet Archive の動画は、それぞれのプレーヤーで広告なしに再生され、詳細には作者とライセンスが表示されます。
+
+**自分たちのチャンネルのネットワーク。** Brota のチャンネルを公開にすると、あなたの Brota のアドレスを知っている人なら誰でも自分の Brota からフォローできます（Brota のチャンネル → ほかの Brota）。間にサーバーはなく、Brota どうしが直接やり取りします。
+
+<p align="center"><img src="docs/img/fuentes.jpg" width="55%" alt="動画の取得元：YouTube、PeerTube、Internet Archive。それぞれにスイッチがあります"> <img src="docs/img/sin-youtube.jpg" width="44%" alt="YouTube をオフにしたホーム：PeerTube と Internet Archive の動画"></p>
 
 ## できること
 
@@ -86,6 +100,7 @@ Ajustes →「Brota en el navegador」をオンにすると、ネットワーク
 
 - Brota は YouTube や Google とは関係ありません。yt-dlp で YouTube の公開ページを読み込んでいます。YouTube の利用規約とお住まいの地域の法律に沿って使う責任は利用者にあります。
 - 検索内容は YouTube に届きますが、あなたのアカウントは使いません。
+- 設定で YouTube をオフにすると、Brota は YouTube にも Google にも一切接続しません。
 - メッセージ、写真、ボイスメッセージはエンドツーエンドで暗号化されます。あなたが使う Brota の運営者には、誰がいつ誰に送ったかは見えますが、内容は見えません。鍵はあなたの端末にあり、「メッセージ」でパスワード付きのコピーを保存できます。3.1 より前のメッセージは暗号化されないままです。
 
 ## プライバシーとデータ
@@ -107,6 +122,8 @@ Brota にはテレメトリーがありません。利用統計、クラッシ�
 **当局からの要請。** データを提供するのは、権限のある当局から正当な要請があった場合だけで、存在するものを必要最小限に限ります。法律が許す場合は本人に知らせ、提供のたびに `python server.py entrega "当局と参照番号"` で監査ログに記録します。
 
 法的枠組み：規則（EU）2016/679（GDPR）、スペイン組織法 3/2018（LOPDGDD）、法律 34/2002（LSSI）。このセクションはコードの動作を説明するもので、法的助言ではありません。
+
+<p align="center"><img src="docs/img/canarias.svg" width="22" alt="カナリア諸島の旗"> グラン・カナリア島生まれ</p>
 
 ## ライセンス
 
