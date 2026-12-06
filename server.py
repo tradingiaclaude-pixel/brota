@@ -1,5 +1,5 @@
 """Brota (antes Open YouTube): servidor local. Saca todo de YouTube con yt-dlp (sin clave de API ni anuncios) y sirve index.html."""
-import base64, hashlib, hmac, ipaddress, json, os, platform, re, secrets, shutil, subprocess, sys, threading, time, traceback
+import base64, hashlib, hmac, ipaddress, json, os, re, secrets, shutil, subprocess, sys, threading, time
 from collections import Counter
 from functools import partial
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
@@ -38,7 +38,10 @@ VID = re.compile(r"^[\w-]{11}$")
 CHAN = re.compile(r"^(UC[\w-]{22}|@[\w.\-]{1,100})$")
 DB_LOCK = threading.Lock()  # ponytail: un candado para todos los archivos JSON; basta mientras sean cientos de usuarios, no miles
 SEEN, TYPING, NUEVOS = {}, {}, {}  # NUEVOS: perfiles creados por IP en la última hora. En memoria: cuándo se vio a cada persona («en línea») y quién escribe en cada conversación
-MEDIA = re.compile(r"^[0-9a-f]{24}\.(jpg|png|webp|webm|ogg|m4a)$")
+MEDIA = re.compile(r"^[0-9a-f]{24}\.(jpg|png|webp|webm|ogg|m4a|bin)$")  # .bin: foto o nota de voz cifrada de extremo a extremo
+B64 = re.compile(r"^[A-Za-z0-9+/]*={0,2}$")
+DEV = re.compile(r"^[0-9a-f]{16}$")  # el ID de la clave de un dispositivo
+CLAVE_PUB = re.compile(r"^[A-Za-z0-9_-]{43}$")  # una coordenada de una clave pública P-256 (base64url)
 MAGIC = {b"\xff\xd8\xff": "jpg", b"\x89PNG": "png", b"RIFF": "webp", b"\x1aE\xdf\xa3": "webm", b"OggS": "ogg"}
 
 
@@ -127,48 +130,80 @@ def firma(alg):
     return hmac.new(clave().encode(), json.dumps(alg, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode(), hashlib.sha256).hexdigest()
 
 
-# --- Telemetría opcional (apagada de fábrica; solo con un servidor de estadísticas y el sí de quien usa Brota) ---
-VERSION = "2.0.0"
-TELEMETRIA_URL = ""  # el servidor de estadísticas de esta compilación (vale para todas las descargas); config.json → telemetria_url lo cambia
+VERSION = "3.4.0"
 
 
-def tel_url():
-    return cfg().get("telemetria_url", TELEMETRIA_URL)
+# --- Canales de Brota (como en YouTube): cada persona sube sus vídeos; los ven todos los de este Brota ---
+VIDEOS = {"mp4": "video/mp4", "m4v": "video/mp4", "mov": "video/mp4", "webm": "video/webm", "mkv": "video/x-matroska", "ogv": "video/ogg"}  # se ven tal cual
+CONVERTIR = {"avi", "wmv", "flv", "mpg", "3gp", "ts"}  # otros formatos que admite YouTube: se pasan a MP4 con FFmpeg, si está instalado
+BV = re.compile(r"^[0-9a-f]{24}\.(mp4|m4v|mov|webm|mkv|ogv)$")
+VIDEO_MAX = 4 << 30  # ponytail: 4 GB por vídeo; más allá, mejor subirlo comprimido
+FFMPEG = shutil.which("ffmpeg")
+SUBIDAS = {}  # archivo subido → quién lo subió (solo esa persona puede ponerlo en su canal)
 
 
-def tel_previa():  # exactamente lo que se envía: «Tus datos» lo enseña junto al interruptor
-    mes = time.strftime("%Y-%m", time.gmtime())
+def tipo_video(c):
+    """Qué vídeo es de verdad, por sus primeros bytes y no por la extensión que dice tener."""
+    if c[4:8] in (b"ftyp", b"moov", b"mdat", b"wide", b"free", b"skip"):
+        return "3gp" if c[8:11] == b"3gp" else "mov" if c[8:12] == b"qt  " else "mp4"
+    if c.startswith(b"\x1aE\xdf\xa3"):
+        return "webm" if b"webm" in c[:64] else "mkv"
+    if c.startswith(b"OggS"):
+        return "ogv"
+    if c.startswith(b"RIFF") and c[8:11] == b"AVI":
+        return "avi"
+    if c.startswith(b"\x30\x26\xb2\x75\x8e\x66\xcf\x11"):
+        return "wmv"
+    if c.startswith(b"FLV"):
+        return "flv"
+    if c[:4] in (b"\x00\x00\x01\xba", b"\x00\x00\x01\xb3"):
+        return "mpg"
+    if c[:1] == b"\x47" and c[188:189] in (b"\x47", b""):
+        return "ts"
+    return None
+
+
+def poster_ffmpeg(video):  # una imagen del vídeo (al segundo 1) para su miniatura, si no la trae
+    name = secrets.token_hex(12) + ".jpg"
+    ruta = os.path.join(HOME, "media", name)
+    os.makedirs(os.path.dirname(ruta), exist_ok=True)
+    r = subprocess.run([FFMPEG, "-y", "-loglevel", "error", "-ss", "1", "-i", video, "-frames:v", "1", "-vf", "scale=640:-2", ruta],
+                       capture_output=True, timeout=120, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    return name if r.returncode == 0 and os.path.isfile(ruta) else ""
+
+
+def convertir(orig, vid):
+    """AVI, WMV, FLV, MPEG, 3GP, TS o un vídeo que el navegador no reproduce: a MP4 (H.264 + AAC), que se ve en cualquier sitio."""
+    dest = os.path.join(HOME, "videos", vid + ".mp4")
+    try:
+        r = subprocess.run([FFMPEG, "-y", "-loglevel", "error", "-i", orig, "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+                            "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", dest + ".tmp.mp4"],
+                           capture_output=True, timeout=6 * 3600, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        ok = r.returncode == 0 and os.path.isfile(dest + ".tmp.mp4")
+        if ok:
+            os.replace(dest + ".tmp.mp4", dest)
+    except (OSError, subprocess.SubprocessError):
+        ok = False
+    for f in (orig, dest + ".tmp.mp4"):
+        if os.path.isfile(f) and f != dest:
+            os.remove(f)
     with DB_LOCK:
-        t = jload("telemetria.json", {})
-        if t.get("activa") and t.get("mes") != mes:  # un ID aleatorio nuevo cada mes: sirve para contar, no para seguir a nadie
-            t.update(id=secrets.token_hex(16), mes=mes)
-            jsave("telemetria.json", t)
-    return {"tipo": "latido", "id": t["id"] if t.get("activa") else "(se crea al activarla)", "version": VERSION, "so": platform.system()}
+        db = jload("canales_brota.json", {})
+        for ch in db.values():
+            for v in ch.get("videos", []):
+                if v["id"] == vid:
+                    v["estado"] = "listo" if ok else "error"
+                    if ok and not v.get("poster") and FFMPEG:
+                        v["poster"] = poster_ffmpeg(dest)
+        jsave("canales_brota.json", db)
+    SUBIDAS.setdefault(vid + ".mp4", {})["estado"] = "listo" if ok else "error"
 
 
-def tel_estado():  # preguntado: la pregunta del Inicio sale una sola vez, y nunca más tras un sí o un no
-    t = jload("telemetria.json", {})
-    return {"url": tel_url(), "activa": bool(t.get("activa")), "preguntado": bool(t.get("preguntado")), "previa": tel_previa()}
+def canal_publico(sub, ch, users, yo):  # lo que ven los demás de un canal
+    return {"id": sub, "name": ch["name"], "desc": ch.get("desc", ""), "picture": users.get(sub, {}).get("picture", ""), "t": ch["t"],
+            "subs": len(ch.get("subs", {})), "suscrito": yo in ch.get("subs", {}), "mio": sub == yo,
+            "videos": sorted(ch.get("videos", []), key=lambda v: -v["t"])}
 
-
-def tel_enviar(tipo="latido", **extra):  # en segundo plano: sin red o sin servidor no pasa nada ni se frena Brota
-    url = tel_url()
-    if not (url.startswith(("https://", "http://127.0.0.1")) and jload("telemetria.json", {}).get("activa")):
-        return
-    cuerpo = json.dumps({**tel_previa(), "tipo": tipo, **extra}).encode()
-
-    def post():
-        try:
-            urlopen(Request(url, cuerpo, {"Content-Type": "application/json", "User-Agent": "Brota"}), timeout=5).close()
-        except Exception:
-            pass
-
-    threading.Thread(target=post, daemon=True).start()
-
-
-def tel_fallo(e):  # tipo de error y archivo:línea función del código; nunca el mensaje, que puede llevar títulos, URLs o rutas
-    tel_enviar("fallo", error=type(e).__name__,
-               pila=[f"{os.path.basename(m.filename)}:{m.lineno} {m.name}" for m in traceback.extract_tb(e.__traceback__)][-15:])
 
 
 # --- Registro de auditoría de sesiones: solo metadatos, nunca mensajes ni lo que se ve; se borra a los 90 días ---
@@ -232,10 +267,9 @@ def verificar_auditoria(dia):  # número de la primera línea cambiada o borrada
     return None
 
 
-def mantenimiento():  # cada 5 minutos, el latido (si la telemetría está activada); una vez al día, borrar la auditoría vieja
+def mantenimiento():  # una vez al día, borrar la auditoría vieja (Brota no envía estadísticas ni fallos a ningún sitio)
     hoy = ""
     while True:
-        tel_enviar()
         if hoy != time.strftime("%Y-%m-%d"):
             hoy = time.strftime("%Y-%m-%d")
             limite = time.strftime("auditoria-%Y-%m-%d", time.gmtime(time.time() - AUD_DIAS * 86400))
@@ -266,32 +300,6 @@ def load_state(u=None):
     if "claude" not in s:  # de antes del interruptor: sigue como estaba solo si la nota ya existía
         s["claude"] = os.path.isfile(NOTA)
     return {**EMPTY, **s}
-
-
-def sal():  # aleatoria y guardada la primera vez: con una sal adivinable, las huellas de visita se podrían deshacer probando IPs
-    with DB_LOCK:
-        c = jload("config.json", {})
-        if not c.get("sal"):
-            c["sal"] = secrets.token_hex(16)
-            jsave("config.json", c)
-    return c["sal"]
-
-
-def visit(path, ref, who):
-    """Estadísticas al estilo Umami: sin cookies ni datos personales. Un visitante es un resumen del día que no se puede deshacer."""
-    day, s = time.strftime("%Y-%m-%d"), sal()
-    with DB_LOCK:
-        st = jload("estadisticas.json", {})
-        d = st.setdefault(day, {"views": {}, "uniq": [], "refs": {}})
-        path = path if re.fullmatch(r"/[a-z]{1,24}", path) else "/otra"  # solo nombres de página: nadie puede inflar el archivo con rutas inventadas
-        d["views"][path] = d["views"].get(path, 0) + 1
-        h = hashlib.sha256(f"{who}|{day}|{s}".encode()).hexdigest()[:12]
-        if h not in d["uniq"] and len(d["uniq"]) < 5000:  # ponytail: tope de 5000 visitantes al día; más allá, el recuento se queda corto
-            d["uniq"].append(h)
-        host = (urlparse(ref).hostname or "")[:60]
-        if host and host not in ("localhost", "127.0.0.1") and (host in d["refs"] or len(d["refs"]) < 50):
-            d["refs"][host] = d["refs"].get(host, 0) + 1
-        jsave("estadisticas.json", {k: st[k] for k in sorted(st)[-90:]})  # 90 días
 
 
 def write_note(s):
@@ -327,7 +335,7 @@ class _Mudo:  # el .exe no tiene consola: yt-dlp no debe escribir nada
 
 
 def ytdlp(*args):
-    js = ["--js-runtimes", "node"] if "-g" in args and shutil.which("node") else []  # el vídeo directo necesita resolver los retos de YouTube
+    js = ["--js-runtimes", "node"] if ("-g" in args or "-f" in args) and shutil.which("node") else []  # el vídeo directo (y la extracción única que lo trae) necesita resolver los retos de YouTube
     if yt_dlp is None:
         out = subprocess.run([YTDLP, "--no-update", "--no-warnings", *js, *args],
                              capture_output=True, text=True, encoding="utf-8", timeout=90)
@@ -407,8 +415,7 @@ TANDA, HILOS, PAUSA = 50, 2, 0.4  # 50 vídeos por vez, 2 a la vez y 0,4 s de pa
 def analizar(cid, tanda=TANDA):  # pase lo que pase, el canal no se queda «activo» para siempre
     try:
         _analizar(cid, tanda)
-    except Exception as e:
-        tel_fallo(e)
+    except Exception:
         JOBS[cid] = {"activo": False, "error": "El análisis se ha parado por un fallo. Lo hecho está guardado: pulsa «Seguir analizando»."}
 
 
@@ -598,9 +605,18 @@ def jget(*args):  # yt-dlp en JSON; lo que llega vacío (un canal sin Shorts, un
     return json.loads(ytdlp(*args) or "null") or {}
 
 
-def video(vid):  # los detalles de la ficha, sin comentarios: tardan la mitad (1,7 s frente a 3,3 s medidos el 20/11/2026)
+def extraer(vid, h="1080"):
+    """Una sola extracción por vídeo y calidad: de ella salen la ficha y el vídeo directo (imagen y sonido por separado).
+    Hasta la 2.x eran dos llamadas a YouTube por vídeo (1,7 s + 3,1 s, medido el 06/12/2026 con herramientas/medir.py).
+    El candado hace que la ficha y los dos trozos del reproductor, pedidos a la vez, esperen a la misma extracción."""
+    fmt = (f"bv*[height<={h}][vcodec^=av01][ext=mp4]+ba[ext=m4a]/" if h != "1080" else "") + "bv*[height<=1080][vcodec^=avc1][ext=mp4]+ba[ext=m4a]/b"
+    with HD_LOCKS.setdefault((vid, h), threading.Lock()):
+        return cached(("x", vid, h), lambda: jget("-J", "-f", fmt, f"https://www.youtube.com/watch?v={vid}"))
+
+
+def video(vid, h="1080"):  # los detalles de la ficha, sin comentarios; salen de la misma extracción (y calidad) que el vídeo directo
     def get():
-        d = jget("-J", "--skip-download", f"https://www.youtube.com/watch?v={vid}")
+        d = extraer(vid, h)
         keep = ("id", "title", "description", "channel", "channel_id", "channel_follower_count", "upload_date",
                 "view_count", "like_count", "comment_count", "duration", "tags", "live_status", "categories")
         return {k: d.get(k) for k in keep}
@@ -698,13 +714,7 @@ class Handler(SimpleHTTPRequestHandler):
             if url.path == "/api/config":  # qué necesita saber la página: el botón de Google, quién eres, si administras y si eres invitado
                 u = self.me()
                 return self.json({"google": cfg().get("google_client_id", ""), "me": u, "admin": es_admin(u),
-                                  "guest": self.guest(), "telemetria": None if self.guest() else tel_estado(), "uso": not self.guest() and bool(cfg().get("telemetria_token")),"nota": None if self.guest() else {"ruta": NOTA, "carpeta": os.path.isdir(os.path.dirname(NOTA))}, "red": "" if self.guest() else (f"http://{lan_ip()}:{RED_PORT}/" if "httpd" in LAN else "")})
-            if url.path == "/api/uso":  # usuarios en el mundo: solo en este ordenador y con la clave del recolector (config.json → telemetria_token)
-                clave, base = cfg().get("telemetria_token", ""), tel_url().rsplit("/v1/", 1)[0]
-                if self.guest() or not clave or not base.startswith(("https://", "http://127.0.0.1")):  # la clave nunca viaja sin cifrar
-                    return self.send_error(403)
-                req = Request(base + "/v1/activos", headers={"Authorization": "Bearer " + clave, "User-Agent": "Brota"})
-                return self.json(json.loads(urlopen(req, timeout=8).read()))
+                                  "guest": self.guest(), "ffmpeg": bool(FFMPEG), "nota": None if self.guest() else {"ruta": NOTA, "carpeta": os.path.isdir(os.path.dirname(NOTA))}, "red": "" if self.guest() else (f"http://{lan_ip()}:{RED_PORT}/" if "httpd" in LAN else "")})
             if url.path == "/api/admin":  # el panel de administración, solo para los correos de config.json → admins
                 u = self.me()
                 if not es_admin(u):
@@ -712,10 +722,17 @@ class Handler(SimpleHTTPRequestHandler):
                 auditar("admin", usuario=u["sub"], ip=self.client_address[0], accion="ver_panel")  # el panel enseña cuentas: queda apuntado quién lo abre
                 users = jload("usuarios.json", {})
                 return self.json({"users": sorted(users.values(), key=lambda x: -x.get("t", 0)), "espera": jload("espera.json", []),
-                                  "en_linea": sum(1 for t in list(SEEN.values()) if time.time() - t < 300),
-                                  "stats": {k: {**v, "uniq": len(v["uniq"])} for k, v in jload("estadisticas.json", {}).items()}})
+                                  "en_linea": sum(1 for t in list(SEEN.values()) if time.time() - t < 300)})
             if url.path == "/api/chat":
                 return self.chat_get(qs)
+            if url.path == "/api/comunidad":
+                return self.comunidad(None, qs.get("id"))
+            if url.path == "/api/canalb":
+                return self.canalb(None, qs.get("id"))
+            if url.path == "/api/subida":  # cómo va la conversión de un vídeo subido
+                return self.json(SUBIDAS.get(qs.get("id", ""), {}) if self.me() else {})
+            if url.path == "/api/bvideo":  # los vídeos de los canales de Brota, por trozos: así se puede avanzar y retroceder
+                return self.bvideo(qs.get("id", ""))
             if url.path == "/api/muro":
                 return self.muro(None)
             if url.path == "/api/media":  # fotos y notas de voz de los mensajes: solo para quien tiene perfil en este Brota
@@ -725,7 +742,7 @@ class Handler(SimpleHTTPRequestHandler):
                 with open(os.path.join(HOME, "media", name), "rb") as f:
                     body = f.read()
                 self.send_response(200)
-                self.send_header("Content-Type", {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp", "webm": "audio/webm", "ogg": "audio/ogg", "m4a": "audio/mp4"}[name.rsplit(".", 1)[1]])
+                self.send_header("Content-Type", {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp", "webm": "audio/webm", "ogg": "audio/ogg", "m4a": "audio/mp4", "bin": "application/octet-stream"}[name.rsplit(".", 1)[1]])
                 self.send_header("Content-Length", len(body)); self.end_headers(); self.wfile.write(body)
                 return
             if url.path == "/api/img":
@@ -742,7 +759,7 @@ class Handler(SimpleHTTPRequestHandler):
             if url.path == "/api/suggest":
                 return self.json(suggest(qs.get("q", "")[:100]))
             if url.path == "/api/video":
-                return self.json(video(vid)) if VID.match(vid) else self.send_error(400)
+                return self.json(video(vid, qs.get("h") if qs.get("h") in ("1440", "2160") else "1080")) if VID.match(vid) else self.send_error(400)
             if url.path == "/api/comments":
                 return self.json(comments(vid)) if VID.match(vid) else self.send_error(400)
             if url.path == "/api/canal":  # analizar un canal entero: empezar (solo en este ordenador), ver cómo va, el resumen y buscar
@@ -777,13 +794,12 @@ class Handler(SimpleHTTPRequestHandler):
                 part = qs.get("part")
                 if part in ("v", "a"):  # alta calidad: YouTube da imagen y sonido por separado y el navegador los junta
                     h = qs.get("h") if qs.get("h") in ("1440", "2160") else "1080"  # más de 1080p solo en AV1, si la gráfica lo decodifica (NVIDIA RTX 30/40)
-                    fmt = (f"bv*[height<={h}][vcodec^=av01][ext=mp4]+ba[ext=m4a]/" if h != "1080" else "") + "bv*[height<=1080][vcodec^=avc1][ext=mp4]+ba[ext=m4a]"
-                    with HD_LOCKS.setdefault((vid, h), threading.Lock()):  # un candado por vídeo: los dos trozos piden la misma extracción a la vez, y otro vídeo no espera
-                        src = cached(("hd", vid, h), lambda: ytdlp("-f", fmt, "-g", f"https://www.youtube.com/watch?v={vid}").strip().splitlines())
-                        if len(src) < 2:
-                            CACHE.pop(("hd", vid, h), None)
-                    if len(src) < 2:
+                    fmts = extraer(vid, h).get("requested_formats") or []  # la misma extracción que la ficha: si ya la pidió (o se precargó), no se vuelve a YouTube
+                    src = [f["url"] for f in fmts if f.get("url")]
+                    if len(src) < 2:  # sin imagen y sonido separados: el reproductor pasa solo a la calidad normal
                         return self.send_error(404)
+                    # YouTube no sirve el enlace hasta unos segundos después (available_at): antes da 403
+                    time.sleep(min(10, max(0, max(f.get("available_at") or 0 for f in fmts) - time.time())))
                     return self.chunk(src[part == "a"], "video/mp4" if part == "v" else "audio/mp4")
                 else:
                     src = ytdlp("-f", "18/b[ext=mp4]/b", "-g", f"https://www.youtube.com/watch?v={vid}").strip().splitlines()
@@ -792,7 +808,6 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_response(302); self.send_header("Location", src[0]); self.end_headers()
                 return
         except Exception as e:
-            tel_fallo(e)
             return self.json({"error": str(e) if not self.guest() else "Algo ha fallado. Prueba otra vez."}, 500)  # a un invitado, sin rutas ni detalles del equipo
         if url.path not in STATIC:
             return self.send_error(404)
@@ -832,9 +847,9 @@ class Handler(SimpleHTTPRequestHandler):
             jsave("sesiones.json", ss)
         try:  # si la auditoría falla (disco lleno, línea dañada), la sesión ya está guardada y la cookie tiene que llegar
             auditar("sesion_inicio", usuario=sub, ip=self.client_address[0])
-        except Exception as e:
-            tel_fallo(e)
-        return f"brota={tok}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000"
+        except Exception:
+            pass
+        return f"brota={tok}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000" + ("; Secure" if cfg().get("web") else "")  # en la web pública (HTTPS), solo por HTTPS
 
     def do_POST(self):
         path = urlparse(self.path).path
@@ -880,6 +895,19 @@ class Handler(SimpleHTTPRequestHandler):
                     vieja = vieja.rsplit("id=", 1)[-1]
                     if MEDIA.match(vieja) and os.path.isfile(os.path.join(HOME, "media", vieja)):
                         os.remove(os.path.join(HOME, "media", vieja))  # la foto anterior no se queda ocupando disco
+                    return self.json({"me": users[u["sub"]]})
+                if isinstance(s.get("clave"), dict):  # la clave pública de este dispositivo para el cifrado de extremo a extremo (la privada no sale de él)
+                    u, k = self.me(), s["clave"]
+                    if not u:
+                        raise ValueError("Elige antes tu nombre")
+                    if not (DEV.match(str(k.get("id", ""))) and CLAVE_PUB.match(str(k.get("x", ""))) and CLAVE_PUB.match(str(k.get("y", "")))):
+                        raise ValueError("Esa clave no vale")
+                    with DB_LOCK:
+                        users = jload("usuarios.json", {})
+                        cl = users[u["sub"]].setdefault("claves", {})
+                        cl[k["id"]] = {"x": k["x"], "y": k["y"], "t": int(time.time() * 1000)}
+                        users[u["sub"]]["claves"] = dict(sorted(cl.items(), key=lambda kv: -kv[1]["t"])[:8])  # ponytail: 8 dispositivos por persona
+                        jsave("usuarios.json", users)
                     return self.json({"me": users[u["sub"]]})
                 if isinstance(s.get("mensajes"), dict):  # mensajes sin presión: horas de entrega, «en línea» y vistos (apagados de fábrica)
                     u, m = self.me(), s["mensajes"]
@@ -939,9 +967,10 @@ class Handler(SimpleHTTPRequestHandler):
                         l.append({"email": u["email"], "name": u["name"], "t": int(time.time() * 1000), "plus": bool(s.get("plus"))})
                         jsave("espera.json", l)
                 return self.json({"ok": True, "nuevo": nuevo, "name": u["name"], "puesto": next(i for i, x in enumerate(l) if x["email"] == u["email"]) + 1})
-            if path == "/api/v":  # una visita a una página (la web y la app la mandan): ni cookies ni IP guardada
-                visit(str(s.get("p", "/"))[:100], str(s.get("r", ""))[:300], self.client_address[0] + self.headers.get("User-Agent", ""))
-                return self.json({"ok": True})
+            if path == "/api/comunidad":
+                return self.comunidad(s)
+            if path == "/api/canalb":
+                return self.canalb(s)
             if path == "/api/chat":
                 return self.chat_post(s)
             if path == "/api/algoritmo":  # firmar tu algoritmo para mandarlo, o comprobar que uno que te llega no se ha tocado
@@ -961,23 +990,15 @@ class Handler(SimpleHTTPRequestHandler):
                 with DB_LOCK:
                     jsave("config.json", {**cfg(), "red": bool(s.get("on"))})
                 return self.json({"red": lan(bool(s.get("on")))})
-            if path == "/api/telemetria":  # el interruptor de «Tus datos»: solo desde este ordenador; al apagarla se borra el ID
-                if self.guest():
-                    return self.send_error(403)
-                with DB_LOCK:
-                    jsave("telemetria.json", {"activa": s.get("on") is True and bool(tel_url()), "preguntado": True})
-                return self.json({"telemetria": tel_estado()})
         except ValueError as e:
             return self.json({"error": str(e)}, 400)
         except Exception as e:
-            tel_fallo(e)
             return self.json({"error": str(e) if not self.guest() else "Algo ha fallado. Prueba otra vez."}, 500)  # a un invitado, sin rutas ni detalles del equipo
         if path != "/api/state":
             return self.send_error(404)
         try:  # si algo falla, la página recibe un error y avisa, en vez de una conexión cortada y un guardado perdido sin saberlo
             return self.guardar_estado(s)
-        except Exception as e:
-            tel_fallo(e)
+        except Exception:
             return self.json({"error": "No he podido guardar. Prueba otra vez."}, 500)
 
     def guardar_estado(self, s):
@@ -1015,6 +1036,7 @@ class Handler(SimpleHTTPRequestHandler):
         v = users.get(sub, {})
         n = v.get("nota") or {}  # la nota solo se enseña sus primeras 24 horas
         return {"sub": sub, "name": v.get("name") or "Alguien", "picture": v.get("picture", ""), "t": v.get("t", 0),
+                "claves": {k: {"x": c["x"], "y": c["y"]} for k, c in (v.get("claves") or {}).items()},  # públicas: para cifrarle los mensajes
                 "online": bool(v.get("presencia")) and time.time() - SEEN.get(sub, 0) < 60,  # «en línea», solo si esa persona lo enseña
                 "nota": n.get("x", "") if time.time() * 1000 - n.get("t", 0) < 864e5 else ""}
 
@@ -1037,7 +1059,8 @@ class Handler(SimpleHTTPRequestHandler):
                 typing = [users.get(k, {}).get("name", "") for k, t in TYPING.get(qs["c"], {}).items() if k != u["sub"] and time.time() - t < 5]
                 return self.json({"msgs": self.visible(c, u["sub"])[-300:], "name": c.get("name", ""), "members": {k: self.person(users, k) for k in c["m"]},
                                   "read": {k: v for k, v in c["read"].items() if k != u["sub"] and users.get(k, {}).get("vistos")},  # los vistos, solo de quien los enseña
-                                  "typing": typing, "me": u["sub"]})
+                                  "typing": typing, "me": u["sub"],
+                                  "puedo": not c.get("solo_admin") or u["sub"] in jload("comunidades.json", {}).get(c.get("com"), {}).get("admins", [])})  # en Avisos, solo los administradores
         out = []
         for cid, c in db.items():
             msgs = self.visible(c, u["sub"])
@@ -1048,18 +1071,27 @@ class Handler(SimpleHTTPRequestHandler):
                             "picture": "" if c.get("name") else (others[0]["picture"] if others else ""), "online": not c.get("name") and others and others[0]["online"],
                             "nota": "" if c.get("name") or not others else others[0]["nota"],
                             "last": last, "lastFrom": users.get(last.get("f"), {}).get("name", ""),
+                            "fk": self.person(users, last["f"])["claves"] if last.get("f") else {},  # para descifrar la vista previa en el dispositivo
                             "unread": sum(1 for m in msgs if m["f"] != u["sub"] and max(m["t"], m.get("d", {}).get(u["sub"], 0)) > seen and not m.get("del"))})
         return self.json(sorted(out, key=lambda x: -x["last"]["t"]))
 
     @staticmethod
     def visible(c, sub):  # lo tuyo siempre; lo de los demás, cuando llega su hora de entrega
-        now = time.time() * 1000
-        return [m for m in c["msgs"] if m["f"] == sub or m.get("d", {}).get(sub, 0) <= now]
+        now, desde = time.time() * 1000, c.get("desde", {}).get(sub, 0)  # desde: cuándo entró esa persona (comunidades)
+        return [m for m in c["msgs"] if (m["f"] == sub or m.get("d", {}).get(sub, 0) <= now) and m["t"] >= desde]
 
     @staticmethod
     def save_media(data_url, kind):
         """Foto o nota de voz que llega como data: URL. Se comprueba qué es de verdad por sus primeros bytes, no por lo que dice ser."""
         raw = base64.b64decode(str(data_url).split(",", 1)[-1], validate=False)
+        if kind == "enc":  # cifrado en el dispositivo de quien lo manda: aquí solo se comprueba el tamaño
+            if not raw or len(raw) > (3 << 20) + 64:
+                raise ValueError("Ese archivo no vale: fotos y notas de voz de 3 MB como mucho")
+            name = secrets.token_hex(12) + ".bin"
+            os.makedirs(os.path.join(HOME, "media"), exist_ok=True)
+            with open(os.path.join(HOME, "media", name), "wb") as f:
+                f.write(raw)
+            return name
         ext = next((e for sig, e in MAGIC.items() if raw.startswith(sig)), None)
         if ext == "webp" and raw[8:12] != b"WEBP":
             ext = None
@@ -1081,18 +1113,32 @@ class Handler(SimpleHTTPRequestHandler):
             c = jload("chat.json", {}).get(str(s.get("c", "")))
             if not c or u["sub"] not in c["m"]:
                 return self.send_error(404)
-        img = self.save_media(s["img"], "img") if s.get("img") else None  # fuera del candado: escribir el archivo puede tardar
-        aud = self.save_media(s["aud"], "aud") if s.get("aud") else None
+        cif = isinstance(s.get("e"), dict)  # «e» de texto es el emoji de una reacción; un objeto, el mensaje cifrado
+        if s.get("x") or s.get("v") or s.get("alg") or ((s.get("img") or s.get("aud")) and not cif):
+            raise ValueError("Los mensajes van cifrados de extremo a extremo: recarga Brota para enviar")
+        e = self.cifrado(s["e"]) if cif else None
+        img = self.save_media(s["img"], "enc") if s.get("img") else None  # fuera del candado: escribir el archivo puede tardar
+        aud = self.save_media(s["aud"], "enc") if s.get("aud") else None
         try:
-            return self._chat_post(s, u, img, aud)
+            return self._chat_post(s, u, img, aud, e)
         except Exception:
             for f in (img, aud):  # si el mensaje no se guarda, sus archivos tampoco se quedan
                 if f and os.path.isfile(os.path.join(HOME, "media", f)):
                     os.remove(os.path.join(HOME, "media", f))
             raise
 
-    def _chat_post(self, s, u, img, aud):
-        alg = s["alg"] if isinstance(s.get("alg"), dict) and isinstance(s["alg"].get("alg"), dict) and len(json.dumps(s["alg"])) < 4000 else None
+    @staticmethod
+    def cifrado(e):
+        """Lo único que el servidor ve de un mensaje: el texto cifrado (AES-256-GCM) y su clave envuelta para cada dispositivo.
+        El texto, las fotos, las notas de voz, el vídeo compartido y el algoritmo van dentro, y solo los descifran los de la conversación."""
+        ok = (isinstance(e, dict) and e.get("v") == 1 and DEV.match(str(e.get("d", ""))) and len(str(e.get("iv", ""))) == 16 and B64.match(e["iv"])
+              and B64.match(str(e.get("ct", ""))) and 0 < len(e["ct"]) <= 80000 and isinstance(e.get("k"), dict) and 0 < len(e["k"]) <= 2000
+              and all(DEV.match(str(d)) and isinstance(w, str) and len(w) == 80 and B64.match(w) for d, w in e["k"].items()))
+        if not ok:
+            raise ValueError("Ese mensaje cifrado no vale")
+        return {"v": 1, "d": e["d"], "iv": e["iv"], "ct": e["ct"], "k": dict(e["k"])}
+
+    def _chat_post(self, s, u, img, aud, e):
         with DB_LOCK:
             db, users = jload("chat.json", {}), jload("usuarios.json", {})
             now = int(time.time() * 1000)
@@ -1127,12 +1173,14 @@ class Handler(SimpleHTTPRequestHandler):
             elif "del" in s:  # borrar para todos: solo los tuyos
                 m = find(s["del"])
                 if m and m["f"] == u["sub"]:
-                    m.update(x="", v=None, img=None, aud=None, r={}, **{"del": True})
-            elif s.get("x") or s.get("v") or img or aud or alg:
-                v = s.get("v") if isinstance(s.get("v"), dict) and VID.match(str(s["v"].get("id", ""))) else None
-                c["msgs"].append({"id": (c["msgs"][-1]["id"] + 1) if c["msgs"] else 1, "f": u["sub"], "t": now,
-                                  "x": str(s.get("x", ""))[:2000] or ("Te mando mi algoritmo de Brota" if alg else ""), "alg": alg,
-                                  "v": {k: str(v.get(k, ""))[:200] for k in ("id", "title", "channel")} if v else None,
+                    for f in (m.get("img"), m.get("aud")):  # sus fotos y notas de voz se borran del disco, no solo del chat
+                        if f and MEDIA.match(f) and os.path.isfile(os.path.join(HOME, "media", f)):
+                            os.remove(os.path.join(HOME, "media", f))
+                    m.update(x="", v=None, img=None, aud=None, e=None, alg=None, r={}, **{"del": True})
+            elif e:
+                if c.get("solo_admin") and u["sub"] not in jload("comunidades.json", {}).get(c.get("com"), {}).get("admins", []):
+                    raise ValueError("En Avisos solo escriben los administradores de la comunidad")
+                c["msgs"].append({"id": (c["msgs"][-1]["id"] + 1) if c["msgs"] else 1, "f": u["sub"], "t": now, "e": e,
                                   "img": img, "aud": aud, "dur": min(int(s.get("dur") or 0), 600) if aud else None,
                                   "q": s.get("q") if find(s.get("q")) else None})
                 d = {k: next_batch(users[k]["lotes"]) for k in c["m"] if k != u["sub"] and users.get(k, {}).get("lotes")}
@@ -1145,6 +1193,209 @@ class Handler(SimpleHTTPRequestHandler):
         return self.json({"ok": True, "c": cid})
 
     # --- Publicaciones (como en X): frases de hasta 280 letras para todos los de este Brota, con vídeo, me gusta, republicar y respuestas ---
+    # --- Comunidades (como en WhatsApp): varios grupos bajo un nombre, con un grupo de Avisos en el que solo escriben los administradores ---
+    def comunidad(self, s, cid=None):
+        u = self.me()
+        if not u:
+            return self.send_error(401)
+        yo, now = u["sub"], int(time.time() * 1000)
+        with DB_LOCK:
+            db, chats, users = jload("comunidades.json", {}), jload("chat.json", {}), jload("usuarios.json", {})
+            if s is not None:
+                k = next((x for x in ("crear", "añadir", "grupo", "unirse", "salir") if x in s), None)
+                a = s.get(k) if k else None
+                com = db.get(str(a.get("id") if isinstance(a, dict) else a or ""))
+                if k == "crear":
+                    a = a if isinstance(a, dict) else {}
+                    name = re.sub(r"\s+", " ", str(a.get("name", ""))).strip()[:60]
+                    if not name:
+                        raise ValueError("Ponle un nombre a la comunidad")
+                    gente = [x for x in dict.fromkeys(a.get("members") or []) if x in users and x != yo][:1000]
+                    cid, aid = secrets.token_hex(8), secrets.token_hex(8)
+                    chats[aid] = {"m": [yo, *gente], "name": f"{name} · Avisos", "msgs": [], "read": {}, "t": now, "by": yo, "com": cid, "solo_admin": True}
+                    db[cid] = {"name": name, "desc": str(a.get("desc", "")).strip()[:500], "admins": [yo], "m": [yo, *gente], "grupos": [], "avisos": aid, "t": now, "by": yo}
+                elif not com or yo not in com["m"]:
+                    return self.send_error(404)
+                elif k == "añadir":
+                    if yo not in com["admins"]:
+                        raise ValueError("Solo los administradores añaden personas")
+                    nuevos = [x for x in dict.fromkeys(a.get("members") or []) if x in users and x not in com["m"]]
+                    com["m"] += nuevos
+                    av = chats.get(com["avisos"])
+                    if av:
+                        av["m"] += [x for x in nuevos if x not in av["m"]]
+                        av.setdefault("desde", {}).update({x: now for x in nuevos})
+                elif k == "grupo":
+                    if yo not in com["admins"]:
+                        raise ValueError("Solo los administradores crean grupos en la comunidad")
+                    name = re.sub(r"\s+", " ", str(a.get("name", ""))).strip()[:60]
+                    if not name:
+                        raise ValueError("Ponle un nombre al grupo")
+                    g = secrets.token_hex(8)
+                    chats[g] = {"m": [yo], "name": name, "msgs": [], "read": {}, "t": now, "by": yo, "com": a["id"]}
+                    com["grupos"].append(g)
+                elif k == "unirse":
+                    g = chats.get(str(a.get("c", "")))
+                    if not g or a.get("c") not in com["grupos"]:
+                        return self.send_error(404)
+                    if yo not in g["m"]:
+                        g["m"].append(yo)
+                        g.setdefault("desde", {})[yo] = now  # los mensajes de antes ni se ven ni se cifraron para ti
+                elif k == "salir":
+                    com["m"] = [x for x in com["m"] if x != yo]
+                    com["admins"] = [x for x in com["admins"] if x != yo] or com["m"][:1]  # nunca se queda sin administrador
+                    for g in [com["avisos"], *com["grupos"]]:
+                        if g in chats:
+                            chats[g]["m"] = [x for x in chats[g]["m"] if x != yo]
+                    if not com["m"]:
+                        db.pop(a, None)
+                else:
+                    raise ValueError("No sé qué hacer con eso")
+                jsave("comunidades.json", db)
+                jsave("chat.json", chats)
+                if k == "crear":
+                    return self.json({"ok": True, "id": cid})
+            out = []
+            for i, com in db.items():
+                if yo in com["m"] and (not cid or cid == i):
+                    out.append({"id": i, "name": com["name"], "desc": com.get("desc", ""), "n": len(com["m"]), "admin": yo in com["admins"], "avisos": com["avisos"],
+                                "grupos": [{"c": g, "name": chats[g].get("name", ""), "n": len(chats[g]["m"]), "dentro": yo in chats[g]["m"]} for g in com["grupos"] if g in chats],
+                                "gente": {x: self.person(users, x) for x in com["m"]} if cid else {}})
+        return self.json(out[0] if cid and out else out if not cid else {"error": "No eres de esa comunidad"}, 200 if out or not cid else 404)
+
+    # --- Tu canal (como en YouTube): crear el canal, poner los vídeos subidos, suscribirse, contar visitas, borrar ---
+    def canalb(self, s, cid=None):
+        u = self.me()
+        if not u:
+            return self.send_error(401)
+        yo, now = u["sub"], int(time.time() * 1000)
+        quitar = []
+        with DB_LOCK:
+            db, users = jload("canales_brota.json", {}), jload("usuarios.json", {})
+            if s is not None:
+                mio = db.get(yo)
+                if isinstance(s.get("crear"), dict):  # crear o cambiar tu canal
+                    name = re.sub(r"\s+", " ", str(s["crear"].get("name", ""))).strip()[:60]
+                    if not name:
+                        raise ValueError("Ponle un nombre a tu canal")
+                    db[yo] = {**(mio or {"t": now, "videos": [], "subs": {}}), "name": name, "desc": str(s["crear"].get("desc", "")).strip()[:1000]}
+                elif isinstance(s.get("video"), dict):  # poner en tu canal un vídeo que acabas de subir
+                    v = s["video"]
+                    archivo = str(v.get("archivo", ""))
+                    if not mio:
+                        raise ValueError("Crea antes tu canal")
+                    if SUBIDAS.get(archivo, {}).get("sub") != yo:
+                        raise ValueError("Ese vídeo no lo has subido tú")
+                    titulo = re.sub(r"\s+", " ", str(v.get("title", ""))).strip()[:100]
+                    if not titulo:
+                        raise ValueError("Ponle un título al vídeo")
+                    poster = self.save_media(v["poster"], "img") if v.get("poster") else ""
+                    if not poster and FFMPEG and SUBIDAS[archivo].get("estado") == "listo":
+                        poster = poster_ffmpeg(os.path.join(HOME, "videos", archivo))
+                    mio["videos"].append({"id": archivo.split(".")[0], "archivo": archivo, "title": titulo, "desc": str(v.get("desc", "")).strip()[:5000],
+                                          "poster": poster, "dur": min(max(int(v.get("dur") or 0), 0), 86400), "t": now, "vistas": 0,
+                                          "estado": SUBIDAS[archivo].get("estado", "listo")})
+                    SUBIDAS[archivo]["en_canal"] = True
+                elif "borrar" in s:  # borrar un vídeo tuyo: también sus archivos
+                    v = next((x for x in (mio or {}).get("videos", []) if x["id"] == s["borrar"]), None)
+                    if v:
+                        mio["videos"].remove(v)
+                        quitar += [os.path.join(HOME, "videos", v["archivo"]), os.path.join(HOME, "media", v["poster"]) if v.get("poster") else ""]
+                elif "suscribir" in s:  # suscribirse o dejarlo
+                    ch = db.get(str(s["suscribir"]))
+                    if not ch or s["suscribir"] == yo:
+                        raise ValueError("Ese canal no existe")
+                    subs = ch.setdefault("subs", {})
+                    subs.pop(yo) if yo in subs else subs.__setitem__(yo, now)
+                elif isinstance(s.get("visto"), list) and len(s["visto"]) == 2:  # una visita más
+                    v = next((x for x in db.get(str(s["visto"][0]), {}).get("videos", []) if x["id"] == s["visto"][1]), None)
+                    if v:
+                        v["vistas"] += 1
+                else:
+                    raise ValueError("No sé qué hacer con eso")
+                jsave("canales_brota.json", db)
+            out = [canal_publico(k, ch, users, yo) for k, ch in db.items() if not cid or k == cid]
+        for f in quitar:
+            if f and os.path.isfile(f):
+                os.remove(f)
+        if cid:
+            return self.json(out[0] if out else {"id": cid, "nuevo": True, "mio": cid == yo, "ffmpeg": bool(FFMPEG)})
+        return self.json(sorted(out, key=lambda c: -max([v["t"] for v in c["videos"]] or [c["t"]])))
+
+    def bvideo(self, name):
+        ruta = os.path.join(HOME, "videos", name)
+        if not self.me() or not BV.match(name) or not os.path.isfile(ruta):
+            return self.send_error(404)
+        size = os.path.getsize(ruta)
+        m = re.match(r"bytes=(\d*)-(\d*)", self.headers.get("Range") or "")
+        a, b = (int(m[1]), min(int(m[2]) if m[2] else size - 1, size - 1)) if m and m[1] else (max(0, size - int(m[2])), size - 1) if m and m[2] else (0, size - 1)
+        if a > b:
+            return self.send_error(416)
+        self.send_response(206 if m else 200)
+        self.send_header("Content-Type", VIDEOS[name.rsplit(".", 1)[1]]); self.send_header("Accept-Ranges", "bytes"); self.send_header("Content-Length", b - a + 1)
+        if m:
+            self.send_header("Content-Range", f"bytes {a}-{b}/{size}")
+        self.end_headers()
+        with open(ruta, "rb") as f:
+            f.seek(a)
+            quedan = b - a + 1
+            while quedan > 0:
+                trozo = f.read(min(1 << 20, quedan))
+                if not trozo:
+                    break
+                try:
+                    self.wfile.write(trozo)
+                except OSError:
+                    break  # el reproductor ya no quería ese trozo (saltó a otro punto)
+                quedan -= len(trozo)
+
+    def do_PUT(self):
+        """Subir un vídeo a tu canal. El archivo va tal cual, sin JSON; PUT obliga al navegador a preguntar antes desde otra web, así que solo puede subir Brota."""
+        if not self.host_ok() or not self.same_site() or urlparse(self.path).path != "/api/subir":
+            return self.send_error(403)
+        u = self.me()
+        if not u:
+            return self.send_error(401)
+        try:
+            n = int(self.headers.get("Content-Length") or -1)
+        except ValueError:
+            n = -1
+        if not 0 < n <= VIDEO_MAX:
+            return self.json({"error": "El vídeo tiene que pesar menos de 4 GB"}, 413)
+        os.makedirs(os.path.join(HOME, "videos"), exist_ok=True)
+        vid = secrets.token_hex(12)
+        tmp = os.path.join(HOME, "videos", vid + ".subiendo")
+        try:
+            cabeza, quedan = b"", n
+            with open(tmp, "wb") as f:
+                while quedan:
+                    trozo = self.rfile.read(min(1 << 20, quedan))
+                    if not trozo:
+                        raise ValueError("La subida se ha cortado")
+                    if len(cabeza) < 256:
+                        cabeza += trozo[:256 - len(cabeza)]
+                    f.write(trozo)
+                    quedan -= len(trozo)
+            tipo = tipo_video(cabeza)
+            if not tipo:
+                raise ValueError("Ese archivo no es un vídeo que Brota entienda: MP4, MOV, M4V, WebM, MKV, OGV, AVI, WMV, FLV, MPEG, 3GP o TS")
+            convertir_ya = tipo in CONVERTIR or "convertir=1" in (urlparse(self.path).query or "")  # o el navegador avisó de que no lo reproduce
+            if convertir_ya and not FFMPEG:
+                raise ValueError(f"Este vídeo ({tipo.upper()}) hay que pasarlo a MP4 y para eso hace falta FFmpeg (ffmpeg.org). Instálalo o súbelo en MP4.")
+            if convertir_ya:
+                orig = os.path.join(HOME, "videos", vid + ".orig")
+                os.replace(tmp, orig)
+                SUBIDAS[vid + ".mp4"] = {"sub": u["sub"], "estado": "convirtiendo"}
+                threading.Thread(target=convertir, args=(orig, vid), daemon=True).start()
+                return self.json({"ok": True, "archivo": vid + ".mp4", "estado": "convirtiendo"})
+            os.replace(tmp, os.path.join(HOME, "videos", f"{vid}.{tipo}"))
+            SUBIDAS[f"{vid}.{tipo}"] = {"sub": u["sub"], "estado": "listo"}
+            return self.json({"ok": True, "archivo": f"{vid}.{tipo}", "estado": "listo"})
+        except ValueError as e:
+            if os.path.isfile(tmp):
+                os.remove(tmp)
+            return self.json({"error": str(e)}, 400)
+
     def muro(self, s):
         u = self.me()
         if not u:
@@ -1208,6 +1459,8 @@ class Handler(SimpleHTTPRequestHandler):
 
     def end_headers(self):
         self.send_header("Cache-Control", "no-cache")  # que el navegador coja siempre la última versión
+        self.send_header("X-Content-Type-Options", "nosniff")  # un archivo subido nunca se toma por una página: así no puede robar las claves de cifrado
+        self.send_header("Content-Security-Policy", "frame-ancestors 'self'")  # otra web no puede meter Brota en un marco para engañar a quien lo usa
         super().end_headers()
 
     def log_message(self, *a):
