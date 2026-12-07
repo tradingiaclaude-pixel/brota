@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Brota · Vídeos con un algoritmo que ves y cambias tú</title>
-<meta name="description" content="Brota es una app gratuita y de código abierto para ver vídeos de YouTube (opcional), PeerTube e Internet Archive con un algoritmo que ves y cambias tú. Sin anuncios y sin telemetría. Windows, macOS, Linux y Android.">
+<meta name="description" content="Brota es una app gratuita para ver vídeos con un algoritmo que ves y cambias tú. Sin anuncios, sin cuenta y sin nadie mirando. Para Windows, Mac, Linux y Android. Hecha en Gran Canaria.">
 <meta property="og:title" content="Brota · Videos with an algorithm you can see and change">
-<meta property="og:description" content="Free, open-source app to watch YouTube (optional), PeerTube and Internet Archive with an algorithm you control. No ads, no telemetry. Made in Gran Canaria.">
+<meta property="og:description" content="A free app to watch videos with an algorithm you can see and change. No ads, no account, nobody watching. Made in Gran Canaria.">
 <meta property="og:image" content="https://tradingiaclaude-pixel.github.io/brota/img/portada.png">
 <meta property="og:url" content="https://tradingiaclaude-pixel.github.io/brota/">
 <meta name="twitter:card" content="summary_large_image">
@@ -59,7 +59,7 @@ section{position:relative}
 .screens li button:hover{color:var(--muted);transform:translateX(6px)}
 .screens li button[aria-pressed="true"]{color:var(--ink)}
 .screens .note{margin-top:32px;max-width:40ch;color:var(--ink)}
-.screens .stage2{position:relative;background:var(--s1);border-radius:var(--r);display:grid;place-items:center;padding:clamp(20px,4vw,64px);min-height:560px}
+.screens .stage2{position:relative;background:var(--s1);border-radius:var(--r);display:grid;place-items:center;padding:clamp(20px,4vw,64px);min-height:460px}
 .screens .stage2 img{grid-area:1/1;width:auto;max-width:100%;max-height:72svh;border-radius:10px;transition:opacity .35s var(--ease),transform .5s var(--ease)}
 .screens .stage2 img[hidden]{display:block;opacity:0;transform:translateY(16px);pointer-events:none}
 
@@ -103,9 +103,6 @@ input[type=range]{width:100%;accent-color:var(--accent);height:32px;cursor:point
 .how h2{font-size:var(--t-head);letter-spacing:-.035em;line-height:1.05;margin-bottom:48px}
 .how p{max-width:62ch;color:var(--muted);font-size:var(--t-body);line-height:1.6;margin-bottom:72px}
 .how p b{color:var(--ink);font-weight:650}
-.how figure{margin:-52px 0 72px}
-.how figure img{width:100%;border-radius:var(--r)}
-.how figcaption{font-size:var(--t-small);color:var(--muted);margin-top:10px}
 
 /* Privacidad: el único campo de color, a todo el ancho */
 .priv{background:var(--accent);color:var(--on-accent);margin-top:clamp(100px,12vw,180px);padding:clamp(80px,10vw,150px) var(--m)}
@@ -114,10 +111,19 @@ input[type=range]{width:100%;accent-color:var(--accent);height:32px;cursor:point
 .priv .cols p{max-width:34ch;font-size:var(--t-say);line-height:1.3;font-weight:600;letter-spacing:-.01em}
 .priv .cols .d{display:block;font-size:var(--t-body);font-weight:400;margin-top:10px;line-height:1.5;letter-spacing:0}
 
-/* Hecho con */
-.made{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:18px 30px;padding:clamp(110px,10vw,150px) var(--m)}
-.made p{font-size:var(--t-body);color:var(--muted)}
-.made a{font-size:var(--t-say);font-weight:650;letter-spacing:-.01em;text-decoration:none;transition:color .2s}.made a:hover{color:var(--accent)}
+/* Cómo instalarlo: eliges tu aparato y salen sus tres pasos */
+.inst{display:grid;grid-template-columns:5fr 7fr;gap:var(--m);padding:clamp(120px,14vw,200px) var(--m)}
+.inst h2{font-size:var(--t-head);letter-spacing:-.035em;line-height:1.05}
+.inst .lead{font-size:var(--t-say);color:var(--muted);line-height:1.35;margin:16px 0 32px;max-width:26ch}
+.inst .seg{flex-wrap:wrap;border-radius:26px;max-width:520px}
+.inst .seg button{flex:1 0 auto;padding:0 14px}
+.inst .os{background:var(--s1);border-radius:var(--r);padding:clamp(24px,3.4vw,48px)}
+.inst .os+.os{margin-top:var(--m)}.js .inst .os+.os{margin-top:0}
+.inst ol{list-style:none;counter-reset:p;display:grid;gap:26px;margin-bottom:34px}
+.inst li{counter-increment:p;display:grid;grid-template-columns:44px 1fr;gap:16px;align-items:start;max-width:52ch}
+.inst li::before{content:counter(p);display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--accent);color:var(--on-accent);font-weight:700}
+.inst li b{display:block;font-size:var(--t-say);letter-spacing:-.015em;line-height:1.25;margin-bottom:4px}
+.inst .os .quiet{margin-top:18px;max-width:52ch}
 
 /* Preguntas como texto de lectura */
 .faq{display:grid;grid-template-columns:3fr 9fr;gap:var(--m);padding:0 var(--m)}
@@ -162,7 +168,7 @@ footer .legal{max-width:60ch;margin-top:auto;padding-top:48px;font-size:var(--t-
   .hero nav .opt{display:none}
   .hero .name{position:relative;right:auto;bottom:auto;margin:8px 0 0 12px;font-size:17vw;justify-self:start}
   .hero .say{justify-self:start;width:auto;margin:18px 20px 40px}
-  .screens{grid-template-columns:1fr;padding-top:110px}
+  .screens{grid-template-columns:minmax(0,1fr);padding-top:110px}
   .screens ul{display:flex;gap:18px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px}
   .screens li{scroll-snap-align:start;flex:none}
   .screens li button{font-size:var(--t-say);white-space:nowrap}
@@ -176,7 +182,9 @@ footer .legal{max-width:60ch;margin-top:auto;padding-top:48px;font-size:var(--t-
   .blk{min-height:0;margin-bottom:64px}
   .how{margin-left:0;padding-top:110px}
   .priv .cols{grid-template-columns:1fr}
-  .made{flex-direction:column;align-items:flex-start}
+  .inst{grid-template-columns:1fr;padding-top:110px;padding-bottom:110px}
+  .inst li{grid-template-columns:36px 1fr;gap:12px}
+  .inst .seg{display:grid;grid-template-columns:repeat(3,1fr)}
   .faq{grid-template-columns:1fr}.faq .txt{columns:1}
   footer{grid-template-columns:1fr}
   footer .flag{min-height:0}footer .flag .st{min-height:22svh}
@@ -194,16 +202,17 @@ footer .legal{max-width:60ch;margin-top:auto;padding-top:48px;font-size:var(--t-
     alt="Brota con YouTube apagado: el Inicio lleno de vídeos de PeerTube e Internet Archive"></div>
   <nav aria-label="Brota">
     <a class="opt" href="#como"><span class="es">Cómo funciona</span><span class="en">How it works</span></a>
-    <a class="opt" href="#privacidad"><span class="es">Privacidad</span><span class="en">Privacy</span></a>
+    <a class="opt" href="#instalar"><span class="es">Instalar</span><span class="en">Install</span></a>
     <a class="opt" href="#preguntas"><span class="es">Preguntas</span><span class="en">FAQ</span></a>
     <button type="button" id="lang" aria-label="Cambiar de idioma"><span class="es">English</span><span class="en">Español</span></button>
     <a class="go" href="#descargar"><span class="es">Descargar</span><span class="en">Download</span></a>
   </nav>
   <div class="say">
     <h1 class="rv"><span class="es">Vídeos con un algoritmo que ves y cambias tú.</span><span class="en">Videos with an algorithm you can see and change.</span></h1>
-    <p class="sub rv" style="--d:60ms"><span class="es">Gratis, sin anuncios y sin nadie mirando.</span><span class="en">Free, no ads, and nobody watching.</span></p>
+    <p class="sub rv" style="--d:60ms"><span class="es">Una app gratis para ver vídeos en tu ordenador o tu móvil. Sin anuncios y sin nadie mirando.</span><span class="en">A free app for watching videos on your computer or phone. No ads, and nobody watching.</span></p>
     <div class="acts rv" style="--d:90ms">
       <a class="btn dl" href="https://github.com/tradingiaclaude-pixel/brota/releases/latest"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-5-5m5 5l5-5M5 20h14"/></svg><span class="es">Descargar <span class="os"></span></span><span class="en">Download <span class="os"></span></span></a>
+      <p class="quiet"><span class="es">Para Windows, Mac, Linux y Android ·</span><span class="en">For Windows, Mac, Linux and Android ·</span> <a href="#instalar"><span class="es">Cómo se instala</span><span class="en">How to install</span></a></p>
     </div>
   </div>
   <p class="name" id="nombre" aria-hidden="true"><svg class="leaf" viewBox="0 0 32 32" aria-hidden="true"><path d="M5 5.5a2.75 2.75 0 0 1 5.5 0v9.2C13.3 11 18.6 8.5 27.5 8.5c0 13-8.2 20.5-20 20.5A2.5 2.5 0 0 1 5 26.5z"/><path fill="#000" d="M15 15.6l6.4 4-6.4 4z"/></svg>brota</p>
@@ -213,16 +222,16 @@ footer .legal{max-width:60ch;margin-top:auto;padding-top:48px;font-size:var(--t-
 <section class="screens" aria-label="Pantallas de Brota" id="pantallas">
   <div>
     <ul>
-      <li><button type="button" aria-pressed="true" data-i="0"><span class="es">Tu algoritmo</span><span class="en">Your algorithm</span></button></li>
-      <li><button type="button" aria-pressed="false" data-i="1"><span class="es">Cómo crece</span><span class="en">How it grows</span></button></li>
-      <li><button type="button" aria-pressed="false" data-i="2"><span class="es">De dónde salen</span><span class="en">Where videos come from</span></button></li>
+      <li><button type="button" aria-pressed="true" data-i="0"><span class="es">Tú decides</span><span class="en">You decide</span></button></li>
+      <li><button type="button" aria-pressed="false" data-i="1"><span class="es">De dónde salen</span><span class="en">Where videos come from</span></button></li>
+      <li><button type="button" aria-pressed="false" data-i="2"><span class="es">Te ayuda a parar</span><span class="en">It helps you stop</span></button></li>
     </ul>
     <p class="note" id="nota"></p>
   </div>
   <div class="stage2" aria-live="polite">
-    <img src="img/tu-algoritmo-es.jpg" data-src-es="img/tu-algoritmo-es.jpg" data-src-en="img/tu-algoritmo.jpg" width="820" height="559" loading="lazy" data-alt-es="Ajustes de tu algoritmo: interruptores para el algoritmo personal, aprender, mejora automática, red neuronal y que Brota elija por ti" data-alt-en="Your algorithm settings: switches for the personal algorithm, learning, automatic improvement, the neural network and letting Brota choose" alt="">
-    <img src="img/algoritmo-es.jpg" data-src-es="img/algoritmo-es.jpg" data-src-en="img/algoritmo.jpg" width="820" height="827" loading="lazy" hidden data-alt-es="Cómo crece tu algoritmo: la curva de acierto y la red neuronal con cada conexión (datos de ejemplo)" data-alt-en="How your algorithm grows: the accuracy curve and the neural network with every connection (example data)" alt="">
-    <img src="img/fuentes-es.jpg" data-src-es="img/fuentes-es.jpg" data-src-en="img/fuentes.jpg" width="820" height="407" loading="lazy" hidden data-alt-es="De dónde salen los vídeos: YouTube, PeerTube e Internet Archive, cada uno con su interruptor, y yt-dlp al día" data-alt-en="Where your videos come from: YouTube, PeerTube and Internet Archive, each with its own switch, and yt-dlp kept up to date" alt="">
+    <img src="img/tu-algoritmo-corto-es.jpg" data-src-es="img/tu-algoritmo-corto-es.jpg" data-src-en="img/tu-algoritmo-corto.jpg" width="820" height="192" loading="lazy" data-alt-es="Ajustes de Brota: interruptores para el algoritmo personal y para aprender de lo que ves" data-alt-en="Brota settings: switches for the personal algorithm and for learning from what you watch" alt="">
+    <img src="img/fuentes-es.jpg" data-src-es="img/fuentes-es.jpg" data-src-en="img/fuentes.jpg" width="820" height="407" loading="lazy" hidden data-alt-es="Ajustes de Brota: YouTube, PeerTube e Internet Archive, cada uno con su interruptor" data-alt-en="Brota settings: YouTube, PeerTube and Internet Archive, each with its own switch" alt="">
+    <img src="img/limite.jpg" width="520" height="280" loading="lazy" hidden data-alt-es="Pantalla «Por hoy, suficiente» del límite diario de Brota" data-alt-en="Brota's daily limit screen, shown in Spanish: “That's enough for today”" alt="">
   </div>
 </section>
 
@@ -233,7 +242,7 @@ footer .legal{max-width:60ch;margin-top:auto;padding-top:48px;font-size:var(--t-
         <div><div class="vt"><span class="es">Cómo nace una ola en Las Canteras</span><span class="en">How a wave is born at Las Canteras</span></div><div class="vc"><span class="es">Vídeo de ejemplo</span><span class="en">Example video</span> · <span id="srcName">PeerTube</span></div></div></div>
       <h3><span class="es">Por qué ves este vídeo</span><span class="en">Why you're seeing this video</span></h3>
       <div id="rows"></div>
-      <p class="foot"><span class="es">Las mismas cuentas que hace Brota: cada motivo por su peso. Mueve los mandos y míralo cambiar.</span><span class="en">The same sums Brota does: each reason times its weight. Move the controls and watch it change.</span></p>
+      <p class="foot"><span class="es">Brota te dice siempre por qué te recomienda cada vídeo. Mueve los mandos y míralo cambiar.</span><span class="en">Brota always tells you why it recommends each video. Move the controls and watch it change.</span></p>
     </div>
   </div>
   <div class="head"><h2 id="como-h" class="rv"><span class="es">Tu algoritmo, en tus manos</span><span class="en">Your algorithm, in your hands</span></h2></div>
@@ -245,17 +254,17 @@ footer .legal{max-width:60ch;margin-top:auto;padding-top:48px;font-size:var(--t-
     </div>
     <div class="blk">
       <p class="s rv"><span class="es">Lo más visto o lo más reciente.</span><span class="en">Most watched, or most recent.</span></p>
-      <p class="rv" style="--d:70ms"><span class="es">El segundo mando pesa la popularidad frente a la novedad. Nadie lo mueve por ti para que veas más.</span><span class="en">The second slider weighs popularity against freshness. Nobody moves it for you to keep you watching.</span></p>
+      <p class="rv" style="--d:70ms"><span class="es">El segundo mando elige entre lo que ha visto mucha gente y lo más nuevo. Nadie lo mueve por ti para que veas más.</span><span class="en">The second slider picks between what lots of people watched and what's newest. Nobody moves it for you to keep you watching.</span></p>
       <div class="ctl rv" style="--d:140ms"><input type="range" id="fresh" min="0" max="100" value="40" aria-label="Lo más visto o lo más reciente"><div class="ends"><span class="es">Lo más visto</span><span class="en">Most watched</span><span class="es">Lo más reciente</span><span class="en">Most recent</span></div></div>
     </div>
     <div class="blk">
-      <p class="s rv"><span class="es">Una red neuronal que se apaga.</span><span class="en">A neural network you can switch off.</span></p>
-      <p class="rv" style="--d:70ms"><span class="es">Aprende las combinaciones que los pesos sueltos no ven, en tu equipo. Solo entra si acierta más, y en Ajustes la ves dibujada con cada conexión.</span><span class="en">It learns the combinations single weights can't see, on your device. It only kicks in if it predicts better, and Settings draws it with every connection.</span></p>
-      <label class="sw ctl rv" style="--d:140ms"><span><span class="es">Red neuronal</span><span class="en">Neural network</span></span><input type="checkbox" id="red" checked></label>
+      <p class="s rv"><span class="es">Que aprenda de ti, o no.</span><span class="en">Let it learn from you, or don't.</span></p>
+      <p class="rv" style="--d:70ms"><span class="es">Brota aprende de lo que ves para acertar más, y lo que aprende se queda en tu aparato. Si prefieres que no aprenda, lo apagas.</span><span class="en">Brota learns from what you watch to get better at it, and what it learns stays on your device. If you'd rather it didn't, switch it off.</span></p>
+      <label class="sw ctl rv" style="--d:140ms"><span><span class="es">Aprender de lo que veo</span><span class="en">Learn from what I watch</span></span><input type="checkbox" id="red" checked></label>
     </div>
     <div class="blk">
       <p class="s rv"><span class="es">Tú eliges de dónde salen.</span><span class="en">You choose where they come from.</span></p>
-      <p class="rv" id="fuentes" style="--d:70ms"><span class="es">YouTube es opcional. PeerTube es una red libre de miles de servidores; Internet Archive guarda películas y documentales de licencia libre. Tu algoritmo funciona igual con los tres.</span><span class="en">YouTube is optional. PeerTube is a free network of thousands of servers; Internet Archive keeps films and documentaries under free licences. Your algorithm works the same on all three.</span></p>
+      <p class="rv" id="fuentes" style="--d:70ms"><span class="es">YouTube es opcional. También hay vídeos de PeerTube, una red de vídeo libre, y de Internet Archive, una biblioteca de películas y documentales libres. Tu algoritmo funciona igual con los tres.</span><span class="en">YouTube is optional. There are also videos from PeerTube, a free video network, and Internet Archive, a library of free films and documentaries. Your algorithm works the same with all three.</span></p>
       <div class="seg ctl rv" style="--d:140ms" role="group" aria-label="Fuente del vídeo de ejemplo"><button type="button" aria-pressed="false" data-s="YouTube">YouTube</button><button type="button" aria-pressed="true" data-s="PeerTube">PeerTube</button><button type="button" aria-pressed="false" data-s="Internet Archive">Archive</button></div>
     </div>
   </div>
@@ -265,51 +274,92 @@ footer .legal{max-width:60ch;margin-top:auto;padding-top:48px;font-size:var(--t-
   <h2 id="how-h" class="rv"><span class="es">Así se usa</span><span class="en">How it goes</span></h2>
   <p class="rv"><b><span class="es">Para empezar,</span><span class="en">To begin,</span></b> <span class="es">descargas Brota y eliges tres temas. No hay cuenta ni contraseña: tus gustos se calculan y se guardan en tu equipo.</span><span class="en">you download Brota and pick three topics. There's no account and no password: your tastes are worked out and stored on your device.</span></p>
   <p class="rv"><b><span class="es">En unos días,</span><span class="en">Within a few days,</span></b> <span class="es">aprende de lo que ves, de cuánto ves de cada vídeo y de tu Biblioteca. Cada recomendación explica sus motivos con los números reales.</span><span class="en">it learns from what you watch, how much of each video you watch and your Library. Every recommendation explains itself with the real numbers.</span></p>
-  <p class="rv"><b><span class="es">Después,</span><span class="en">After that,</span></b> <span class="es">se mejora solo: prueba pesos nuevos con datos que aparta, aplica solo lo que acierta más y vuelve atrás si se equivoca. Lo apagas cuando quieras.</span><span class="en">it improves itself: it tries new weights on data it holds back, applies only what predicts better and rolls back if it gets worse. Switch it off whenever you like.</span></p>
+  <p class="rv"><b><span class="es">Después,</span><span class="en">After that,</span></b> <span class="es">se afina solo: si un cambio acierta más, se queda; si acierta menos, vuelve atrás. También esto lo apagas cuando quieras.</span><span class="en">it fine-tunes itself: if a change works better, it stays; if it works worse, it's undone. You can switch this off too.</span></p>
   <p class="rv"><b><span class="es">Y cuando llevas un rato,</span><span class="en">And when you've watched a while,</span></b> <span class="es">te para. Tras tres vídeos seguidos pregunta si quieres seguir, y el límite diario lo pones tú. Sin rachas ni trucos para engancharte.</span><span class="en">it stops you. After three videos in a row it asks if you want to go on, and you set the daily limit. No streaks, no tricks to hook you.</span></p>
-  <figure class="rv"><img src="img/limite.jpg" width="520" height="280" loading="lazy" data-alt-es="Pantalla «Por hoy, suficiente» del límite diario de Brota" data-alt-en="Brota's daily limit screen, “That's enough for today”" alt="">
-    <figcaption class="en">The daily limit, shown in the app in Spanish.</figcaption></figure>
 </section>
 
 <section class="priv" id="privacidad" aria-labelledby="priv-h">
   <h2 id="priv-h" class="rv"><span class="es">Nadie mira.</span><span class="en">No one watching.</span></h2>
   <div class="cols">
-    <p class="rv"><span class="es">Sin telemetría.</span><span class="en">No telemetry.</span><span class="d es">Brota no envía estadísticas, ni informes de fallos, ni lo que ves. Se quitó del código: compruébalo, es abierto.</span><span class="d en">Brota sends no statistics, no crash reports and nothing you watch. It was taken out of the code: check it, it's open.</span></p>
+    <p class="rv"><span class="es">No te espía.</span><span class="en">It doesn't spy on you.</span><span class="d es">Brota no envía a nadie lo que ves ni lo que buscas. Tus gustos se guardan solo en tu aparato, y cualquiera puede revisar cómo está hecho por dentro.</span><span class="d en">Brota sends nobody what you watch or search for. Your tastes are kept only on your device, and anyone can check how it works inside.</span></p>
     <p class="rv" style="--d:80ms"><span class="es">Sin Google, si quieres.</span><span class="en">No Google, if you like.</span><span class="d es">Apaga YouTube y Brota no se conecta ni a YouTube ni a Google. Lo que buscas solo llega a la fuente que elijas.</span><span class="d en">Turn YouTube off and Brota connects to neither YouTube nor Google. What you search for only reaches the source you choose.</span></p>
-    <p class="rv" style="--d:160ms"><span class="es">Mensajes cifrados.</span><span class="en">Encrypted messages.</span><span class="d es">Mensajes, fotos y notas de voz van cifrados de extremo a extremo. Quien lleva el Brota que usas no puede leerlos.</span><span class="d en">Messages, photos and voice notes are end-to-end encrypted. Whoever runs the Brota you use can't read them.</span></p>
+    <p class="rv" style="--d:160ms"><span class="es">Mensajes privados.</span><span class="en">Private messages.</span><span class="d es">Brota también tiene mensajes para hablar con tu gente. Lo que escribís, las fotos y las notas de voz solo los podéis leer tú y la persona con la que hablas.</span><span class="d en">Brota also has messages to talk with your people. What you write, your photos and your voice notes can only be read by you and the person you're talking to.</span></p>
   </div>
 </section>
 
-<section class="made" aria-label="Hecho con">
-  <p><span class="es">Hecho con piezas libres:</span><span class="en">Built with free parts:</span></p>
-  <a href="https://github.com/yt-dlp/yt-dlp">yt-dlp</a>
-  <a href="https://joinpeertube.org">PeerTube</a>
-  <a href="https://archive.org">Internet Archive</a>
-  <a href="https://sponsor.ajay.app">SponsorBlock</a>
-  <a href="https://pywebview.flowrl.com">pywebview</a>
-  <a href="https://rsms.me/inter/">Inter</a>
+<section class="inst" id="instalar" aria-labelledby="inst-h">
+  <div>
+    <h2 id="inst-h" class="rv"><span class="es">Cómo instalarlo</span><span class="en">How to install it</span></h2>
+    <p class="lead rv" style="--d:60ms"><span class="es">Elige tu aparato. Son tres pasos y no hace falta saber de ordenadores.</span><span class="en">Pick your device. It takes three steps and no computer skills.</span></p>
+    <div class="seg rv" style="--d:120ms" role="group" aria-label="Aparato" id="aparatos"><button type="button" aria-pressed="true" data-os="win">Windows</button><button type="button" aria-pressed="false" data-os="mac">Mac</button><button type="button" aria-pressed="false" data-os="and">Android</button><button type="button" aria-pressed="false" data-os="lin">Linux</button><button type="button" aria-pressed="false" data-os="ios">iPhone</button></div>
+  </div>
+  <div>
+    <div class="os" data-os="win">
+      <ol>
+        <li><span><b class="es">Descarga Brota.</b><b class="en">Download Brota.</b><span class="es">Pulsa el botón verde. El archivo Brota.exe aparece arriba a la derecha del navegador o en tu carpeta Descargas. Si el navegador dice que no suele descargarse, pulsa los tres puntos y «Conservar».</span><span class="en">Click the green button. The file Brota.exe shows up at the top right of your browser or in your Downloads folder. If the browser says it isn't commonly downloaded, click the three dots and “Keep”.</span></span></li>
+        <li><span><b class="es">Ábrelo con doble clic.</b><b class="en">Double-click it.</b><span class="es">Si sale un aviso azul de Windows, pulsa «Más información» y después «Ejecutar de todas formas». Es normal: Windows avisa con las apps nuevas que aún no tienen su sello de pago.</span><span class="en">If a blue Windows warning appears, click “More info” and then “Run anyway”. That's normal: Windows warns about new apps that don't have its paid seal yet.</span></span></li>
+        <li><span><b class="es">Ya está.</b><b class="en">That's it.</b><span class="es">Brota se instala sola y deja un acceso en el Escritorio y en el menú Inicio. Elige tres temas y a ver vídeos.</span><span class="en">Brota installs itself and adds a shortcut to your Desktop and Start menu. Pick three topics and start watching.</span></span></li>
+      </ol>
+      <a class="btn" href="https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota.exe"><span class="es">Descargar para Windows</span><span class="en">Download for Windows</span></a>
+      <p class="quiet"><span class="es">Brota no hace nada raro en tu ordenador y la quitas cuando quieras, como cualquier otra app.</span><span class="en">Brota does nothing odd on your computer, and you can remove it whenever you like, like any other app.</span></p>
+    </div>
+    <div class="os" data-os="mac">
+      <ol>
+        <li><span><b class="es">Descarga Brota.</b><b class="en">Download Brota.</b><span class="es">Pulsa el botón verde. En tu carpeta Descargas aparece Brota-macOS.zip: ábrelo con doble clic y sale la app Brota.</span><span class="en">Click the green button. Brota-macOS.zip appears in your Downloads folder: double-click it and the Brota app appears.</span></span></li>
+        <li><span><b class="es">Arrástrala a Aplicaciones.</b><b class="en">Drag it to Applications.</b><span class="es">Así queda junto a tus otras apps.</span><span class="en">That way it sits with your other apps.</span></span></li>
+        <li><span><b class="es">Ábrela la primera vez así.</b><b class="en">Open it like this the first time.</b><span class="es">Clic derecho sobre Brota, «Abrir» y otra vez «Abrir». Si el Mac no te deja, ve a Ajustes del Sistema, Privacidad y seguridad, y pulsa «Abrir igualmente».</span><span class="en">Right-click Brota, choose Open, then Open again. If your Mac won't let you, go to System Settings, Privacy &amp; Security, and click “Open Anyway”.</span></span></li>
+      </ol>
+      <a class="btn" href="https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-macOS.zip"><span class="es">Descargar para Mac</span><span class="en">Download for Mac</span></a>
+      <p class="quiet"><span class="es">Solo hace falta la primera vez: Brota aún no tiene la firma de Apple, que se paga cada año.</span><span class="en">You only need this the first time: Brota doesn't yet have Apple's signature, which costs money every year.</span></p>
+    </div>
+    <div class="os" data-os="and">
+      <ol>
+        <li><span><b class="es">Descarga Brota desde el móvil.</b><b class="en">Download Brota on your phone.</b><span class="es">Pulsa el botón verde. Se baja un archivo llamado Brota-Android.apk; lo encuentras en las notificaciones o en Descargas.</span><span class="en">Tap the green button. You get a file called Brota-Android.apk; find it in your notifications or Downloads.</span></span></li>
+        <li><span><b class="es">Ábrelo.</b><b class="en">Open it.</b><span class="es">Si el móvil pide permiso para instalar apps desde tu navegador, actívalo y vuelve atrás.</span><span class="en">If your phone asks for permission to install apps from your browser, allow it and go back.</span></span></li>
+        <li><span><b class="es">Pulsa «Instalar».</b><b class="en">Tap Install.</b><span class="es">Si sale un aviso de seguridad de Google (Play Protect), toca «Más detalles» y «Instalar de todas formas».</span><span class="en">If a Google security warning (Play Protect) appears, tap “More details” and “Install anyway”.</span></span></li>
+      </ol>
+      <a class="btn" href="https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Android.apk"><span class="es">Descargar para Android</span><span class="en">Download for Android</span></a>
+      <p class="quiet"><span class="es">El móvil pregunta porque Brota no está en Google Play.</span><span class="en">Your phone asks because Brota isn't on Google Play.</span></p>
+    </div>
+    <div class="os" data-os="lin">
+      <ol>
+        <li><span><b class="es">Descarga Brota.</b><b class="en">Download Brota.</b><span class="es">Se baja un archivo llamado Brota-Linux.tar.gz.</span><span class="en">You get a file called Brota-Linux.tar.gz.</span></span></li>
+        <li><span><b class="es">Descomprímelo.</b><b class="en">Extract it.</b><span class="es">Clic derecho sobre el archivo y «Extraer aquí».</span><span class="en">Right-click the file and choose “Extract here”.</span></span></li>
+        <li><span><b class="es">Abre Brota con doble clic.</b><b class="en">Double-click Brota.</b><span class="es">Si no arranca, clic derecho, Propiedades, y marca «Permitir ejecutar como programa».</span><span class="en">If it won't start, right-click, Properties, and tick “Allow executing as program”.</span></span></li>
+      </ol>
+      <a class="btn" href="https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Linux.tar.gz"><span class="es">Descargar para Linux</span><span class="en">Download for Linux</span></a>
+    </div>
+    <div class="os" data-os="ios">
+      <ol>
+        <li><span><b class="es">Abre Brota en tu ordenador.</b><b class="en">Open Brota on your computer.</b><span class="es">En iPhone y iPad aún no hay app, pero puedes ver Brota si la tienes en un ordenador de casa conectado a la misma wifi. En ese ordenador, ve a Ajustes, «Brota en el navegador», y activa «Abrir a otros dispositivos de tu red».</span><span class="en">There's no iPhone or iPad app yet, but you can watch Brota if it's on a computer at home on the same Wi-Fi. On that computer, go to Settings, “Brota in the browser”, and turn on sharing with other devices on your network.</span></span></li>
+        <li><span><b class="es">Ábrelo en Safari.</b><b class="en">Open it in Safari.</b><span class="es">Brota te enseña una dirección que empieza por http. Escríbela en la barra de arriba de Safari, en el iPhone.</span><span class="en">Brota shows you an address starting with http. Type it into the bar at the top of Safari on your iPhone.</span></span></li>
+        <li><span><b class="es">Añádelo a tu pantalla.</b><b class="en">Add it to your Home Screen.</b><span class="es">Toca Compartir y «Añadir a pantalla de inicio». Queda como una app más.</span><span class="en">Tap Share and “Add to Home Screen”. It sits there like any other app.</span></span></li>
+      </ol>
+      <p class="quiet"><span class="es">¿Sabes programar? También hay un</span><span class="en">Do you code? There's also an</span> <a href="https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-iOS-Xcode.zip"><span class="es">proyecto de Xcode</span><span class="en">Xcode project</span></a>.</p>
+    </div>
+  </div>
 </section>
 
 <section class="faq" id="preguntas" aria-labelledby="faq-h">
   <h2 id="faq-h" class="rv"><span class="es">Preguntas</span><span class="en">Questions</span></h2>
   <div class="txt rv" style="--d:80ms">
-    <p><b class="es">¿Cuánto cuesta?</b><b class="en">What does it cost?</b> <span class="es">Nada. Brota es de código abierto con licencia MIT, sin anuncios ni versión de pago.</span><span class="en">Nothing. Brota is open source under the MIT licence, with no ads and no paid tier.</span></p>
-    <p><b class="es">¿En qué funciona?</b><b class="en">What does it run on?</b> <span class="es">Windows, macOS, Linux y Android. En iPhone y iPad hace falta compilarlo con un Mac y Xcode.</span><span class="en">Windows, macOS, Linux and Android. On iPhone and iPad you need to build it with a Mac and Xcode.</span></p>
-    <p><b class="es">¿Necesito cuenta?</b><b class="en">Do I need an account?</b> <span class="es">No. Para los mensajes basta con tu nombre; entrar con Google es opcional y solo sirve para llevarte tus gustos a otro equipo.</span><span class="en">No. For messages your name is enough; signing in with Google is optional and only carries your tastes to another device.</span></p>
-    <p><b class="es">¿Funciona sin YouTube?</b><b class="en">Does it work without YouTube?</b> <span class="es">Sí. Con YouTube apagado, tu Inicio sale de PeerTube y de Internet Archive.</span><span class="en">Yes. With YouTube off, your Home comes from PeerTube and Internet Archive.</span></p>
-    <p><b class="es">¿Tiene relación con YouTube?</b><b class="en">Is it affiliated with YouTube?</b> <span class="es">No. Lee las páginas públicas de YouTube con yt-dlp, y cada cual es responsable de usarlo según sus condiciones y las leyes de su país.</span><span class="en">No. It reads public YouTube pages with yt-dlp, and you're responsible for using it in line with its terms and your local laws.</span></p>
-    <p><b class="es">¿Y si YouTube cambia algo?</b><b class="en">What if YouTube changes something?</b> <span class="es">Brota baja sola la versión nueva de yt-dlp una vez al día y comprueba su huella. Si algún vídeo no sale, pasa al reproductor de YouTube.</span><span class="en">Brota downloads the new yt-dlp by itself once a day and checks its fingerprint. If a video won't play, it switches to YouTube's player.</span></p>
-    <p><b class="es">¿Es para niños?</b><b class="en">Is it for kids?</b> <span class="es">Tiene un perfil infantil con PIN, búsquedas pensadas para niños y sin Shorts ni comentarios. Ayuda, pero no es perfecto: mejor con un adulto cerca.</span><span class="en">There's a kids' profile with a PIN, kid-friendly searches and no Shorts or comments. It helps, but it isn't perfect: better with an adult nearby.</span></p>
-    <p><b class="es">¿Qué son los canales de Brota?</b><b class="en">What are Brota channels?</b> <span class="es">Subes tus vídeos a tu propio Brota y los ve tu gente, sin anuncios. Si lo marcas público, otros Brota pueden seguirlo con tu dirección.</span><span class="en">You upload your videos to your own Brota and your people watch them, ad-free. Mark it public and other Brotas can follow it with your address.</span></p>
-    <p><b class="es">El Mac dice que no puede abrirlo.</b><b class="en">My Mac says it can't open it.</b> <span class="es">La app no está firmada con Apple. La primera vez, clic derecho sobre Brota y «Abrir».</span><span class="en">The app isn't signed with Apple. The first time, right-click Brota and choose Open.</span></p>
-    <p><b class="es">¿Quién lo hace?</b><b class="en">Who makes it?</b> <span class="es">Se hace en Gran Canaria y el código está en GitHub, donde puedes leerlo, proponer cambios o avisar de un fallo.</span><span class="en">It's made in Gran Canaria, and the code is on GitHub, where you can read it, suggest changes or report a bug.</span></p>
+    <p><b class="es">¿Cuánto cuesta?</b><b class="en">What does it cost?</b> <span class="es">Nada. No tiene anuncios ni versión de pago. Cualquiera puede revisar cómo está hecho por dentro.</span><span class="en">Nothing. There are no ads and no paid version. Anyone can check how it works inside.</span></p>
+    <p><b class="es">¿Tengo que saber de ordenadores?</b><b class="en">Do I need computer skills?</b> <span class="es">No. Se descarga, se abre y se usa como cualquier app de vídeos. Arriba tienes los pasos para tu aparato.</span><span class="en">No. You download it, open it and use it like any video app. The steps for your device are above.</span></p>
+    <p><b class="es">¿Por qué Windows o el Mac me avisan?</b><b class="en">Why do Windows or my Mac warn me?</b> <span class="es">Porque Brota aún no paga la firma digital de Microsoft ni la de Apple. Es normal en apps pequeñas y gratuitas, y el aviso solo sale la primera vez.</span><span class="en">Because Brota doesn't yet pay for Microsoft's or Apple's digital signature. It's normal for small free apps, and the warning only shows the first time.</span></p>
+    <p><b class="es">¿Necesito cuenta?</b><b class="en">Do I need an account?</b> <span class="es">No. Para los mensajes basta con un nombre. Entrar con Google es opcional y solo sirve para llevarte tus gustos a otro aparato.</span><span class="en">No. For messages a name is enough. Signing in with Google is optional and only carries your tastes to another device.</span></p>
+    <p><b class="es">¿Funciona sin YouTube?</b><b class="en">Does it work without YouTube?</b> <span class="es">Sí. En Ajustes apagas YouTube y los vídeos salen de PeerTube y de Internet Archive.</span><span class="en">Yes. Turn YouTube off in Settings and your videos come from PeerTube and Internet Archive.</span></p>
+    <p><b class="es">¿Qué son PeerTube e Internet Archive?</b><b class="en">What are PeerTube and Internet Archive?</b> <span class="es">PeerTube es una red de vídeo libre que mantienen miles de personas y organizaciones. Internet Archive es una biblioteca sin ánimo de lucro con películas y documentales libres.</span><span class="en">PeerTube is a free video network run by thousands of people and organisations. Internet Archive is a non-profit library of free films and documentaries.</span></p>
+    <p><b class="es">¿Hay que actualizarlo?</b><b class="en">Do I have to update it?</b> <span class="es">La parte que trae los vídeos se actualiza sola cada día, sin que toques nada. Cuando salga una versión nueva de Brota, la descargas aquí mismo.</span><span class="en">The part that fetches videos updates itself every day without you doing anything. When a new version of Brota comes out, download it right here.</span></p>
+    <p><b class="es">¿Es para niños?</b><b class="en">Is it for kids?</b> <span class="es">Tiene un perfil para niños protegido con una clave, búsquedas pensadas para ellos y sin vídeos cortos ni comentarios. Ayuda, pero no es perfecto: mejor con un adulto cerca.</span><span class="en">There's a kids' profile protected by a code, kid-friendly searches and no short videos or comments. It helps, but it isn't perfect: better with an adult nearby.</span></p>
+    <p><b class="es">¿Cómo lo quito?</b><b class="en">How do I remove it?</b> <span class="es">En Windows: Configuración, Aplicaciones, Aplicaciones instaladas, Brota y «Desinstalar». En el Mac: arrastra Brota a la Papelera. En Android: mantén pulsado el icono y «Desinstalar».</span><span class="en">On Windows: Settings, Apps, Installed apps, Brota and Uninstall. On a Mac: drag Brota to the Trash. On Android: press and hold the icon and choose Uninstall.</span></p>
+    <p><b class="es">¿Tiene relación con YouTube?</b><b class="en">Is it affiliated with YouTube?</b> <span class="es">No. Brota es un proyecto independiente hecho en Gran Canaria, sin relación con YouTube ni con Google.</span><span class="en">No. Brota is an independent project made in Gran Canaria, with no link to YouTube or Google.</span></p>
   </div>
 </section>
 
 <section class="end" id="descargar" aria-label="Descargar">
-  <p class="rv"><span class="es">Pruébalo una tarde. Es gratis, no pide cuenta y se quita con un clic.</span><span class="en">Try it for an afternoon. It's free, asks for no account and uninstalls in a click.</span></p>
+  <p class="rv"><span class="es">Pruébalo una tarde. Es gratis, no pide cuenta y se quita cuando quieras.</span><span class="en">Try it for an afternoon. It's free, asks for no account and comes off whenever you like.</span></p>
   <a class="btn dl rv" style="--d:80ms" href="https://github.com/tradingiaclaude-pixel/brota/releases/latest"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-5-5m5 5l5-5M5 20h14"/></svg><span class="es">Descargar <span class="os"></span></span><span class="en">Download <span class="os"></span></span></a>
-  <p class="quiet rv" style="--d:140ms"><span class="es">También para</span><span class="en">Also for</span> <a href="https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota.exe">Windows</a>, <a href="https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-macOS.zip">macOS</a>, <a href="https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Linux.tar.gz">Linux</a>, <a href="https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Android.apk">Android</a> <span class="es">y</span><span class="en">and</span> <a href="https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-iOS-Xcode.zip">iPhone (Xcode)</a>.</p>
+  <p class="quiet rv" style="--d:140ms"><span class="es">También para</span><span class="en">Also for</span> <a href="https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota.exe">Windows</a>, <a href="https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-macOS.zip">Mac</a>, <a href="https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Linux.tar.gz">Linux</a> <span class="es">y</span><span class="en">and</span> <a href="https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Android.apk">Android</a>. <a href="#instalar"><span class="es">Cómo se instala</span><span class="en">How to install</span></a></p>
 </section>
 </main>
 
@@ -324,14 +374,15 @@ footer .legal{max-width:60ch;margin-top:auto;padding-top:48px;font-size:var(--t-
       <li><a href="#descargar"><span class="es">Descargar</span><span class="en">Download</span></a></li>
       <li><a href="https://github.com/tradingiaclaude-pixel/brota"><span class="es">El código</span><span class="en">The code</span></a></li>
       <li><a href="https://github.com/tradingiaclaude-pixel/brota/releases"><span class="es">Novedades</span><span class="en">What's new</span></a></li>
+      <li><a href="#instalar"><span class="es">Cómo instalarlo</span><span class="en">How to install</span></a></li>
       <li><a href="#privacidad"><span class="es">Privacidad</span><span class="en">Privacy</span></a></li>
       <li><a href="#preguntas"><span class="es">Preguntas</span><span class="en">Questions</span></a></li>
     </ul>
     <div class="two">
-      <div><b><span class="es">Un fallo o una idea</span><span class="en">A bug or an idea</span></b><a href="https://github.com/tradingiaclaude-pixel/brota/issues"><span class="es">Escríbelo en GitHub</span><span class="en">Write it on GitHub</span></a></div>
+      <div><b><span class="es">Un fallo o una idea</span><span class="en">A bug or an idea</span></b><a href="https://github.com/tradingiaclaude-pixel/brota/issues"><span class="es">Escríbelo en GitHub (pide una cuenta gratis)</span><span class="en">Write it on GitHub (needs a free account)</span></a></div>
       <div><b><span class="es">Licencia</span><span class="en">Licence</span></b><a href="https://github.com/tradingiaclaude-pixel/brota/blob/main/LICENSE">MIT</a></div>
     </div>
-    <p class="legal"><span class="es">Brota no tiene relación con YouTube, Google, PeerTube ni Internet Archive. Esta web no usa cookies ni estadísticas. Letra: Inter, de The Inter Project Authors, con licencia SIL Open Font License 1.1.</span><span class="en">Brota is not affiliated with YouTube, Google, PeerTube or Internet Archive. This site uses no cookies and no analytics. Type: Inter, by The Inter Project Authors, under the SIL Open Font License 1.1.</span></p>
+    <p class="legal"><span class="es">Brota no tiene relación con YouTube, Google, PeerTube ni Internet Archive. Cada cual es responsable de usarlo según las condiciones de cada servicio y las leyes de su país. Esta web no usa cookies ni estadísticas. Brota se apoya en piezas libres:</span><span class="en">Brota is not affiliated with YouTube, Google, PeerTube or Internet Archive. You're responsible for using it in line with each service's terms and your local laws. This site uses no cookies and no analytics. Brota is built on free parts:</span> <a href="https://github.com/yt-dlp/yt-dlp">yt-dlp</a>, <a href="https://joinpeertube.org">PeerTube</a>, <a href="https://archive.org">Internet Archive</a>, <a href="https://sponsor.ajay.app">SponsorBlock</a>, <a href="https://pywebview.flowrl.com">pywebview</a> <span class="es">y la letra</span><span class="en">and the typeface</span> <a href="https://rsms.me/inter/">Inter</a> <span class="es">(SIL Open Font License 1.1).</span><span class="en">(SIL Open Font License 1.1).</span></p>
   </div>
 </footer>
 
@@ -355,14 +406,20 @@ document.getElementById("lang").onclick = () => pon(html.lang === "es" ? "en" : 
 const R = "https://github.com/tradingiaclaude-pixel/brota/releases/latest";
 const ua = navigator.userAgent, plat = (navigator.userAgentData?.platform || navigator.platform || "").toLowerCase();
 const ios = /iphone|ipad/i.test(ua) || (/mac/.test(plat) && navigator.maxTouchPoints > 1); // el iPad dice ser un Mac
-const so = /android/i.test(ua) ? ["Android", "/download/Brota-Android.apk"] : ios ? ["", ""] : /mac/.test(plat) ? ["macOS", "/download/Brota-macOS.zip"]
-  : /win/.test(plat) ? ["Windows", "/download/Brota.exe"] : /linux/.test(plat) ? ["Linux", "/download/Brota-Linux.tar.gz"] : ["", ""];
-if (ios) document.querySelectorAll(".dl").forEach(a => { a.href = "#preguntas"; a.querySelector("svg")?.remove(); a.innerHTML = '<span class="es">Cómo usarlo en iPhone</span><span class="en">How to use it on iPhone</span>'; });
+const so = /android/i.test(ua) ? ["Android", "/download/Brota-Android.apk", "and"] : ios ? ["", "", "ios"] : /mac/.test(plat) ? ["Mac", "/download/Brota-macOS.zip", "mac"]
+  : /win/.test(plat) ? ["Windows", "/download/Brota.exe", "win"] : /linux/.test(plat) ? ["Linux", "/download/Brota-Linux.tar.gz", "lin"] : ["", "", "win"];
+if (ios) document.querySelectorAll(".dl").forEach(a => { a.href = "#instalar"; a.querySelector("svg")?.remove(); a.innerHTML = '<span class="es">Cómo usarlo en iPhone</span><span class="en">How to use it on iPhone</span>'; });
 else document.querySelectorAll(".dl").forEach(a => { a.href = R + so[1]; a.querySelectorAll(".os").forEach(s => s.textContent = so[0] ? (s.closest(".es") ? "para " : "for ") + so[0] : "Brota"); });
 
+// Cómo instalarlo: enseña los pasos de tu aparato (sin script se ven todos)
+const aparatos = [...document.querySelectorAll("#aparatos button")], guias = [...document.querySelectorAll(".inst .os")];
+const elige = os => { aparatos.forEach(b => b.setAttribute("aria-pressed", b.dataset.os === os)); guias.forEach(g => g.hidden = g.dataset.os !== os); };
+aparatos.forEach(b => b.onclick = () => elige(b.dataset.os));
+elige(so[2]);
+
 // Pantallas de verdad: cada nombre enseña su captura
-const NOTAS = {es: ["Todo se apaga: el algoritmo personal, el aprendizaje, la mejora automática y la red neuronal.", "Mide su acierto con parejas que aparta y se lo enseña a la vista (aquí, con datos de ejemplo).", "YouTube, PeerTube e Internet Archive, cada uno con su interruptor, y yt-dlp siempre al día."],
-  en: ["Everything switches off: the personal algorithm, learning, automatic improvement and the neural network.", "It measures its accuracy on pairs it holds back and shows you (here, with example data).", "YouTube, PeerTube and Internet Archive, each with its own switch, and yt-dlp always up to date."]};
+const NOTAS = {es: ["Cada parte del algoritmo tiene su interruptor. Si no quieres que aprenda de ti, lo apagas y ya.", "Tú eliges de dónde salen los vídeos: YouTube, PeerTube o Internet Archive. YouTube puede quedarse apagado.", "Cuando llevas un rato, te propone descansar. Para ver mejor, no más."],
+  en: ["Every part of the algorithm has its own switch. If you don't want it to learn from you, just turn it off.", "You choose where videos come from: YouTube, PeerTube or Internet Archive. YouTube can stay off.", "When you've watched a while, it suggests a break. Made for watching better, not more."]};
 let vista = 0;
 const nota = () => document.getElementById("nota").textContent = NOTAS[html.lang][vista];
 const botones = [...document.querySelectorAll(".screens li button")], capturas = [...document.querySelectorAll(".stage2 img")];
@@ -383,8 +440,8 @@ const pinta = () => {
     return `<div class="row"><span>${MOT[html.lang][i]}</span><b class="${n ? "neg" : ""}">${n ? RESTA[html.lang] + " " : ""}${p} %</b><span class="bar"><i class="${n ? "neg" : ""}" style="transform:scaleX(${Math.max(.02, p / 60)})"></i></span></div>`; }).join("");
 };
 ["explore", "fresh", "red"].forEach(id => document.getElementById(id).addEventListener("input", pinta));
-document.querySelectorAll(".seg button").forEach(b => b.onclick = () => {
-  document.querySelectorAll(".seg button").forEach(x => x.setAttribute("aria-pressed", x === b));
+document.querySelectorAll(".live .seg button").forEach(b => b.onclick = () => {
+  document.querySelectorAll(".live .seg button").forEach(x => x.setAttribute("aria-pressed", x === b));
   document.getElementById("srcTag").textContent = b.dataset.s === "Internet Archive" ? "Archive" : b.dataset.s; document.getElementById("srcName").textContent = b.dataset.s;
 });
 new MutationObserver(pinta).observe(html, {attributes: true, attributeFilter: ["lang"]});
