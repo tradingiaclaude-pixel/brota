@@ -99,7 +99,7 @@ def jsave(name, data):
             time.sleep(0.05)
 
 
-STATIC = {"/", "/index.html", "/hoja.png", "/logo.svg", "/manifest.json"}  # lo único que se sirve como archivo: nunca los datos
+STATIC = {"/", "/index.html", "/hoja.png", "/logo.svg", "/manifest.json", "/inter.woff2"}  # lo único que se sirve como archivo: nunca los datos
 
 
 def save_state(name, s):
@@ -162,7 +162,7 @@ def firma(alg):
     return hmac.new(clave().encode(), json.dumps(alg, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode(), hashlib.sha256).hexdigest()
 
 
-VERSION = "3.5.0"
+VERSION = "3.5.1"
 
 
 # --- Canales de Brota (como en YouTube): cada persona sube sus vídeos; los ven todos los de este Brota ---
@@ -907,6 +907,7 @@ def image(u, guardar=True):
 
 
 class Handler(SimpleHTTPRequestHandler):
+    extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".woff2": "font/woff2"}  # la letra Inter, servida por Brota
     timeout = 60  # una conexión que no manda nada en un minuto se cierra: los clientes lentos no retienen hilos para siempre
 
     def do_GET(self):
