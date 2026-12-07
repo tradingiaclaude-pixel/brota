@@ -6,7 +6,7 @@
 
 Brota 是一款適用於 Windows、macOS、Linux 和 Android 的應用程式（自行建置也可用於 iPhone 和 iPad），讓你用自己掌控的演算法觀看 YouTube、PeerTube 和 Internet Archive 的影片。它也為你所在網路中的人提供限時動態、訊息和群組。它在你自己的電腦上執行：你的喜好在本機計算和儲存，而不是在伺服器上。Brota 不會把統計資料、當機報告或使用資料傳送到任何地方（請見[隱私與資料](#隱私與資料)）。
 
-**[下載 Brota 3.4](https://github.com/tradingiaclaude-pixel/brota/releases/latest)** · [Windows](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota.exe) · [macOS](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-macOS.zip) · [Linux](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Linux.tar.gz) · [Android](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Android.apk) · [iOS (Xcode)](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-iOS-Xcode.zip)
+**[下載 Brota 3.4](https://github.com/tradingiaclaude-pixel/brota/releases/latest)** · [Windows](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota.exe) · [macOS](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-macOS.zip) · [Linux](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Linux.tar.gz) · [Android](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Android.apk) · [iOS (Xcode)](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-iOS-Xcode.zip) · **[網站](https://tradingiaclaude-pixel.github.io/brota/)**
 
 > 介面支援西班牙文、英文、法文、德文、中文和日文，預設跟隨系統語言，可在設定中更改。
 

@@ -6,7 +6,7 @@
 
 Brota は Windows・macOS・Linux・Android 向けのアプリで（自分でビルドすれば iPhone と iPad でも使えます）、自分で操作できるアルゴリズムで YouTube・PeerTube・Internet Archive の動画を見られます。同じネットワークにいる人とのストーリー、メッセージ、グループ機能もあります。動作するのはあなた自身のパソコンの中で、好みはサーバーではなくそこで計算・保存されます。Brota は統計、クラッシュレポート、利用データをどこにも送信しません（[プライバシーとデータ](#プライバシーとデータ)を参照）。
 
-**[Brota 3.4 をダウンロード](https://github.com/tradingiaclaude-pixel/brota/releases/latest)** · [Windows](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota.exe) · [macOS](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-macOS.zip) · [Linux](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Linux.tar.gz) · [Android](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Android.apk) · [iOS (Xcode)](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-iOS-Xcode.zip)
+**[Brota 3.4 をダウンロード](https://github.com/tradingiaclaude-pixel/brota/releases/latest)** · [Windows](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota.exe) · [macOS](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-macOS.zip) · [Linux](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Linux.tar.gz) · [Android](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Android.apk) · [iOS (Xcode)](https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-iOS-Xcode.zip) · **[ウェブサイト](https://tradingiaclaude-pixel.github.io/brota/)**
 
 > 画面はスペイン語、英語、フランス語、ドイツ語、中国語、日本語に対応しています。システムの言語に合わせて表示され、設定で変更できます。
 
