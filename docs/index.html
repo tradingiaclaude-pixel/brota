@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Brota · Vídeos con un algoritmo que ves y cambias tú</title>
+<meta name="description" content="Brota es una app gratuita y de código abierto para ver vídeos de YouTube (opcional), PeerTube e Internet Archive con un algoritmo que ves y cambias tú. Sin anuncios y sin telemetría. Windows, macOS, Linux y Android.">
+<meta property="og:title" content="Brota · Videos with an algorithm you can see and change">
+<meta property="og:description" content="Free, open-source app to watch YouTube (optional), PeerTube and Internet Archive with an algorithm you control. No ads, no telemetry. Made in Gran Canaria.">
+<meta property="og:image" content="https://tradingiaclaude-pixel.github.io/brota/img/portada.png">
+<meta property="og:url" content="https://tradingiaclaude-pixel.github.io/brota/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%2330d158' d='M5 5.5a2.75 2.75 0 0 1 5.5 0v9.2C13.3 11 18.6 8.5 27.5 8.5c0 13-8.2 20.5-20 20.5A2.5 2.5 0 0 1 5 26.5z'/%3E%3Cpath d='M15 15.6l6.4 4-6.4 4z'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+/* Brota, la web: el mismo mundo que la app (modo oscuro de Apple, verde de sistema, Inter). Inter va servida desde aquí: esta web no pide nada a Google */
+@font-face{font-family:"Inter";src:url("fonts/InterVariable.woff2") format("woff2");font-weight:100 900;font-display:swap}
+:root{--bg:#000;--s1:#1c1c1e;--s2:#2c2c2e;--s3:#3a3a3c;--ink:#f5f5f7;--muted:#a1a1a6;--accent:#30d158;--on-accent:#00230b;
+  --t-small:14px;--t-body:17px;--t-say:clamp(20px,1.7vw,24px);--t-head:clamp(30px,3.3vw,50px);--t-name:clamp(96px,11vw,180px);
+  --m:clamp(20px,2.6vw,36px);--r:14px;--ease:cubic-bezier(.16,1,.3,1)}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--bg);color:var(--ink);font:400 var(--t-body)/1.55 Inter,-apple-system,"SF Pro Text","Segoe UI Variable Text",system-ui,sans-serif;font-optical-sizing:auto;-webkit-font-smoothing:antialiased;scroll-behavior:smooth;scrollbar-color:var(--s3) var(--bg);text-rendering:optimizeLegibility}
+::selection{background:var(--accent);color:var(--on-accent)}
+img{display:block;max-width:100%;height:auto}
+a{color:inherit;text-decoration-thickness:1px;text-underline-offset:.22em}
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px;border-radius:6px}
+html[lang="es"] .en,html[lang="en"] .es{display:none!important}
+.skip{position:absolute;left:-999px;top:8px;background:var(--accent);color:var(--on-accent);padding:10px 16px;border-radius:99px;font-weight:600;z-index:20}.skip:focus{left:var(--m)}
+
+/* Botones: uno solo, en píldora como en la app */
+.btn{display:inline-flex;align-items:center;gap:10px;min-height:48px;padding:0 24px;border-radius:999px;background:var(--accent);color:var(--on-accent);font-weight:650;text-decoration:none;border:0;font:inherit;font-weight:650;cursor:pointer;transition:transform .25s var(--ease),background-color .25s}
+.btn:hover{background:#4ade73}.btn:active{transform:scale(.97)}
+.btn svg{width:18px;height:18px}
+.quiet{color:var(--muted);font-size:var(--t-small)}
+.quiet a{color:var(--ink)}
+
+/* Cabecera: la app real en la mitad izquierda y el nombre cruzándola */
+header.hero{position:relative;min-height:100svh;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);overflow:clip}
+.hero .stage{position:relative;margin:20px 0 20px 20px;border-radius:var(--r);overflow:hidden;background:var(--s1);aspect-ratio:16/10;align-self:center}
+.hero .stage img{width:100%;height:100%;object-fit:contain}
+.hero nav{position:absolute;top:var(--m);right:var(--m);display:flex;gap:26px;align-items:center;font-size:var(--t-small);z-index:3}
+.hero nav a{text-decoration:none;color:var(--ink);transition:color .2s}.hero nav a:hover{color:var(--accent)}
+.hero nav .go{color:var(--accent);font-weight:650}
+.hero nav button{background:none;border:0;color:var(--muted);font:inherit;font-size:var(--t-small);cursor:pointer;padding:4px 0}.hero nav button:hover{color:var(--ink)}
+.hero .say{align-self:center;justify-self:center;width:min(580px,86%);margin-top:-16vh}
+.hero .say h1{font-size:var(--t-head);font-weight:700;letter-spacing:-.035em;line-height:1.06}
+.hero .say .sub{font-size:var(--t-say);color:var(--muted);margin-top:16px;line-height:1.35}
+.hero .say .acts{display:flex;flex-wrap:wrap;gap:14px 20px;align-items:center;margin-top:30px;width:max-content;max-width:min(560px,90vw)}
+.hero .name{position:absolute;right:var(--m);bottom:24px;font-size:var(--t-name);font-weight:700;letter-spacing:-.055em;line-height:.8;z-index:2;color:var(--ink);transform-origin:100% 100%;white-space:nowrap}
+.hero .name .leaf{display:inline-block;width:.58em;height:.58em;margin-right:.06em;vertical-align:.02em}
+.hero .name .leaf path:first-child{fill:var(--accent)}
+
+/* Pantallas de verdad: los nombres a la izquierda, la captura en su escenario */
+section{position:relative}
+.screens{display:grid;grid-template-columns:5fr 7fr;gap:var(--m);padding:clamp(120px,14vw,200px) var(--m) 0}
+.screens ul{list-style:none;align-self:center}
+.screens li button{display:block;text-align:left;background:none;border:0;font:inherit;font-size:var(--t-head);font-weight:700;letter-spacing:-.035em;line-height:1.12;color:#76767c;cursor:pointer;padding:4px 0;transition:color .3s var(--ease),transform .3s var(--ease)}
+.screens li button:hover{color:var(--muted);transform:translateX(6px)}
+.screens li button[aria-pressed="true"]{color:var(--ink)}
+.screens .note{margin-top:32px;max-width:40ch;color:var(--ink)}
+.screens .stage2{position:relative;background:var(--s1);border-radius:var(--r);display:grid;place-items:center;padding:clamp(20px,4vw,64px);min-height:560px}
+.screens .stage2 img{grid-area:1/1;width:auto;max-width:100%;max-height:72svh;border-radius:10px;transition:opacity .35s var(--ease),transform .5s var(--ease)}
+.screens .stage2 img[hidden]{display:block;opacity:0;transform:translateY(16px);pointer-events:none}
+
+/* Tu algoritmo, en tus manos: la ficha fija a la izquierda, los mandos a la derecha */
+.live{display:grid;grid-template-columns:1fr 1fr;grid-template-areas:"field head" "field read";grid-template-rows:auto 1fr;margin-top:clamp(120px,14vw,200px)}
+.live .field{grid-area:field;align-self:start}.live .head{grid-area:head;padding:72px var(--m) 0 clamp(24px,5vw,80px)}.live .read{grid-area:read}
+.live .field{position:sticky;top:0;height:100svh;background:var(--s1);display:grid;place-items:center;padding:var(--m)}
+.why{width:min(440px,100%);background:var(--s2);border-radius:22px;padding:28px 26px 22px;color:var(--ink)}
+.why .vid{display:flex;gap:14px;align-items:center;margin-bottom:20px}
+.why .th{flex:none;width:96px;aspect-ratio:16/9;border-radius:8px;background:#0b3d5c;position:relative;overflow:hidden}
+.why .th i{position:absolute;inset:auto 0 0;height:46%;background:#1d6f9a;border-radius:60% 60% 0 0/40% 40% 0 0}
+.why .th b{position:absolute;left:5px;top:4px;font-size:13px;line-height:1.2;font-weight:650;background:rgb(0 0 0/.6);padding:1px 6px;border-radius:5px}
+.why h3{font-size:var(--t-say);letter-spacing:-.02em;line-height:1.15;margin-bottom:4px}
+.why .vt{font-size:var(--t-body);font-weight:600;line-height:1.3}.why .vc{font-size:var(--t-small);color:var(--muted)}
+.why .row{display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:center;padding:9px 0}
+.why .row span{font-size:var(--t-small)}.why .row b{font-size:var(--t-small);font-variant-numeric:tabular-nums;color:var(--accent);min-width:7ch;text-align:right}
+.why .row b.neg{color:#ff9f0a}
+.why .bar{grid-column:1/-1;height:6px;border-radius:9px;background:var(--s3);overflow:hidden}
+.why .bar i{display:block;height:100%;background:var(--accent);border-radius:9px;transform-origin:0 50%;transition:transform .45s var(--ease)}
+.why .bar i.neg{background:#ff9f0a}
+.why .foot{font-size:var(--t-small);color:var(--muted);margin-top:14px;line-height:1.45}
+.live .read{padding:12vh var(--m) 12vh clamp(24px,5vw,80px);max-width:calc(44ch + 160px)}
+.live h2{font-size:var(--t-head);letter-spacing:-.035em;line-height:1.05}
+.blk:last-child{min-height:0}
+.blk{min-height:52vh}
+.blk .s{font-size:var(--t-say);font-weight:650;letter-spacing:-.015em;line-height:1.25;margin-bottom:12px;max-width:26ch}
+.blk p{max-width:44ch}
+.ctl{margin-top:22px;max-width:420px}
+.ctl .ends{display:flex;justify-content:space-between;font-size:var(--t-small);color:var(--muted);margin-top:8px}
+input[type=range]{width:100%;accent-color:var(--accent);height:32px;cursor:pointer}
+.sw{display:flex;align-items:center;justify-content:space-between;gap:20px;background:var(--s1);border-radius:var(--r);padding:14px 18px;cursor:pointer}
+.sw input{appearance:none;width:51px;height:31px;border-radius:99px;background:var(--s3);position:relative;cursor:pointer;flex:none;transition:background-color .25s}
+.sw input::after{content:"";position:absolute;left:2px;top:2px;width:27px;height:27px;border-radius:50%;background:#fff;transition:transform .25s var(--ease)}
+.sw input:checked{background:var(--accent)}.sw input:checked::after{transform:translateX(20px)}
+.seg{display:flex;background:var(--s1);border-radius:999px;padding:4px;gap:4px}
+.seg button{flex:1;min-height:40px;border:0;border-radius:999px;background:none;color:var(--muted);font:inherit;font-size:var(--t-small);font-weight:600;cursor:pointer;transition:background-color .25s,color .25s}
+.seg button[aria-pressed="true"]{background:var(--s3);color:var(--ink)}
+
+/* Así se usa: una columna de lectura */
+.how{padding:clamp(120px,14vw,200px) var(--m) 0;margin-left:30%;max-width:calc(600px + var(--m))}
+.how h2{font-size:var(--t-head);letter-spacing:-.035em;line-height:1.05;margin-bottom:48px}
+.how p{max-width:62ch;color:var(--muted);font-size:var(--t-body);line-height:1.6;margin-bottom:72px}
+.how p b{color:var(--ink);font-weight:650}
+.how figure{margin:-52px 0 72px}
+.how figure img{width:100%;border-radius:var(--r)}
+.how figcaption{font-size:var(--t-small);color:var(--muted);margin-top:10px}
+
+/* Privacidad: el único campo de color, a todo el ancho */
+.priv{background:var(--accent);color:var(--on-accent);margin-top:clamp(100px,12vw,180px);padding:clamp(80px,10vw,150px) var(--m)}
+.priv h2{font-size:var(--t-name);font-weight:700;letter-spacing:-.06em;line-height:.82;margin:0 0 56px -.05em}
+.priv .cols{display:grid;grid-template-columns:repeat(3,1fr);gap:28px var(--m);max-width:1200px}
+.priv .cols p{max-width:34ch;font-size:var(--t-say);line-height:1.3;font-weight:600;letter-spacing:-.01em}
+.priv .cols .d{display:block;font-size:var(--t-body);font-weight:400;margin-top:10px;line-height:1.5;letter-spacing:0}
+
+/* Hecho con */
+.made{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:18px 30px;padding:clamp(110px,10vw,150px) var(--m)}
+.made p{font-size:var(--t-body);color:var(--muted)}
+.made a{font-size:var(--t-say);font-weight:650;letter-spacing:-.01em;text-decoration:none;transition:color .2s}.made a:hover{color:var(--accent)}
+
+/* Preguntas como texto de lectura */
+.faq{display:grid;grid-template-columns:3fr 9fr;gap:var(--m);padding:0 var(--m)}
+.faq h2{font-size:var(--t-head);letter-spacing:-.035em;line-height:1.05}
+.faq .txt{columns:2;column-gap:56px}
+.faq .txt p{break-inside:avoid;margin-bottom:22px;max-width:40ch}
+.faq .txt b{font-weight:600}
+
+/* La llamada final: casi vacía, a propósito */
+.end{padding:30svh var(--m) 22svh;max-width:calc(34ch + 2*var(--m) + 40px)}
+.end p{font-size:var(--t-say);line-height:1.35;margin-bottom:26px}
+.end .quiet{margin-top:16px}
+
+/* Pie: la bandera de Canarias en una mitad, el menú en la otra */
+footer{display:grid;grid-template-columns:1fr 1fr}
+footer .flag{min-height:440px}
+footer .flag{display:flex;flex-direction:column;justify-content:flex-end}
+footer .flag .st{flex:1;display:flex}
+footer .flag .st i{flex:1}footer .flag .st i:nth-child(1){background:#fff}footer .flag .st i:nth-child(2){background:#0768a9}footer .flag .st i:nth-child(3){background:#ffcc00}
+footer .flag p{background:var(--s1);padding:22px var(--m);font-size:var(--t-say);font-weight:650;letter-spacing:-.01em}
+footer .menu{background:var(--s1);padding:80px var(--m) 32px clamp(24px,6vw,96px);display:flex;flex-direction:column}
+footer .wm{display:flex;align-items:center;gap:10px;font-weight:700;font-size:var(--t-say);letter-spacing:-.03em;margin-bottom:46px}
+footer .wm svg{width:26px;height:26px}
+footer ul{list-style:none;display:flex;flex-direction:column;gap:18px}
+footer ul a{display:inline-block;font-size:var(--t-head);font-weight:700;letter-spacing:-.035em;line-height:1.05;text-decoration:none;transition:transform .3s var(--ease),color .3s}
+footer ul:hover a{color:var(--muted)}footer ul a:hover{color:var(--ink);transform:translateX(12px)}
+footer .two{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:64px;font-size:var(--t-small)}
+footer .two b{display:block;margin-bottom:6px}
+footer .legal{max-width:60ch;margin-top:auto;padding-top:48px;font-size:var(--t-small);color:var(--muted);line-height:1.5}
+
+/* Entradas: el contenido ya se ve sin script; con script, cada parte sube al llegar */
+.js .rv{opacity:0;transform:translateY(24px);transition:opacity .8s var(--ease),transform .8s var(--ease);transition-delay:var(--d,0ms)}
+.js .rv.in{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}.js .rv{opacity:1;transform:none}}
+
+/* Móvil: su propia composición */
+@media (max-width:860px){
+  header.hero{grid-template-columns:1fr;grid-template-rows:auto auto auto;min-height:0}
+  .hero .stage{margin:12px;aspect-ratio:16/10}
+  .hero .stage{grid-row:2}.hero .name{grid-row:3}.hero .say{grid-row:4}
+  .hero nav{position:relative;top:auto;right:auto;grid-row:1;justify-content:flex-end;gap:18px;padding:18px 20px 4px}
+  .hero nav .opt{display:none}
+  .hero .name{position:relative;right:auto;bottom:auto;margin:8px 0 0 12px;font-size:17vw;justify-self:start}
+  .hero .say{justify-self:start;width:auto;margin:18px 20px 40px}
+  .screens{grid-template-columns:1fr;padding-top:110px}
+  .screens ul{display:flex;gap:18px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px}
+  .screens li{scroll-snap-align:start;flex:none}
+  .screens li button{font-size:var(--t-say);white-space:nowrap}
+  .screens .stage2{min-height:0;padding:14px}
+  .screens .stage2 img{width:100%;max-height:none}
+  .live{grid-template-columns:1fr;grid-template-areas:"head" "field" "read";grid-template-rows:auto}
+  .live .head{padding:0 20px 24px}
+  .live .field{height:auto;min-height:0;position:sticky;top:0;z-index:2;padding:14px;background:var(--s1)}
+  .why{padding:18px 18px 12px}.why .row{padding:5px 0}.why .vid{margin-bottom:10px}.why .foot{display:none}
+  .live .read{padding:48px 20px 10vh}
+  .blk{min-height:0;margin-bottom:64px}
+  .how{margin-left:0;padding-top:110px}
+  .priv .cols{grid-template-columns:1fr}
+  .made{flex-direction:column;align-items:flex-start}
+  .faq{grid-template-columns:1fr}.faq .txt{columns:1}
+  footer{grid-template-columns:1fr}
+  footer .flag{min-height:0}footer .flag .st{min-height:22svh}
+  footer ul a{font-size:var(--t-head)}
+  footer .two{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main"><span class="es">Saltar al contenido</span><span class="en">Skip to content</span></a>
+
+<header class="hero">
+  <div class="stage"><img src="img/sin-youtube-es.jpg" data-src-es="img/sin-youtube-es.jpg" data-src-en="img/sin-youtube.jpg" width="1280" height="800" fetchpriority="high"
+    data-alt-es="Brota con YouTube apagado: el Inicio lleno de vídeos de PeerTube e Internet Archive" data-alt-en="Brota with YouTube turned off: a Home full of videos from PeerTube and Internet Archive"
+    alt="Brota con YouTube apagado: el Inicio lleno de vídeos de PeerTube e Internet Archive"></div>
+  <nav aria-label="Brota">
+    <a class="opt" href="#como"><span class="es">Cómo funciona</span><span class="en">How it works</span></a>
+    <a class="opt" href="#privacidad"><span class="es">Privacidad</span><span class="en">Privacy</span></a>
+    <a class="opt" href="#preguntas"><span class="es">Preguntas</span><span class="en">FAQ</span></a>
+    <button type="button" id="lang" aria-label="Cambiar de idioma"><span class="es">English</span><span class="en">Español</span></button>
+    <a class="go" href="#descargar"><span class="es">Descargar</span><span class="en">Download</span></a>
+  </nav>
+  <div class="say">
+    <h1 class="rv"><span class="es">Vídeos con un algoritmo que ves y cambias tú.</span><span class="en">Videos with an algorithm you can see and change.</span></h1>
+    <p class="sub rv" style="--d:60ms"><span class="es">Gratis, sin anuncios y sin nadie mirando.</span><span class="en">Free, no ads, and nobody watching.</span></p>
+    <div class="acts rv" style="--d:90ms">
+      <a class="btn dl" href="https://github.com/tradingiaclaude-pixel/brota/releases/latest"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-5-5m5 5l5-5M5 20h14"/></svg><span class="es">Descargar <span class="os"></span></span><span class="en">Download <span class="os"></span></span></a>
+    </div>
+  </div>
+  <p class="name" id="nombre" aria-hidden="true"><svg class="leaf" viewBox="0 0 32 32" aria-hidden="true"><path d="M5 5.5a2.75 2.75 0 0 1 5.5 0v9.2C13.3 11 18.6 8.5 27.5 8.5c0 13-8.2 20.5-20 20.5A2.5 2.5 0 0 1 5 26.5z"/><path fill="#000" d="M15 15.6l6.4 4-6.4 4z"/></svg>brota</p>
+</header>
+
+<main id="main">
+<section class="screens" aria-label="Pantallas de Brota" id="pantallas">
+  <div>
+    <ul>
+      <li><button type="button" aria-pressed="true" data-i="0"><span class="es">Tu algoritmo</span><span class="en">Your algorithm</span></button></li>
+      <li><button type="button" aria-pressed="false" data-i="1"><span class="es">Cómo crece</span><span class="en">How it grows</span></button></li>
+      <li><button type="button" aria-pressed="false" data-i="2"><span class="es">De dónde salen</span><span class="en">Where videos come from</span></button></li>
+    </ul>
+    <p class="note" id="nota"></p>
+  </div>
+  <div class="stage2" aria-live="polite">
+    <img src="img/tu-algoritmo-es.jpg" data-src-es="img/tu-algoritmo-es.jpg" data-src-en="img/tu-algoritmo.jpg" width="820" height="559" loading="lazy" data-alt-es="Ajustes de tu algoritmo: interruptores para el algoritmo personal, aprender, mejora automática, red neuronal y que Brota elija por ti" data-alt-en="Your algorithm settings: switches for the personal algorithm, learning, automatic improvement, the neural network and letting Brota choose" alt="">
+    <img src="img/algoritmo-es.jpg" data-src-es="img/algoritmo-es.jpg" data-src-en="img/algoritmo.jpg" width="820" height="827" loading="lazy" hidden data-alt-es="Cómo crece tu algoritmo: la curva de acierto y la red neuronal con cada conexión (datos de ejemplo)" data-alt-en="How your algorithm grows: the accuracy curve and the neural network with every connection (example data)" alt="">
+    <img src="img/fuentes-es.jpg" data-src-es="img/fuentes-es.jpg" data-src-en="img/fuentes.jpg" width="820" height="407" loading="lazy" hidden data-alt-es="De dónde salen los vídeos: YouTube, PeerTube e Internet Archive, cada uno con su interruptor, y yt-dlp al día" data-alt-en="Where your videos come from: YouTube, PeerTube and Internet Archive, each with its own switch, and yt-dlp kept up to date" alt="">
+  </div>
+</section>
+
+<section class="live" id="como" aria-labelledby="como-h">
+  <div class="field">
+    <div class="why" data-ui aria-live="polite">
+      <div class="vid"><div class="th" aria-hidden="true"><i></i><b id="srcTag">PeerTube</b></div>
+        <div><div class="vt"><span class="es">Cómo nace una ola en Las Canteras</span><span class="en">How a wave is born at Las Canteras</span></div><div class="vc"><span class="es">Vídeo de ejemplo</span><span class="en">Example video</span> · <span id="srcName">PeerTube</span></div></div></div>
+      <h3><span class="es">Por qué ves este vídeo</span><span class="en">Why you're seeing this video</span></h3>
+      <div id="rows"></div>
+      <p class="foot"><span class="es">Las mismas cuentas que hace Brota: cada motivo por su peso. Mueve los mandos y míralo cambiar.</span><span class="en">The same sums Brota does: each reason times its weight. Move the controls and watch it change.</span></p>
+    </div>
+  </div>
+  <div class="head"><h2 id="como-h" class="rv"><span class="es">Tu algoritmo, en tus manos</span><span class="en">Your algorithm, in your hands</span></h2></div>
+  <div class="read">
+    <div class="blk">
+      <p class="s rv"><span class="es">Lo de siempre o algo nuevo.</span><span class="en">The usual, or something new.</span></p>
+      <p class="rv" style="--d:70ms"><span class="es">Un mando decide cuánto te enseña de los canales que ya ves y cuánto descubre por ti. Se nota en el Inicio al momento.</span><span class="en">One slider decides how much comes from channels you already watch and how much it discovers for you. Your Home changes right away.</span></p>
+      <div class="ctl rv" style="--d:140ms"><input type="range" id="explore" min="0" max="100" value="30" aria-label="Lo de siempre o descubrir"><div class="ends"><span class="es">Lo de siempre</span><span class="en">The usual</span><span class="es">Descubrir</span><span class="en">Discover</span></div></div>
+    </div>
+    <div class="blk">
+      <p class="s rv"><span class="es">Lo más visto o lo más reciente.</span><span class="en">Most watched, or most recent.</span></p>
+      <p class="rv" style="--d:70ms"><span class="es">El segundo mando pesa la popularidad frente a la novedad. Nadie lo mueve por ti para que veas más.</span><span class="en">The second slider weighs popularity against freshness. Nobody moves it for you to keep you watching.</span></p>
+      <div class="ctl rv" style="--d:140ms"><input type="range" id="fresh" min="0" max="100" value="40" aria-label="Lo más visto o lo más reciente"><div class="ends"><span class="es">Lo más visto</span><span class="en">Most watched</span><span class="es">Lo más reciente</span><span class="en">Most recent</span></div></div>
+    </div>
+    <div class="blk">
+      <p class="s rv"><span class="es">Una red neuronal que se apaga.</span><span class="en">A neural network you can switch off.</span></p>
+      <p class="rv" style="--d:70ms"><span class="es">Aprende las combinaciones que los pesos sueltos no ven, en tu equipo. Solo entra si acierta más, y en Ajustes la ves dibujada con cada conexión.</span><span class="en">It learns the combinations single weights can't see, on your device. It only kicks in if it predicts better, and Settings draws it with every connection.</span></p>
+      <label class="sw ctl rv" style="--d:140ms"><span><span class="es">Red neuronal</span><span class="en">Neural network</span></span><input type="checkbox" id="red" checked></label>
+    </div>
+    <div class="blk">
+      <p class="s rv"><span class="es">Tú eliges de dónde salen.</span><span class="en">You choose where they come from.</span></p>
+      <p class="rv" id="fuentes" style="--d:70ms"><span class="es">YouTube es opcional. PeerTube es una red libre de miles de servidores; Internet Archive guarda películas y documentales de licencia libre. Tu algoritmo funciona igual con los tres.</span><span class="en">YouTube is optional. PeerTube is a free network of thousands of servers; Internet Archive keeps films and documentaries under free licences. Your algorithm works the same on all three.</span></p>
+      <div class="seg ctl rv" style="--d:140ms" role="group" aria-label="Fuente del vídeo de ejemplo"><button type="button" aria-pressed="false" data-s="YouTube">YouTube</button><button type="button" aria-pressed="true" data-s="PeerTube">PeerTube</button><button type="button" aria-pressed="false" data-s="Internet Archive">Archive</button></div>
+    </div>
+  </div>
+</section>
+
+<section class="how" aria-labelledby="how-h">
+  <h2 id="how-h" class="rv"><span class="es">Así se usa</span><span class="en">How it goes</span></h2>
+  <p class="rv"><b><span class="es">Para empezar,</span><span class="en">To begin,</span></b> <span class="es">descargas Brota y eliges tres temas. No hay cuenta ni contraseña: tus gustos se calculan y se guardan en tu equipo.</span><span class="en">you download Brota and pick three topics. There's no account and no password: your tastes are worked out and stored on your device.</span></p>
+  <p class="rv"><b><span class="es">En unos días,</span><span class="en">Within a few days,</span></b> <span class="es">aprende de lo que ves, de cuánto ves de cada vídeo y de tu Biblioteca. Cada recomendación explica sus motivos con los números reales.</span><span class="en">it learns from what you watch, how much of each video you watch and your Library. Every recommendation explains itself with the real numbers.</span></p>
+  <p class="rv"><b><span class="es">Después,</span><span class="en">After that,</span></b> <span class="es">se mejora solo: prueba pesos nuevos con datos que aparta, aplica solo lo que acierta más y vuelve atrás si se equivoca. Lo apagas cuando quieras.</span><span class="en">it improves itself: it tries new weights on data it holds back, applies only what predicts better and rolls back if it gets worse. Switch it off whenever you like.</span></p>
+  <p class="rv"><b><span class="es">Y cuando llevas un rato,</span><span class="en">And when you've watched a while,</span></b> <span class="es">te para. Tras tres vídeos seguidos pregunta si quieres seguir, y el límite diario lo pones tú. Sin rachas ni trucos para engancharte.</span><span class="en">it stops you. After three videos in a row it asks if you want to go on, and you set the daily limit. No streaks, no tricks to hook you.</span></p>
+  <figure class="rv"><img src="img/limite.jpg" width="520" height="280" loading="lazy" data-alt-es="Pantalla «Por hoy, suficiente» del límite diario de Brota" data-alt-en="Brota's daily limit screen, “That's enough for today”" alt="">
+    <figcaption class="en">The daily limit, shown in the app in Spanish.</figcaption></figure>
+</section>
+
+<section class="priv" id="privacidad" aria-labelledby="priv-h">
+  <h2 id="priv-h" class="rv"><span class="es">Nadie mira.</span><span class="en">No one watching.</span></h2>
+  <div class="cols">
+    <p class="rv"><span class="es">Sin telemetría.</span><span class="en">No telemetry.</span><span class="d es">Brota no envía estadísticas, ni informes de fallos, ni lo que ves. Se quitó del código: compruébalo, es abierto.</span><span class="d en">Brota sends no statistics, no crash reports and nothing you watch. It was taken out of the code: check it, it's open.</span></p>
+    <p class="rv" style="--d:80ms"><span class="es">Sin Google, si quieres.</span><span class="en">No Google, if you like.</span><span class="d es">Apaga YouTube y Brota no se conecta ni a YouTube ni a Google. Lo que buscas solo llega a la fuente que elijas.</span><span class="d en">Turn YouTube off and Brota connects to neither YouTube nor Google. What you search for only reaches the source you choose.</span></p>
+    <p class="rv" style="--d:160ms"><span class="es">Mensajes cifrados.</span><span class="en">Encrypted messages.</span><span class="d es">Mensajes, fotos y notas de voz van cifrados de extremo a extremo. Quien lleva el Brota que usas no puede leerlos.</span><span class="d en">Messages, photos and voice notes are end-to-end encrypted. Whoever runs the Brota you use can't read them.</span></p>
+  </div>
+</section>
+
+<section class="made" aria-label="Hecho con">
+  <p><span class="es">Hecho con piezas libres:</span><span class="en">Built with free parts:</span></p>
+  <a href="https://github.com/yt-dlp/yt-dlp">yt-dlp</a>
+  <a href="https://joinpeertube.org">PeerTube</a>
+  <a href="https://archive.org">Internet Archive</a>
+  <a href="https://sponsor.ajay.app">SponsorBlock</a>
+  <a href="https://pywebview.flowrl.com">pywebview</a>
+  <a href="https://rsms.me/inter/">Inter</a>
+</section>
+
+<section class="faq" id="preguntas" aria-labelledby="faq-h">
+  <h2 id="faq-h" class="rv"><span class="es">Preguntas</span><span class="en">Questions</span></h2>
+  <div class="txt rv" style="--d:80ms">
+    <p><b class="es">¿Cuánto cuesta?</b><b class="en">What does it cost?</b> <span class="es">Nada. Brota es de código abierto con licencia MIT, sin anuncios ni versión de pago.</span><span class="en">Nothing. Brota is open source under the MIT licence, with no ads and no paid tier.</span></p>
+    <p><b class="es">¿En qué funciona?</b><b class="en">What does it run on?</b> <span class="es">Windows, macOS, Linux y Android. En iPhone y iPad hace falta compilarlo con un Mac y Xcode.</span><span class="en">Windows, macOS, Linux and Android. On iPhone and iPad you need to build it with a Mac and Xcode.</span></p>
+    <p><b class="es">¿Necesito cuenta?</b><b class="en">Do I need an account?</b> <span class="es">No. Para los mensajes basta con tu nombre; entrar con Google es opcional y solo sirve para llevarte tus gustos a otro equipo.</span><span class="en">No. For messages your name is enough; signing in with Google is optional and only carries your tastes to another device.</span></p>
+    <p><b class="es">¿Funciona sin YouTube?</b><b class="en">Does it work without YouTube?</b> <span class="es">Sí. Con YouTube apagado, tu Inicio sale de PeerTube y de Internet Archive.</span><span class="en">Yes. With YouTube off, your Home comes from PeerTube and Internet Archive.</span></p>
+    <p><b class="es">¿Tiene relación con YouTube?</b><b class="en">Is it affiliated with YouTube?</b> <span class="es">No. Lee las páginas públicas de YouTube con yt-dlp, y cada cual es responsable de usarlo según sus condiciones y las leyes de su país.</span><span class="en">No. It reads public YouTube pages with yt-dlp, and you're responsible for using it in line with its terms and your local laws.</span></p>
+    <p><b class="es">¿Y si YouTube cambia algo?</b><b class="en">What if YouTube changes something?</b> <span class="es">Brota baja sola la versión nueva de yt-dlp una vez al día y comprueba su huella. Si algún vídeo no sale, pasa al reproductor de YouTube.</span><span class="en">Brota downloads the new yt-dlp by itself once a day and checks its fingerprint. If a video won't play, it switches to YouTube's player.</span></p>
+    <p><b class="es">¿Es para niños?</b><b class="en">Is it for kids?</b> <span class="es">Tiene un perfil infantil con PIN, búsquedas pensadas para niños y sin Shorts ni comentarios. Ayuda, pero no es perfecto: mejor con un adulto cerca.</span><span class="en">There's a kids' profile with a PIN, kid-friendly searches and no Shorts or comments. It helps, but it isn't perfect: better with an adult nearby.</span></p>
+    <p><b class="es">¿Qué son los canales de Brota?</b><b class="en">What are Brota channels?</b> <span class="es">Subes tus vídeos a tu propio Brota y los ve tu gente, sin anuncios. Si lo marcas público, otros Brota pueden seguirlo con tu dirección.</span><span class="en">You upload your videos to your own Brota and your people watch them, ad-free. Mark it public and other Brotas can follow it with your address.</span></p>
+    <p><b class="es">El Mac dice que no puede abrirlo.</b><b class="en">My Mac says it can't open it.</b> <span class="es">La app no está firmada con Apple. La primera vez, clic derecho sobre Brota y «Abrir».</span><span class="en">The app isn't signed with Apple. The first time, right-click Brota and choose Open.</span></p>
+    <p><b class="es">¿Quién lo hace?</b><b class="en">Who makes it?</b> <span class="es">Se hace en Gran Canaria y el código está en GitHub, donde puedes leerlo, proponer cambios o avisar de un fallo.</span><span class="en">It's made in Gran Canaria, and the code is on GitHub, where you can read it, suggest changes or report a bug.</span></p>
+  </div>
+</section>
+
+<section class="end" id="descargar" aria-label="Descargar">
+  <p class="rv"><span class="es">Pruébalo una tarde. Es gratis, no pide cuenta y se quita con un clic.</span><span class="en">Try it for an afternoon. It's free, asks for no account and uninstalls in a click.</span></p>
+  <a class="btn dl rv" style="--d:80ms" href="https://github.com/tradingiaclaude-pixel/brota/releases/latest"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-5-5m5 5l5-5M5 20h14"/></svg><span class="es">Descargar <span class="os"></span></span><span class="en">Download <span class="os"></span></span></a>
+  <p class="quiet rv" style="--d:140ms"><span class="es">También para</span><span class="en">Also for</span> <a href="https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota.exe">Windows</a>, <a href="https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-macOS.zip">macOS</a>, <a href="https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Linux.tar.gz">Linux</a>, <a href="https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Android.apk">Android</a> <span class="es">y</span><span class="en">and</span> <a href="https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-iOS-Xcode.zip">iPhone (Xcode)</a>.</p>
+</section>
+</main>
+
+<footer>
+  <div class="flag" role="img" aria-label="Bandera de Canarias">
+    <div class="st"><i></i><i></i><i></i></div>
+    <p><span class="es">Hecho en Gran Canaria</span><span class="en">Made in Gran Canaria</span></p>
+  </div>
+  <div class="menu">
+    <div class="wm"><svg viewBox="0 0 32 32" aria-hidden="true"><path fill="#30d158" d="M5 5.5a2.75 2.75 0 0 1 5.5 0v9.2C13.3 11 18.6 8.5 27.5 8.5c0 13-8.2 20.5-20 20.5A2.5 2.5 0 0 1 5 26.5z"/><path fill="#1c1c1e" d="M15 15.6l6.4 4-6.4 4z"/></svg>brota</div>
+    <ul>
+      <li><a href="#descargar"><span class="es">Descargar</span><span class="en">Download</span></a></li>
+      <li><a href="https://github.com/tradingiaclaude-pixel/brota"><span class="es">El código</span><span class="en">The code</span></a></li>
+      <li><a href="https://github.com/tradingiaclaude-pixel/brota/releases"><span class="es">Novedades</span><span class="en">What's new</span></a></li>
+      <li><a href="#privacidad"><span class="es">Privacidad</span><span class="en">Privacy</span></a></li>
+      <li><a href="#preguntas"><span class="es">Preguntas</span><span class="en">Questions</span></a></li>
+    </ul>
+    <div class="two">
+      <div><b><span class="es">Un fallo o una idea</span><span class="en">A bug or an idea</span></b><a href="https://github.com/tradingiaclaude-pixel/brota/issues"><span class="es">Escríbelo en GitHub</span><span class="en">Write it on GitHub</span></a></div>
+      <div><b><span class="es">Licencia</span><span class="en">Licence</span></b><a href="https://github.com/tradingiaclaude-pixel/brota/blob/main/LICENSE">MIT</a></div>
+    </div>
+    <p class="legal"><span class="es">Brota no tiene relación con YouTube, Google, PeerTube ni Internet Archive. Esta web no usa cookies ni estadísticas. Letra: Inter, de The Inter Project Authors, con licencia SIL Open Font License 1.1.</span><span class="en">Brota is not affiliated with YouTube, Google, PeerTube or Internet Archive. This site uses no cookies and no analytics. Type: Inter, by The Inter Project Authors, under the SIL Open Font License 1.1.</span></p>
+  </div>
+</footer>
+
+<script>
+// Idioma: el del navegador (o el que elegiste), con un botón para cambiar
+const html = document.documentElement;
+html.classList.add("js");
+const pon = l => {
+  html.lang = l;
+  document.querySelectorAll("[data-alt-" + l + "]").forEach(i => i.alt = i.dataset["alt" + (l === "es" ? "Es" : "En")]);
+  document.querySelectorAll("[data-src-" + l + "]").forEach(i => i.src = i.dataset["src" + (l === "es" ? "Es" : "En")]);
+  document.title = l === "es" ? "Brota · Vídeos con un algoritmo que ves y cambias tú" : "Brota · Videos with an algorithm you can see and change";
+  document.getElementById("lang").setAttribute("aria-label", l === "es" ? "Switch to English" : "Cambiar a español");
+  nota();
+  try { localStorage.lang = l; } catch {}
+};
+let elegido = ""; try { elegido = localStorage.lang || ""; } catch {}
+document.getElementById("lang").onclick = () => pon(html.lang === "es" ? "en" : "es");
+
+// Descarga: el archivo de tu sistema
+const R = "https://github.com/tradingiaclaude-pixel/brota/releases/latest";
+const ua = navigator.userAgent, plat = (navigator.userAgentData?.platform || navigator.platform || "").toLowerCase();
+const ios = /iphone|ipad/i.test(ua) || (/mac/.test(plat) && navigator.maxTouchPoints > 1); // el iPad dice ser un Mac
+const so = /android/i.test(ua) ? ["Android", "/download/Brota-Android.apk"] : ios ? ["", ""] : /mac/.test(plat) ? ["macOS", "/download/Brota-macOS.zip"]
+  : /win/.test(plat) ? ["Windows", "/download/Brota.exe"] : /linux/.test(plat) ? ["Linux", "/download/Brota-Linux.tar.gz"] : ["", ""];
+if (ios) document.querySelectorAll(".dl").forEach(a => { a.href = "#preguntas"; a.querySelector("svg")?.remove(); a.innerHTML = '<span class="es">Cómo usarlo en iPhone</span><span class="en">How to use it on iPhone</span>'; });
+else document.querySelectorAll(".dl").forEach(a => { a.href = R + so[1]; a.querySelectorAll(".os").forEach(s => s.textContent = so[0] ? (s.closest(".es") ? "para " : "for ") + so[0] : "Brota"); });
+
+// Pantallas de verdad: cada nombre enseña su captura
+const NOTAS = {es: ["Todo se apaga: el algoritmo personal, el aprendizaje, la mejora automática y la red neuronal.", "Mide su acierto con parejas que aparta y se lo enseña a la vista (aquí, con datos de ejemplo).", "YouTube, PeerTube e Internet Archive, cada uno con su interruptor, y yt-dlp siempre al día."],
+  en: ["Everything switches off: the personal algorithm, learning, automatic improvement and the neural network.", "It measures its accuracy on pairs it holds back and shows you (here, with example data).", "YouTube, PeerTube and Internet Archive, each with its own switch, and yt-dlp always up to date."]};
+let vista = 0;
+const nota = () => document.getElementById("nota").textContent = NOTAS[html.lang][vista];
+const botones = [...document.querySelectorAll(".screens li button")], capturas = [...document.querySelectorAll(".stage2 img")];
+botones.forEach(b => b.onclick = () => { vista = +b.dataset.i; botones.forEach(x => x.setAttribute("aria-pressed", x === b)); capturas.forEach((c, i) => c.hidden = i !== vista); nota(); });
+
+// «¿Por qué veo esto?» en vivo: los mismos rasgos y pesos que usa Brota (rasgos × pesos, más la red neuronal si está encendida)
+const W = [1.5, .6, .5, .3, .5, 1.2, 1.0, .8];
+const MOT = {es: ["Ves a menudo a este canal", "Su título habla de cosas que ves", "Trata temas que sigues", "Lo ha visto mucha gente", "Sale arriba al buscar tus temas", "Es un canal nuevo para ti"],
+  en: ["You often watch this channel", "Its title talks about things you watch", "Covers topics you follow", "Lots of people have watched it", "Shows up at the top when you search your topics", "It's a new channel for you"]};
+const RESTA = {es: "resta", en: "subtracts"};
+const pinta = () => {
+  const ex = +document.getElementById("explore").value / 100, fr = +document.getElementById("fresh").value / 100, red = document.getElementById("red").checked;
+  const f = [.9 * (1 - .6 * ex), 1.6, .7, 4.2 * (1 - fr), .62, ex];
+  const nn = red ? [.12, .18, .1, -.08 - .3 * fr, .05, .14 * ex] : [0, 0, 0, 0, 0, 0];
+  const c = f.map((x, i) => W[i] * x + nn[i]), tot = c.reduce((s, x) => s + Math.abs(x), 0) || 1;
+  const filas = c.map((x, i) => [i, x]).filter(([, x]) => Math.abs(x) > .04).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 5);
+  document.getElementById("rows").innerHTML = filas.map(([i, x]) => { const p = Math.round(Math.abs(x) / tot * 100), n = x < 0;
+    return `<div class="row"><span>${MOT[html.lang][i]}</span><b class="${n ? "neg" : ""}">${n ? RESTA[html.lang] + " " : ""}${p} %</b><span class="bar"><i class="${n ? "neg" : ""}" style="transform:scaleX(${Math.max(.02, p / 60)})"></i></span></div>`; }).join("");
+};
+["explore", "fresh", "red"].forEach(id => document.getElementById(id).addEventListener("input", pinta));
+document.querySelectorAll(".seg button").forEach(b => b.onclick = () => {
+  document.querySelectorAll(".seg button").forEach(x => x.setAttribute("aria-pressed", x === b));
+  document.getElementById("srcTag").textContent = b.dataset.s === "Internet Archive" ? "Archive" : b.dataset.s; document.getElementById("srcName").textContent = b.dataset.s;
+});
+new MutationObserver(pinta).observe(html, {attributes: true, attributeFilter: ["lang"]});
+
+pon(elegido || ((navigator.language || "es").toLowerCase().startsWith("es") ? "es" : "en"));
+pinta();
+
+// Movimiento: cada parte entra al llegar; el nombre gigante pesa al hacer scroll
+const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), {rootMargin: "0px 0px -8% 0px"});
+document.querySelectorAll(".rv").forEach(el => io.observe(el));
+const nombre = document.getElementById("nombre"), quieto = matchMedia("(prefers-reduced-motion: reduce)").matches;
+if (!quieto) addEventListener("scroll", () => { const k = Math.min(1, scrollY / innerHeight); nombre.style.transform = `scale(${1 - .07 * k})`; }, {passive: true});
+</script>
+</body>
+</html>
