@@ -17,6 +17,8 @@
 !/manifest.json
 !/logo.svg
 !/hoja.png
+!/inter.woff2
+!/inter-OFL.txt
 !/brota.ico
 !/version.txt
 !/construir.bat
@@ -37,6 +39,7 @@ __pycache__/
 /movil/src/brota/hoja.png
 /movil/src/brota/logo.svg
 /movil/src/brota/manifest.json
+/movil/src/brota/inter.woff2
 /movil/LICENSE
 /movil/build/
 /movil/dist/
