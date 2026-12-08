@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
+        os: [windows-latest, ubuntu-latest]  # macOS desactivado (08/12/2026): Noé no usa Mac; se reactiva añadiendo macos-latest
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -105,7 +105,7 @@ jobs:
           path: salida/*.zip
 
   publicar:  # al subir una etiqueta v*: crea la versión en GitHub con los programas de todos los sistemas
-    # no espera a macOS (a veces GitHub no tiene máquinas Mac): publica lo que haya y exige Windows, Linux y Android
+    # se publica solo para Windows, Linux y Android (macOS e iOS desactivados por decisión de Noé)
     if: ${{ always() && startsWith(github.ref, 'refs/tags/v') && needs.android.result == 'success' }}
     needs: [compilar, android]
     runs-on: ubuntu-latest
