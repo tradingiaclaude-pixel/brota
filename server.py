@@ -162,7 +162,7 @@ def firma(alg):
     return hmac.new(clave().encode(), json.dumps(alg, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode(), hashlib.sha256).hexdigest()
 
 
-VERSION = "3.5.1"
+VERSION = "3.6.0"
 
 
 # --- Canales de Brota (como en YouTube): cada persona sube sus vídeos; los ven todos los de este Brota ---
@@ -204,13 +204,17 @@ def poster_ffmpeg(video):  # una imagen del vídeo (al segundo 1) para su miniat
     return name if r.returncode == 0 and os.path.isfile(ruta) else ""
 
 
+CONV = threading.Semaphore(1)  # una conversión a la vez: varias subidas juntas no se comen el procesador del dueño
+
+
 def convertir(orig, vid):
     """AVI, WMV, FLV, MPEG, 3GP, TS o un vídeo que el navegador no reproduce: a MP4 (H.264 + AAC), que se ve en cualquier sitio."""
     dest = os.path.join(HOME, "videos", vid + ".mp4")
     try:
-        r = subprocess.run([FFMPEG, "-y", "-loglevel", "error", "-i", orig, "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
-                            "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", dest + ".tmp.mp4"],
-                           capture_output=True, timeout=6 * 3600, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        with CONV:
+            r = subprocess.run([FFMPEG, "-y", "-loglevel", "error", "-i", orig, "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+                                "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", dest + ".tmp.mp4"],
+                               capture_output=True, timeout=2 * 3600, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         ok = r.returncode == 0 and os.path.isfile(dest + ".tmp.mp4")
         if ok:
             os.replace(dest + ".tmp.mp4", dest)
@@ -219,15 +223,27 @@ def convertir(orig, vid):
     for f in (orig, dest + ".tmp.mp4"):
         if os.path.isfile(f) and f != dest:
             os.remove(f)
+    poster = ""
+    if ok and FFMPEG:  # la miniatura se saca fuera del candado: ffmpeg tarda y mientras nadie más podría usar Brota
+        try:
+            poster = poster_ffmpeg(dest)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    usado = False
     with DB_LOCK:
         db = jload("canales_brota.json", {})
         for ch in db.values():
             for v in ch.get("videos", []):
                 if v["id"] == vid:
                     v["estado"] = "listo" if ok else "error"
-                    if ok and not v.get("poster") and FFMPEG:
-                        v["poster"] = poster_ffmpeg(dest)
+                    if poster and not v.get("poster"):
+                        v["poster"], usado = poster, True
         jsave("canales_brota.json", db)
+    if poster and not usado:
+        try:
+            os.remove(os.path.join(HOME, "media", poster))
+        except OSError:
+            pass
     SUBIDAS.setdefault(vid + ".mp4", {})["estado"] = "listo" if ok else "error"
 
 
@@ -751,15 +767,19 @@ def peertube(q, n, sort):
 
 
 def archivo(q, n):
+    palabras = [w for w in re.findall(r"\w+", q) if w not in ("AND", "OR", "NOT", "TO")]  # solo palabras: «:», «"», «*»… cambiarían la búsqueda de Archive.org
+    if not palabras:
+        return []
     def get():
-        consulta = f"({q}) AND mediatype:movies AND (licenseurl:*creativecommons* OR licenseurl:*publicdomain*)"  # solo lo que se puede ver y compartir libremente
-        campos = "".join(f"&{quote('fl[]')}={c}" for c in ("identifier", "title", "creator", "downloads", "runtime"))
+        consulta = f"({' '.join(palabras)}) AND mediatype:movies AND (licenseurl:*creativecommons* OR licenseurl:*publicdomain*)"  # solo lo que se puede ver y compartir libremente
+        campos = "".join(f"&{quote('fl[]')}={c}" for c in ("identifier", "title", "creator", "downloads", "runtime", "licenseurl"))
         d = leer_json(f"https://archive.org/advancedsearch.php?q={quote(consulta)}{campos}&rows={n}&output=json")
         out = []
         for x in (d.get("response") or {}).get("docs") or []:
             i, cr = x.get("identifier") or "", x.get("creator")
-            if not re.match(r"^[\w.-]{1,100}$", i):
-                continue
+            lic = x.get("licenseurl")
+            if not re.match(r"^[\w.-]{1,100}$", i) or not re.search(r"creativecommons|publicdomain", " ".join(lic) if isinstance(lic, list) else str(lic or "")):
+                continue  # el filtro de Archive.org no basta: se vuelve a comprobar la licencia de cada vídeo
             out.append({"id": "ia~" + i, "title": x.get("title") if isinstance(x.get("title"), str) else i, "channel": (", ".join(cr) if isinstance(cr, list) else cr) or "Internet Archive",
                         "channel_id": None, "duration": segundos(x.get("runtime")), "view_count": x.get("downloads"), "thumb": f"https://archive.org/services/img/{i}"})
         return out
@@ -835,14 +855,21 @@ def bajar_ytdlp():
     tmp = os.path.join(YTDIR, ultima + ".tmp")
     shutil.rmtree(tmp, ignore_errors=True)
     os.makedirs(tmp)
-    for pkg in ("yt-dlp", "yt-dlp-ejs"):
-        whl = next(f for f in leer_json(f"https://pypi.org/pypi/{pkg}/json")["urls"] if f["packagetype"] == "bdist_wheel" and f["filename"].endswith("-py3-none-any.whl"))
-        with urlopen(Request(whl["url"], headers={"User-Agent": "Brota"}), timeout=120) as r:
-            data = r.read(60 << 20)
-        if hashlib.sha256(data).hexdigest() != whl["digests"]["sha256"]:
-            raise ValueError(f"La huella de {pkg} no coincide: no se instala")
-        with zipfile.ZipFile(io.BytesIO(data)) as z:
-            z.extractall(tmp)  # zipfile no deja escribir fuera de la carpeta (quita «..» y rutas absolutas)
+    try:
+        for pkg in ("yt-dlp", "yt-dlp-ejs"):
+            whl = next(f for f in leer_json(f"https://pypi.org/pypi/{pkg}/json")["urls"] if f["packagetype"] == "bdist_wheel" and f["filename"].endswith("-py3-none-any.whl"))
+            tope = 60 << 20
+            with urlopen(Request(whl["url"], headers={"User-Agent": "Brota"}), timeout=120) as r:
+                data = r.read(tope + 1)
+            if len(data) > tope:  # antes se cortaba sin avisar y la huella fallaba con un mensaje que no explicaba nada
+                raise ValueError(f"{pkg} pesa más de lo esperado: no se instala")
+            if hashlib.sha256(data).hexdigest() != whl["digests"]["sha256"]:
+                raise ValueError(f"La huella de {pkg} no coincide: no se instala")
+            with zipfile.ZipFile(io.BytesIO(data)) as z:
+                z.extractall(tmp)  # zipfile no deja escribir fuera de la carpeta (quita «..» y rutas absolutas)
+    except BaseException:
+        shutil.rmtree(tmp, ignore_errors=True)  # un intento a medias no se queda en el disco
+        raise
     os.replace(tmp, os.path.join(YTDIR, ultima))
     with open(os.path.join(YTDIR, "actual.txt"), "w", encoding="utf-8") as f:
         f.write(ultima)
@@ -906,11 +933,42 @@ def image(u, guardar=True):
         return f.read()
 
 
+GUEST_SEM = threading.BoundedSemaphore(6)  # búsquedas y fichas que invitados piden a YouTube a la vez; el resto espera un poco o recibe «ocupado»
+GUEST_HITS = {}  # dirección del invitado → cuándo pidió lo caro (último minuto)
+
+
+def guest_cupo(ip, tope):  # un invitado no puede tirar de YouTube sin freno desde el Brota de otra persona
+    ahora = time.time()
+    h = [t for t in GUEST_HITS.get(ip, []) if ahora - t < 60]
+    if len(h) >= tope:
+        GUEST_HITS[ip] = h
+        return False
+    GUEST_HITS[ip] = h + [ahora]
+    if len(GUEST_HITS) > 2000:  # no crece sin fin
+        for k in [k for k, v in GUEST_HITS.items() if not v or ahora - v[-1] >= 60]:
+            del GUEST_HITS[k]
+    return True
+
+
 class Handler(SimpleHTTPRequestHandler):
     extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".woff2": "font/woff2"}  # la letra Inter, servida por Brota
     timeout = 60  # una conexión que no manda nada en un minuto se cierra: los clientes lentos no retienen hilos para siempre
 
     def do_GET(self):
+        ruta = urlparse(self.path).path
+        if ruta in ("/api/search", "/api/video", "/api/stream") and self.guest():  # lo que va a YouTube: tope por invitado y por Brota
+            if not guest_cupo(self.client_address[0], 300 if ruta == "/api/stream" else 40):
+                return self.send_error(429)
+            if ruta != "/api/stream":
+                if not GUEST_SEM.acquire(timeout=15):
+                    return self.send_error(503)
+                try:
+                    return self.get_()
+                finally:
+                    GUEST_SEM.release()
+        return self.get_()
+
+    def get_(self):
         url = urlparse(self.path)
         qs = {k: v[0] for k, v in parse_qs(url.query).items()}
         vid, cid = qs.get("id", ""), qs.get("id", "")
@@ -923,8 +981,8 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.json(canales_federados())
             if url.path == "/api/fed":  # los canales públicos de otro Brota que sigues: lo pide tu Brota, no tu navegador
                 base = qs.get("u", "")
-                if self.guest() or not FEDURL.match(base):
-                    return self.send_error(403 if self.guest() else 400)
+                if self.guest() or not self.same_site() or not FEDURL.match(base):  # una web ajena no puede usar tu Brota para mirar otras direcciones
+                    return self.send_error(403 if self.guest() or not self.same_site() else 400)
                 return self.json(cached(("fed", base), lambda: leer_json(base.rstrip("/") + "/api/federado", 1 << 20, 6)))
             if url.path == "/api/state":  # un invitado (otro dispositivo o la web) sin cuenta no ve los datos de nadie
                 u = self.me()
@@ -1025,7 +1083,17 @@ class Handler(SimpleHTTPRequestHandler):
                     time.sleep(min(10, max(0, max(f.get("available_at") or 0 for f in fmts) - time.time())))
                     return self.chunk(src[part == "a"], "video/mp4" if part == "v" else "audio/mp4")
                 else:
-                    src = ytdlp("-f", "18/b[ext=mp4]/b", "-g", f"https://www.youtube.com/watch?v={vid}").strip().splitlines()
+                    src = []
+                    if qs.get("h"):  # el reproductor llega aquí tras fallar la alta calidad: la extracción ya está hecha, no se vuelve a pedir a YouTube
+                        try:
+                            d = extraer(vid, qs.get("h") if qs.get("h") in ("1440", "2160") else "1080")
+                            if not d.get("requested_formats") and d.get("url") and "m3u8" not in d["url"] and d.get("protocol", "https").startswith("http"):
+                                time.sleep(min(10, max(0, (d.get("available_at") or 0) - time.time())))
+                                src = [d["url"]]
+                        except Exception:
+                            pass
+                    if not src:
+                        src = ytdlp("-f", "18/b[ext=mp4]/b", "-g", f"https://www.youtube.com/watch?v={vid}").strip().splitlines()
                 if not src:
                     return self.send_error(404)
                 self.send_response(302); self.send_header("Location", src[0]); self.end_headers()
@@ -1501,7 +1569,13 @@ class Handler(SimpleHTTPRequestHandler):
         if not u:
             return self.send_error(401)
         yo, now = u["sub"], int(time.time() * 1000)
-        quitar = []
+        quitar, sacada = [], ""
+        v0 = s.get("video") if isinstance(s, dict) else None
+        if isinstance(v0, dict) and not v0.get("poster") and FFMPEG and SUBIDAS.get(str(v0.get("archivo", "")), {}).get("sub") == yo                 and SUBIDAS[str(v0["archivo"])].get("estado") == "listo":  # la miniatura del vídeo se saca antes del candado: ffmpeg tarda
+            try:
+                sacada = poster_ffmpeg(os.path.join(HOME, "videos", str(v0["archivo"])))
+            except (OSError, subprocess.SubprocessError):
+                pass
         with DB_LOCK:
             db, users = jload("canales_brota.json", {}), jload("usuarios.json", {})
             if s is not None:
@@ -1523,8 +1597,7 @@ class Handler(SimpleHTTPRequestHandler):
                     if not titulo:
                         raise ValueError("Ponle un título al vídeo")
                     poster = self.save_media(v["poster"], "img") if v.get("poster") else ""
-                    if not poster and FFMPEG and SUBIDAS[archivo].get("estado") == "listo":
-                        poster = poster_ffmpeg(os.path.join(HOME, "videos", archivo))
+                    poster = poster or sacada
                     mio["videos"].append({"id": archivo.split(".")[0], "archivo": archivo, "title": titulo, "desc": str(v.get("desc", "")).strip()[:5000],
                                           "poster": poster, "dur": min(max(int(v.get("dur") or 0), 0), 86400), "t": now, "vistas": 0,
                                           "estado": SUBIDAS[archivo].get("estado", "listo")})
