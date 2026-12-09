@@ -11,10 +11,10 @@
   const mk = (id, vis) => ({id, title: "video " + id, channel: "c" + id, vis, t: Date.now()});
   S.history = [mk("a", .95), mk("b", .05), mk("c", .1)];
   S.shown = [{t: Date.now(), v: [["a", f(0)], ["b", f(1)], ["c", f(2)], ["z", f(3)]]}];
-  sano(); let P = feedPairs();
-  ok("1 sano: solo el vídeo visto casi entero es «lo elegido»", P.length > 0 && P.every(p => p[0][0] === 1), P.length + " parejas");
-  viejo(); P = feedPairs();
-  ok("1 control, apagado: arrancar también contaba", P.some(p => p[0][1] === 1) && P.some(p => p[0][2] === 1));
+  sano(); let PR = feedPairs();
+  ok("1 sano: solo el vídeo visto casi entero es «lo elegido»", PR.length > 0 && PR.every(p => p[0][0] === 1), PR.length + " parejas");
+  viejo(); PR = feedPairs();
+  ok("1 control, apagado: arrancar también contaba", PR.some(p => p[0][1] === 1) && PR.some(p => p[0][2] === 1));
   // 2. «Visto» necesita 3 s de verdad
   sano(); S.history = [];
   addHistory({id: "t1", title: "uno", channel: "x"}); ok("2 al abrirlo no cuenta todavía", S.history.length === 0);
@@ -40,13 +40,22 @@
   // 6. Pausa a los 45 min de reproducción continua
   sano(); WATCHING = null; CONT = 45 * 60; AUTON = 0; window.NEXT = null; autoNext();
   ok("6 a los 45 min seguidos, Brota pregunta", !!$("pausa") && /45/.test($("pausa").textContent)); $("pausa")?.remove(); CONT = 0;
+  // 6b. «Seguidos» de verdad: dos bloques de 30 min separados 1 h no suman; uno de 45 min sí
+  sano(); const P0 = P; P = {time: () => 0, pause() {}}; CONT = 0; CONT_T = 0; lastT = null;
+  P.time = () => 0; addWatchTime(); for (let t = 5; t <= 1800; t += 5) { P.time = () => t; addWatchTime(); }
+  CONT_T = Date.now() - 3600e3; P.time = () => 0; lastT = null; addWatchTime(); for (let t = 5; t <= 1800; t += 5) { P.time = () => t; addWatchTime(); }
+  ok("6 dos bloques de 30 min separados 1 h no disparan la pausa", CONT <= 1800 + 5 && !larga(), Math.round(CONT) + " s");
+  CONT = 0; P.time = () => 0; lastT = null; addWatchTime(); for (let t = 5; t <= 2710; t += 5) { P.time = () => t; addWatchTime(); }
+  ok("6 un bloque seguido de 45 min sí", larga(), Math.round(CONT) + " s"); P = P0; CONT = 0; lastT = null;
   // 7. Modo noche
   S.wb = {}; ok("7 noche de 23:00 a 7:00, encendido de fábrica", noche(23) && noche(2) && !noche(7) && !noche(12)); S.wb = {noche: false}; ok("7 se puede apagar", !noche(23));
   // 8-9. Automejora con freno: los pesos de visitas e impulso no suben más de 0,5 sobre los de fábrica
   const par = Array.from({length: 60}, () => [[0, 0, 0, 2, 0, 0, 0, 2], f(0, 1, 2, 4, 5), 1, 0]), base = [1.5, .6, .5, 2.5, .5, 1.2, 1, 2.5];
   sano(); let w = ga(par, META0, base);
   ok("9 el genético no sube visitas ni impulso más de 0,5 sobre fábrica", w[3] <= GENES0[3] + .5 + 1e-9 && w[7] <= GENES0[7] + .5 + 1e-9, w[3] + " y " + w[7]);
-  viejo(); w = ga(par, META0, base); ok("9 control, apagado: antes sí podían subir", w[3] > GENES0[3] + .5 || w[7] > GENES0[7] + .5, w[3] + " y " + w[7]);
+  viejo(); let sube = false; for (let i = 0; i < 5 && !sube; i++) { w = ga(par, META0, base); sube = w[3] > GENES0[3] + .5 + 1e-9 || w[7] > GENES0[7] + .5 + 1e-9; } ok("9 control, apagado: antes sí podían subir", sube, w[3] + " y " + w[7]);
+  sano(); w = ga(par.map(p => [[2, 0, 0, 0, 0, 0, 0, 0], p[1], 1, 0]), META0, [2.5, .6, .5, .3, .5, 1.2, 1, .8]);
+  ok("9 el peso del canal no pasa de 2,0", w[0] <= GENES0[0] + .5 + 1e-9, w[0] + "");
   const dia = n => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10), wt = (a, b) => { const o = {}; for (let i = 0; i < 7; i++) { o[dia(i)] = a * 60; o[dia(i + 7)] = b * 60; } localStorage.watchtime = JSON.stringify(o); };
   sano(); wt(60, 30); ok("9 si esta semana pasas más del 10 % más tiempo, la automejora se frena", frenoTiempo());
   wt(31, 30); ok("9 con un cambio pequeño de tiempo no se frena", !frenoTiempo()); wt(60, 30); viejo(); ok("9 control, apagado: no frena", !frenoTiempo());

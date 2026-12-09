@@ -741,7 +741,7 @@ const META0 = {sigma: .3, pm: .2, lambda: .01};
 const metaVecina = M => ({sigma: +Math.min(1, Math.max(.05, M.sigma * Math.exp((Math.random() - .5) * 1.4))).toFixed(3),
   pm: +Math.min(.6, Math.max(.05, M.pm + (Math.random() - .5) * .2)).toFixed(3), lambda: +Math.min(.05, Math.max(0, M.lambda * Math.exp((Math.random() - .5) * 1.4))).toFixed(4)});
 function ga(pairs, M, base) { // algoritmo genético: 32 juegos de pesos, 40 generaciones, torneo, cruce y mutación; los 2 mejores pasan tal cual
-  const rnd = Math.random, tope = i => sano() && (i === 3 || i === 7) ? GENES0[i] + .5 : 3, clamp = (x, i) => Math.min(tope(i), Math.max(i === 6 ? 1 : 0, x)), N = 32; // sano: los pesos de las visitas y del impulso nunca suben más de 0,5 sobre los de fábrica // el castigo al clickbait nunca baja del de fábrica
+  const rnd = Math.random, tope = i => sano() && (i === 0 || i === 3 || i === 7) ? GENES0[i] + .5 : 3, clamp = (x, i) => Math.min(tope(i), Math.max(i === 6 ? 1 : 0, x)), N = 32; // sano: los pesos de las visitas y del impulso nunca suben más de 0,5 sobre los de fábrica // el castigo al clickbait nunca baja del de fábrica
   const fit = w => accuracy(w, pairs) - M.lambda * w.reduce((s, x, i) => s + Math.abs(x - GENES0[i]), 0) / w.length;
   let pop = [GENES0, base.map(clamp)], ranked;
   while (pop.length < N) pop.push(GENES0.map((x, i) => clamp(x * (.3 + rnd() * 1.4), i)));
@@ -1267,7 +1267,7 @@ navigator.mediaCapabilities?.decodingInfo({type: "file", video: {contentType: 'v
   .then(r => { if (r.supported && r.powerEfficient) HQ = screen.height * devicePixelRatio > 1200 ? 2160 : 1440; }).catch(() => {});
 const next = () => window.NEXT && go("#/watch/" + window.NEXT);
 // --- Pausas conscientes: tras 3 vídeos seguidos sin tocar nada, o 25 Shorts, Brota se para y pregunta. Tu tiempo es tuyo: para ver mejor, no más ---
-let AUTON = 0, BYAUTO = false, SHORTN = 0, CONT = 0, SHORT0 = 0;
+let AUTON = 0, BYAUTO = false, SHORTN = 0, CONT = 0, SHORT0 = 0, CONT_T = 0;
 const pausas = () => WB().pausas !== false;
 const loopQ = id => sano() ? "" : `&loop=1&playlist=${id}`; // sano: un Short no se repite solo hasta que pases
 const larga = () => CONT >= 45 * 60; // 45 min de reproducción continua (cuenta tiempo, no clics)
@@ -2132,7 +2132,8 @@ function addWatchTime() { // solo cuenta tiempo reproduciéndose de verdad (el r
   if (SLEEPAT && Date.now() >= SLEEPAT) { SLEEPAT = SLEEPMIN = 0; P?.pause?.(); toast("Buenas noches: he pausado el vídeo"); }
   const t = P?.time?.(); if (t == null) return;
   if (lastT != null && t > lastT && t - lastT < 12) {
-    CONT += t - lastT;
+    if (Date.now() - CONT_T > 120e3) CONT = 0; // más de 2 min sin reproducir: ya no es seguido
+    CONT_T = Date.now(); CONT += t - lastT;
     const w = getWT(); w[today()] = (w[today()] || 0) + (t - lastT);
     try { localStorage.watchtime = JSON.stringify(Object.fromEntries(Object.keys(w).sort().slice(-30).map(k => [k, w[k]]))); } catch {}
   }
