@@ -33,7 +33,7 @@
 !/herramientas/medir.py
 !/herramientas/prueba_comunidades_canales.py
 !/herramientas/prueba_robustez.py
-!/herramientas/prueba_robustez.py
+!/herramientas/prueba_cuentas.py
 __pycache__/
 !/movil/
 /movil/src/brota/server.py
