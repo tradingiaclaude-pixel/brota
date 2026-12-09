@@ -1,6 +1,6 @@
 # Prueba de cuentas, lista de espera, estadísticas, panel y chat de Brota con dos usuarios simulados (sin Google ni datos reales)
 import json, os, sys, tempfile, threading, urllib.request, http.cookiejar
-sys.path.insert(0, r"C:\Users\User\Documents\Brota")
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import server
 
 server.HOME = tempfile.mkdtemp()
@@ -60,6 +60,6 @@ ok(r1["nuevo"] and not r2["nuevo"] and r2["puesto"] == 1, "lista de espera sin r
 ok(call(B, "/api/admin").get("http") == 403, "Beto no ve el panel")
 adm = call(A, "/api/admin")
 ok(len(adm["users"]) == 2 and len(adm["espera"]) == 1 and adm["en_linea"] == 2, "panel: usuarios, lista de espera y gente en línea")
-ok("stats" not in adm and call(N, "/api/v", {"p": "/"}).get("http") in (404, 405), "sin telemetría: el panel no trae visitas ni referencias (quitadas en 512e38b)")
+ok("stats" not in adm and all(call(N, r, {"p": "/"}).get("http") in (404, 405) for r in ("/api/v", "/api/telemetria", "/api/uso")), "sin telemetría: el panel no trae visitas ni referencias (quitadas en 512e38b)")
 call(A, "/api/logout", {}); ok(call(A, "/api/chat").get("http") == 401, "cerrar sesión")
 httpd.shutdown()
