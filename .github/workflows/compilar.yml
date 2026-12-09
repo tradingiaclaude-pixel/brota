@@ -59,7 +59,7 @@ jobs:
           java-version: "17"
       - name: Preparar
         run: |
-          python -m pip install --upgrade pip briefcase
+          python -m pip install --upgrade pip "briefcase==0.4.7"   # la 0.4.8 falla al compilar Android (colorOnPrimary)
           cp server.py index.html hoja.png logo.svg manifest.json inter.woff2 inter-OFL.txt movil/src/brota/
           cp LICENSE movil/
       - name: Compilar el APK (móviles y tabletas)
@@ -88,7 +88,7 @@ jobs:
           python-version: "3.12"
       - name: Preparar
         run: |
-          python -m pip install --upgrade pip briefcase
+          python -m pip install --upgrade pip "briefcase==0.4.7"   # la 0.4.8 falla al compilar Android (colorOnPrimary)
           cp server.py index.html hoja.png logo.svg manifest.json inter.woff2 inter-OFL.txt movil/src/brota/
           cp LICENSE movil/
       - name: Compilar para iPhone e iPad (simulador)
