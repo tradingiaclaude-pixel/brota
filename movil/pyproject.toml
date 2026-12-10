@@ -3,7 +3,7 @@
 [tool.briefcase]
 project_name = "Brota"
 bundle = "com.brota"
-version = "3.7.2"
+version = "3.7.3"
 url = "https://github.com/tradingiaclaude-pixel/brota"
 license = "MIT"
 license-files = ["LICENSE"]
