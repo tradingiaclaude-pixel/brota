@@ -160,8 +160,15 @@ os.makedirs(os.path.join(server.YTDIR, "9999.1.1"))
 ok(server._ytdlp_bajada() == "", "una yt-dlp bajada de otra versión (de antes de fijarla) se ignora")
 open(os.path.join(server.YTDIR, "actual.txt"), "w").write(server.YTDLP_FIJA)
 ok(server._ytdlp_bajada() == os.path.join(server.YTDIR, server.YTDLP_FIJA), "la fijada, con permiso, es la que se usa")
-guarda({"ytdlp_auto": True})
-ok(server._ytdlp_bajada() == "", "el permiso viejo («al día») no vale: hace falta el nuevo aviso")
+guarda({})
+ok(server._ytdlp_bajada() == os.path.join(server.YTDIR, server.YTDLP_FIJA), "quien ya tenía la fijada bajada de antes (sin decir que no) no la pierde")
+server.YT_EXTRA = server._ytdlp_bajada()
+ok(server.ytd_info()["auto"] is True, "y Ajustes la muestra como activada")
+server.YT_EXTRA = ""
+guarda({"ytdlp_ok": False})
+ok(server._ytdlp_bajada() == "", "apagado en Ajustes: vuelve la que trae Brota")
+guarda({"ytdlp_auto": False})
+ok(server._ytdlp_bajada() == "", "el «no» de antes («no mantener al día») se respeta")
 guarda({})
 server.yt_dlp = yt_real
 

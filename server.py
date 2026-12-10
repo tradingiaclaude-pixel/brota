@@ -29,8 +29,9 @@ YTDIR = os.path.join(HOME, "ytdlp")
 def _ytdlp_bajada():
     try:
         with open(os.path.join(HOME, "config.json"), encoding="utf-8") as f:
-            if json.load(f).get("ytdlp_ok") is not True:
-                return ""  # sin permiso en Ajustes: la que trae Brota
+            c = json.load(f)
+            if c.get("ytdlp_ok") is False or ("ytdlp_ok" not in c and c.get("ytdlp_auto") is False):
+                return ""  # lo apagaste en Ajustes: la que trae Brota. Si ya tenías la fijada bajada (de antes) y no dijiste que no, se sigue usando
     except (OSError, ValueError):
         pass
     try:
@@ -843,7 +844,7 @@ def ytdlp_version():
 
 
 def ytd_info():
-    return {"version": ytdlp_version(), "auto": cfg().get("ytdlp_ok") is True, "fija": YTDLP_FIJA, "nueva": YTD["nueva"], "bajada": bool(YT_EXTRA)}
+    return {"version": ytdlp_version(), "auto": cfg().get("ytdlp_ok") is True or ("ytdlp_ok" not in cfg() and bool(YT_EXTRA)), "fija": YTDLP_FIJA, "nueva": YTD["nueva"], "bajada": bool(YT_EXTRA)}
 
 
 def bajar_ytdlp():
