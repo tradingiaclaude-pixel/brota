@@ -74,7 +74,7 @@ components:
 
 # Brota: sistema de diseño (borrador)
 
-> **Estado:** borrador para revisión del CPO y del CTO. No está aplicado al repositorio. Los valores marcados como «observado» salen del código; los marcados como «pendiente» no existen todavía.
+> **Estado:** borrador para revisión del CPO y del CTO. Está en el repositorio como DESIGN.md; el código todavía no aplica todo lo que describe. Los valores marcados como «observado» salen del código; los marcados como «pendiente» no existen todavía.
 
 ## Overview
 
@@ -202,13 +202,13 @@ Los componentes se describen en el bloque YAML de arriba. **Pendiente:** no hay 
 ## Pendientes (resumen)
 
 1. Escala tipográfica completa y cómo expresar los `clamp()` de la web.
-2. Escala de espaciado: el CTO propone la base 4px (4, 8, 12, 16, 24, 32, 48); aprobada por Noé el 10/12.
+2. Escala de espaciado: el CTO propone la base 4px (4, 8, 12, 16, 24, 32, 48); falta el visto bueno de Noé.
 3. Unificar el texto secundario: `#98989d` en la app, `#a1a1a6` en la web.
 4. Color de error y de aviso.
 5. Texto de los botones verdes en la app (`on-primary`).
 6. Salida de movimiento (`surface-exit`) y nombres de las animaciones de la app.
 7. Carpeta `components/` y fichas enlazadas.
-8. Cerrado: origen de los azules y el amarillo (miniatura y pie decorativos), del radio de 9px (barras de progreso) y del Arial (los `input` sin regla de fuente, con `font: inherit` como propuesta), y del `#101010` (valor por defecto de los deslizadores). La escala de espaciado (pendiente 2) ya tiene propuesta del CTO; aprobada por Noé el 10/12.
+8. Cerrado: origen de los azules y el amarillo (miniatura y pie decorativos), del radio de 9px (barras de progreso) y del Arial (los `input` sin regla de fuente, con `font: inherit` como propuesta), y del `#101010` (valor por defecto de los deslizadores). La escala de espaciado (pendiente 2) ya tiene propuesta del CTO; falta el visto bueno de Noé.
 
 ## Comprobación sobre la web publicada
 
