@@ -72,6 +72,14 @@ jobs:
           path: salida/*
 
   android:
+    # dos APK: el normal (móviles y tabletas ARM, arm64) y la edición Tablet/Chromebook (solo x86_64, para equipos con procesador Intel)
+    strategy:
+      fail-fast: false
+      max-parallel: 1  # de uno en uno: dos compilaciones a la vez hacían que Maven Central contestara 429 (demasiadas peticiones)
+      matrix:
+        include:
+          - {abi: arm64-v8a, apk: Brota-Android.apk, artefacto: Brota-Android}
+          - {abi: x86_64, apk: Brota-Android-Tablet-Chromebook.apk, artefacto: Brota-Android-Tablet-Chromebook}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -87,7 +95,9 @@ jobs:
           python -m pip install --upgrade pip "briefcase==0.4.7"   # la 0.4.8 falla al compilar Android (colorOnPrimary)
           cp server.py index.html hoja.png logo.svg manifest.json inter.woff2 inter-OFL.txt movil/src/brota/
           cp LICENSE movil/
-      - name: Compilar el APK (móviles y tabletas)
+      - name: Elegir la arquitectura del APK (${{ matrix.abi }})
+        run: sed -i 's/"arm64-v8a"/"${{ matrix.abi }}"/' movil/pyproject.toml && grep -n 'abiFilters.add' movil/pyproject.toml
+      - name: Compilar el APK (${{ matrix.apk }})
         working-directory: movil
         env:
           ANDROID_HOME: ""        # que Briefcase use su propio SDK: pide una versión concreta de las herramientas
@@ -96,13 +106,34 @@ jobs:
           yes | briefcase create android   # «yes»: acepta las licencias del SDK de Android de Google (aceptadas por el autor el 29/11/2026)
           briefcase build android --no-input
           briefcase package android -p debug-apk --no-input
-          mkdir -p ../salida && find . -name "*.apk" -path "*dist*" -exec cp {} ../salida/Brota-Android.apk \;
-          echo "ABI dentro del APK:"; unzip -l ../salida/Brota-Android.apk | grep -o 'lib/[^/]*/' | sort | uniq -c
+          mkdir -p ../salida && find . -name "*.apk" -path "*dist*" -exec cp {} ../salida/${{ matrix.apk }} \;
+          echo "ABI dentro del APK:"; unzip -l ../salida/${{ matrix.apk }} | grep -o 'lib/[^/]*/' | sort | uniq -c
           ls -la ../salida
       - uses: actions/upload-artifact@v4
         with:
-          name: Brota-Android
+          name: ${{ matrix.artefacto }}
           path: salida/*.apk
+
+  probar-android-x86:  # la edición Tablet/Chromebook se instala y arranca de verdad en un emulador Android x86_64
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4  # trae herramientas/probar-emulador.sh
+      - uses: actions/download-artifact@v4
+        with:
+          name: Brota-Android-Tablet-Chromebook
+          path: apk
+      - name: Activar KVM (emulador rápido)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          script: bash herramientas/probar-emulador.sh apk/Brota-Android-Tablet-Chromebook.apk
 
   ios:  # desactivado (08/12/2026): Noé no usa iPhone; se reactiva quitando la línea «if: false»
     if: false
@@ -147,5 +178,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -la salida
-          for f in Brota.exe Brota-Linux.tar.gz Brota-Linux.deb Brota-Android.apk; do test -f "salida/$f" || { echo "falta $f"; exit 1; }; done
+          for f in Brota.exe Brota-Linux.tar.gz Brota-Linux.deb Brota-Android.apk Brota-Android-Tablet-Chromebook.apk; do test -f "salida/$f" || { echo "falta $f"; exit 1; }; done
           gh release create "$GITHUB_REF_NAME" salida/* --repo "$GITHUB_REPOSITORY" --title "Brota ${GITHUB_REF_NAME#v}" --generate-notes
