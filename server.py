@@ -22,13 +22,15 @@ def carpeta_datos():  # donde viven tus datos en cada sistema
 
 HOME = os.environ.get("BROTA_HOME") or (carpeta_datos() if FROZEN else os.path.dirname(os.path.abspath(__file__)))  # datos del usuario (en desarrollo, junto al código; en Android, la carpeta privada de la app)
 os.makedirs(HOME, exist_ok=True)
-# yt-dlp: dentro de Brota.exe va incluido; si Brota ya bajó una más nueva (ver actualizar_ytdlp), se usa esa; en desarrollo, si no hay ninguna, el programa yt-dlp
+# yt-dlp: dentro de Brota.exe va incluido. Solo si la persona lo permite en Ajustes, Brota baja ESTA versión concreta (no «la última»): así nada se instala sin que se sepa cuál es.
+# Para subirla: cambiar las dos líneas de abajo, probar y publicar una versión de Brota.
+YTDLP_FIJA, EJS_FIJA = "2026.12.6", "0.9.0"
 YTDIR = os.path.join(HOME, "ytdlp")
 def _ytdlp_bajada():
     try:
         with open(os.path.join(HOME, "config.json"), encoding="utf-8") as f:
-            if json.load(f).get("ytdlp_auto") is False:
-                return ""  # actualizar apagado: la que trae Brota
+            if json.load(f).get("ytdlp_ok") is not True:
+                return ""  # sin permiso en Ajustes: la que trae Brota
     except (OSError, ValueError):
         pass
     try:
@@ -36,7 +38,7 @@ def _ytdlp_bajada():
             v = f.read().strip()
     except OSError:
         return ""
-    return os.path.join(YTDIR, v) if re.match(r"^[\d.]+$", v) and os.path.isdir(os.path.join(YTDIR, v)) else ""
+    return os.path.join(YTDIR, v) if v == YTDLP_FIJA and os.path.isdir(os.path.join(YTDIR, v)) else ""  # solo la versión fijada; una bajada de otra época se ignora
 YT_EXTRA = _ytdlp_bajada()
 if YT_EXTRA:
     import importlib.machinery
@@ -841,23 +843,21 @@ def ytdlp_version():
 
 
 def ytd_info():
-    return {"version": ytdlp_version(), "auto": cfg().get("ytdlp_auto", True) is not False, "nueva": YTD["nueva"], "bajada": bool(YT_EXTRA)}
+    return {"version": ytdlp_version(), "auto": cfg().get("ytdlp_ok") is True, "fija": YTDLP_FIJA, "nueva": YTD["nueva"], "bajada": bool(YT_EXTRA)}
 
 
 def bajar_ytdlp():
-    """Si en PyPI hay una yt-dlp más nueva que la que usa Brota, baja yt-dlp y yt-dlp-ejs (comprobando su huella SHA-256)
-    a la carpeta de datos. Entra la próxima vez que se abra Brota; si no arrancara, Brota vuelve sola a la que trae."""
-    if yt_dlp is None or not cfg().get("ytdlp_auto", True):
-        return
-    ultima = leer_json("https://pypi.org/pypi/yt-dlp/json")["info"]["version"]
-    if not re.match(r"^[\d.]+$", ultima) or _ver(ultima) <= _ver(ytdlp_version()) or os.path.isdir(os.path.join(YTDIR, ultima)):
-        return
+    """Si la persona lo ha permitido en Ajustes y la yt-dlp que usa Brota es más vieja que la fijada (YTDLP_FIJA), baja esa versión
+    y yt-dlp-ejs a la carpeta de datos (comprobando su huella SHA-256). Entra la próxima vez que se abra Brota; si no arrancara, Brota vuelve sola a la que trae."""
+    ultima = YTDLP_FIJA
+    if yt_dlp is None or cfg().get("ytdlp_ok") is not True or _ver(ultima) <= _ver(ytdlp_version()) or os.path.isdir(os.path.join(YTDIR, ultima)):
+        return  # sin permiso, o ya está: ni siquiera se llama a internet
     tmp = os.path.join(YTDIR, ultima + ".tmp")
     shutil.rmtree(tmp, ignore_errors=True)
     os.makedirs(tmp)
     try:
-        for pkg in ("yt-dlp", "yt-dlp-ejs"):
-            whl = next(f for f in leer_json(f"https://pypi.org/pypi/{pkg}/json")["urls"] if f["packagetype"] == "bdist_wheel" and f["filename"].endswith("-py3-none-any.whl"))
+        for pkg, ver in (("yt-dlp", YTDLP_FIJA), ("yt-dlp-ejs", EJS_FIJA)):
+            whl = next(f for f in leer_json(f"https://pypi.org/pypi/{pkg}/{ver}/json")["urls"] if f["packagetype"] == "bdist_wheel" and f["filename"].endswith("-py3-none-any.whl"))
             tope = 60 << 20
             with urlopen(Request(whl["url"], headers={"User-Agent": "Brota"}), timeout=120) as r:
                 data = r.read(tope + 1)
@@ -1293,7 +1293,7 @@ class Handler(SimpleHTTPRequestHandler):
                 if self.guest():
                     return self.send_error(403)
                 with DB_LOCK:
-                    jsave("config.json", {**cfg(), "ytdlp_auto": bool(s.get("auto"))})
+                    jsave("config.json", {**cfg(), "ytdlp_ok": bool(s.get("auto"))})
                 if s.get("auto"):
                     threading.Thread(target=bajar_callado, daemon=True).start()
                 return self.json(ytd_info())
