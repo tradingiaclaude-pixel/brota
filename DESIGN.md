@@ -129,7 +129,7 @@ La app declara primero `"SF Pro Text"` y `-apple-system`. En un Mac se verá San
 - **Columna lateral:** 240px en la app (`--side`).
 - **Márgenes de la web:** `clamp(20px, 2.6vw, 36px)` (`--m`). No se puede escribir como token hasta resolver el `clamp()`.
 - **Espacios entre elementos:** los valores que más aparecen son 6, 8, 10, 12, 14 y 16px. Los tokens `spacing` de arriba son una propuesta a partir de esos valores.
-- **Escala base 4px: 4, 8, 12, 16, 24, 32, 48 (aprobada por Noé el 10/12).** Regla: el código nuevo usa solo esa escala. Los 6, 10 y 14 de la app se consideran heredados y se tocan al editar cada pantalla, sin migración masiva. En la web, 36 y 22 pasarían a 32 y 24 en el próximo retoque; los `clamp()` se quedan. **Cerrado:** decidido por Noé. Alternativa descartada: la escala de la app (6, 8, 10, 12, 14, 16), con más valores sueltos.
+- **Escala base 4px: 4, 8, 12, 16, 24, 32, 48 (aprobada por Noé el 10/12/2026).** Regla: el código nuevo usa solo esa escala. Los 6, 10 y 14 de la app se consideran heredados y se tocan al editar cada pantalla, sin migración masiva. En la web, 36 y 22 pasarían a 32 y 24 en el próximo retoque; los `clamp()` se quedan. **Cerrado:** decidido por Noé. Alternativa descartada: la escala de la app (6, 8, 10, 12, 14, 16), con más valores sueltos.
 - **Puntos de corte de la app:** 600, 700, 900, 1000, 1100 y 1200px. **Pendiente:** documentar qué cambia en cada uno.
 - **Puntos de corte de la web:** 860px.
 
@@ -202,13 +202,13 @@ Los componentes se describen en el bloque YAML de arriba. **Pendiente:** no hay 
 ## Pendientes (resumen)
 
 1. Escala tipográfica completa y cómo expresar los `clamp()` de la web.
-2. Cerrado: escala de espaciado de base 4px (4, 8, 12, 16, 24, 32, 48); aprobada por Noé el 10/12.
+2. Cerrado: escala de espaciado de base 4px (4, 8, 12, 16, 24, 32, 48); aprobada por Noé el 10/12/2026.
 3. Unificar el texto secundario: `#98989d` en la app, `#a1a1a6` en la web.
 4. Color de error y de aviso.
 5. Texto de los botones verdes en la app (`on-primary`).
 6. Salida de movimiento (`surface-exit`) y nombres de las animaciones de la app.
 7. Carpeta `components/` y fichas enlazadas.
-8. Cerrado: origen de los azules y el amarillo (miniatura y pie decorativos), del radio de 9px (barras de progreso) y del Arial (los `input` sin regla de fuente, con `font: inherit` como propuesta), y del `#101010` (valor por defecto de los deslizadores). La escala de espaciado (pendiente 2) ya tiene propuesta del CTO; aprobada por Noé el 10/12.
+8. Cerrado: origen de los azules y el amarillo (miniatura y pie decorativos), del radio de 9px (barras de progreso) y del Arial (los `input` sin regla de fuente, con `font: inherit` como propuesta), y del `#101010` (valor por defecto de los deslizadores). La escala de espaciado (pendiente 2) ya tiene propuesta del CTO; aprobada por Noé el 10/12/2026.
 
 ## Comprobación sobre la web publicada
 
