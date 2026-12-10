@@ -1,5 +1,5 @@
 """Brota (antes Open YouTube): servidor local. Saca todo de YouTube con yt-dlp (sin clave de API ni anuncios) y sirve index.html."""
-import base64, hashlib, hmac, io, ipaddress, json, os, re, secrets, shutil, socket, subprocess, sys, threading, time, zipfile
+import base64, gzip, hashlib, hmac, io, ipaddress, json, os, re, secrets, shutil, socket, subprocess, sys, threading, time, zipfile
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
@@ -130,6 +130,21 @@ def backup(name, keep=7):  # la primera vez que se guarda cada día, una copia d
     old = sorted(f for f in os.listdir(folder) if re.fullmatch(re.escape(base) + r"-\d{4}-\d\d-\d\d\.json", f))
     for f in old[:-keep]:
         os.remove(os.path.join(folder, f))
+
+
+_PAGINA = {}
+def pagina_index():
+    """(bytes, bytes en gzip, ETag) de index.html; se rehace solo si el archivo cambia."""
+    try:
+        ruta = os.path.join(BASE, "index.html")
+        mt = os.stat(ruta).st_mtime_ns
+        if _PAGINA.get("mt") != mt:
+            with open(ruta, "rb") as f:
+                crudo = f.read()
+            _PAGINA.update(mt=mt, v=(crudo, gzip.compress(crudo, 6, mtime=0), '"' + hashlib.sha1(crudo).hexdigest()[:20] + '"'))
+        return _PAGINA["v"]
+    except OSError:
+        return None
 
 
 def cfg():  # config.json en la carpeta de datos: {"google_client_id": "...", "admins": ["correo@..."]}; el ID de cliente no es secreto
@@ -1111,12 +1126,36 @@ class Handler(SimpleHTTPRequestHandler):
             return self.json({"error": str(e) if not self.guest() else "Algo ha fallado. Prueba otra vez."}, 500)  # a un invitado, sin rutas ni detalles del equipo
         if url.path not in STATIC:
             return self.send_error(404)
+        if url.path in ("/", "/index.html"):
+            return self.pagina()
         return super().do_GET()
 
     def do_HEAD(self):
-        if urlparse(self.path).path not in STATIC:
+        path = urlparse(self.path).path
+        if path not in STATIC:
             return self.send_error(404)
+        if path in ("/", "/index.html"):
+            return self.pagina(False)
         return super().do_HEAD()
+
+    def pagina(self, cuerpo=True):
+        """index.html (800 KB): con ETag, así el navegador no la vuelve a bajar si no ha cambiado (304), y comprimida en gzip si la acepta."""
+        pg = pagina_index()
+        if not pg:
+            return self.send_error(404)
+        crudo, gz, etag = pg
+        if self.headers.get("If-None-Match") == etag:
+            self.send_response(304); self.send_header("ETag", etag); self.end_headers()
+            return
+        usar = "gzip" in (self.headers.get("Accept-Encoding") or "").lower()
+        datos = gz if usar else crudo
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8"); self.send_header("ETag", etag); self.send_header("Vary", "Accept-Encoding")
+        if usar:
+            self.send_header("Content-Encoding", "gzip")
+        self.send_header("Content-Length", len(datos)); self.end_headers()
+        if cuerpo:
+            self.wfile.write(datos)
 
     def host_ok(self):  # contra el «DNS rebinding»: solo se contesta a quien llama a Brota por su nombre
         h, port = (self.headers.get("Host") or "").lower(), self.server.server_address[1]

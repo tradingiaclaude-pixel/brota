@@ -210,5 +210,18 @@ server.SUBIDAS["v1.mp4"] = {"sub": "9", "estado": "listo"}
 cod = post("/api/canalb", {"video": {"archivo": "v1.mp4", "title": "Hola"}})
 ok(cod == 400 and not os.path.exists(os.path.join(server.HOME, "media", "suelta.jpg")), "sin canal: «Crea antes tu canal» y la miniatura sacada se borra")
 
+# --- la página principal: gzip, ETag y 304 ---
+import gzip as _gz
+orig = open(os.path.join(server.BASE, "index.html"), "rb").read()
+cod, cab, cuerpo = pide("/", {"Accept-Encoding": "gzip"})
+ok(cod == 200 and cab["Content-Encoding"] == "gzip" and _gz.decompress(cuerpo) == orig and len(cuerpo) < len(orig) // 2, "index.html se sirve en gzip, idéntica al descomprimirla y mucho más pequeña")
+cod, cab2, cuerpo = pide("/")
+ok(cod == 200 and cab2.get("Content-Encoding") is None and cuerpo == orig, "sin Accept-Encoding se sirve tal cual")
+cod, cab3, cuerpo = pide("/", {"If-None-Match": cab["ETag"], "Accept-Encoding": "gzip"})
+ok(cod == 304 and cuerpo == b"", "con el mismo ETag contesta 304 sin cuerpo")
+cod, _, cuerpo = pide("/index.html", {"If-None-Match": '"otro"'})
+ok(cod == 200 and cuerpo == orig, "con otro ETag manda la página entera")
+ok(cab["Cache-Control"] == "no-cache" and cab["Vary"] == "Accept-Encoding", "sigue con no-cache (pregunta siempre) y Vary")
+
 print("\nTodo bien" if not fallos else f"\n{len(fallos)} fallo(s)")
 sys.exit(1 if fallos else 0)
