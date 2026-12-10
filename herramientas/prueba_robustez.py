@@ -122,28 +122,56 @@ ok(pide(u, {"Sec-Fetch-Site": "same-origin"})[0] == 200, "/api/fed pedido por la
 ok(pide(u)[0] == 200, "/api/fed pedido por una herramienta local (sin cabecera): 200")
 ok(pide("/api/fed?u=http://a/b/c", {"Sec-Fetch-Site": "same-origin"})[0] == 400, "una dirección que no es de otro Brota: 400")
 
-# --- yt-dlp a medias: la carpeta temporal no se queda y se explica por qué no se instala ---
-if server.yt_dlp is None:
-    print("--  yt-dlp no está como módulo en este equipo: se salta la prueba de bajar_ytdlp")
-else:
-    server.YTDIR = os.path.join(server.HOME, "ytdlp"); os.makedirs(server.YTDIR)
-    class Resp:
-        def __init__(s, n): s.n = n
-        def read(s, k): return b"x" * min(k, s.n)
-        def __enter__(s): return s
-        def __exit__(s, *a): pass
-    def pypi(url, *a, **k):
-        if "yt-dlp/json" in url and "ejs" not in url:
-            return {"info": {"version": "9999.1.1"}, "urls": [{"packagetype": "bdist_wheel", "filename": "yt_dlp-9999-py3-none-any.whl", "url": "http://x/w", "digests": {"sha256": "0" * 64}}]}
-        return {"urls": [{"packagetype": "bdist_wheel", "filename": "yt_dlp_ejs-1-py3-none-any.whl", "url": "http://x/e", "digests": {"sha256": "0" * 64}}]}
-    server.leer_json = pypi
-    for tam, texto in ((1 << 20, "huella"), (61 << 20, "pesa más")):
-        server.urlopen = lambda *a, tam=tam, **k: Resp(tam)
-        try:
-            server.bajar_ytdlp(); error = ""
-        except Exception as e:
-            error = str(e)
-        ok(texto in error and os.listdir(server.YTDIR) == [], f"yt-dlp {'con huella mala' if texto == 'huella' else 'demasiado grande'}: no se instala, se explica y no queda carpeta a medias")
+# --- yt-dlp: versión fija, encendida de fábrica y apagable en Ajustes; a medias no deja nada y apagada ni se llama a internet ---
+import types
+yt_real = server.yt_dlp
+server.yt_dlp = types.SimpleNamespace(version=types.SimpleNamespace(__version__="2020.1.1"))  # una más vieja que la fijada, sin depender de tenerla instalada
+server.YTDIR = os.path.join(server.HOME, "ytdlp"); os.makedirs(server.YTDIR)
+class Resp:
+    def __init__(s, n): s.n = n
+    def read(s, k): return b"x" * min(k, s.n)
+    def __enter__(s): return s
+    def __exit__(s, *a): pass
+pedidas_pypi = []
+def pypi(url, *a, **k):
+    pedidas_pypi.append(url)
+    return {"urls": [{"packagetype": "bdist_wheel", "filename": "x-1-py3-none-any.whl", "url": "http://x/w", "digests": {"sha256": "0" * 64}}]}
+server.leer_json = pypi
+cfgp = os.path.join(server.HOME, "config.json")
+guarda = lambda d: json.dump(d, open(cfgp, "w"))
+guarda({"ytdlp_ok": False})
+server.bajar_ytdlp()
+ok(pedidas_pypi == [], "apagado en Ajustes, yt-dlp no se baja ni se llama a PyPI")
+ok(server.ytd_info()["auto"] is False and server.ytd_info()["fija"] == server.YTDLP_FIJA, "Ajustes: apagado se ve apagado, con la versión fija a la vista")
+guarda({})
+ok(server.ytd_info()["auto"] is True, "Ajustes: de fábrica (sin tocar nada) está encendido")
+for tam, texto in ((1 << 20, "huella"), (61 << 20, "pesa más")):
+    server.urlopen = lambda *a, tam=tam, **k: Resp(tam)
+    try:
+        server.bajar_ytdlp(); error = ""
+    except Exception as e:
+        error = str(e)
+    ok(texto in error and os.listdir(server.YTDIR) == [], f"yt-dlp {'con huella mala' if texto == 'huella' else 'demasiado grande'}: no se instala, se explica y no queda carpeta a medias")
+ok(pedidas_pypi[0].endswith(f"/yt-dlp/{server.YTDLP_FIJA}/json"), "encendido de fábrica pide justo la versión fijada de yt-dlp, no «la última»")
+os.makedirs(os.path.join(server.YTDIR, server.YTDLP_FIJA))
+pedidas_pypi.clear(); server.bajar_ytdlp()
+ok(pedidas_pypi == [], "si la versión fijada ya está bajada, no se vuelve a llamar a internet")
+open(os.path.join(server.YTDIR, "actual.txt"), "w").write("9999.1.1")
+os.makedirs(os.path.join(server.YTDIR, "9999.1.1"))
+ok(server._ytdlp_bajada() == "", "una yt-dlp bajada de otra versión (de antes de fijarla) se ignora")
+open(os.path.join(server.YTDIR, "actual.txt"), "w").write(server.YTDLP_FIJA)
+ok(server._ytdlp_bajada() == os.path.join(server.YTDIR, server.YTDLP_FIJA), "la fijada, encendido de fábrica, es la que se usa")
+guarda({})
+ok(server._ytdlp_bajada() == os.path.join(server.YTDIR, server.YTDLP_FIJA), "quien ya tenía la fijada bajada de antes (sin decir que no) no la pierde")
+server.YT_EXTRA = server._ytdlp_bajada()
+ok(server.ytd_info()["auto"] is True, "y Ajustes la muestra como activada")
+server.YT_EXTRA = ""
+guarda({"ytdlp_ok": False})
+ok(server._ytdlp_bajada() == "", "apagado en Ajustes: vuelve la que trae Brota")
+guarda({"ytdlp_auto": False})
+ok(server._ytdlp_bajada() == "", "el «no» de antes («no mantener al día») se respeta")
+guarda({})
+server.yt_dlp = yt_real
 
 # --- Calidad normal tras fallar la alta: se reutiliza la extracción ---
 llamadas = []
