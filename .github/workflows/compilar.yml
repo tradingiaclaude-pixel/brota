@@ -51,6 +51,7 @@ jobs:
     # dos APK: el normal (móviles y tabletas ARM, arm64) y la edición Tablet/Chromebook (solo x86_64, para equipos con procesador Intel)
     strategy:
       fail-fast: false
+      max-parallel: 1  # de uno en uno: dos compilaciones a la vez hacían que Maven Central contestara 429 (demasiadas peticiones)
       matrix:
         include:
           - {abi: arm64-v8a, apk: Brota-Android.apk, artefacto: Brota-Android}
