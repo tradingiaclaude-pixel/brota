@@ -58,10 +58,10 @@ jobs:
               apt-get update -qq >/dev/null && apt-get install -y -qq curl >/dev/null
               apt-get install -y -qq /s/Brota-Linux.deb >/dev/null
               command -v brota && dpkg -s brota | grep -E "^(Status|Version)"
-              (BROTA_PORT=8190 BROTA_HOME=/tmp/bh brota >/tmp/b.log 2>&1 &)
-              ok=0; for i in $(seq 1 40); do curl -fs http://127.0.0.1:8190/api/config >/dev/null && ok=1 && break; sleep 1; done
+              (BROTA_HOME=/tmp/bh brota >/tmp/b.log 2>&1 &)
+              ok=0; for i in $(seq 1 40); do curl -fs http://127.0.0.1:8090/api/config >/dev/null && ok=1 && break; sleep 1; done
               [ "$ok" = 1 ] || { cat /tmp/b.log; exit 1; }
-              curl -fs -H "Accept-Encoding: gzip" -o /dev/null -w "pagina %{http_code} %{size_download} bytes\n" http://127.0.0.1:8190/
+              curl -fs -H "Accept-Encoding: gzip" -o /dev/null -w "pagina %{http_code} %{size_download} bytes\n" http://127.0.0.1:8090/
               apt-get remove -y -qq brota >/dev/null; [ ! -e /opt/brota/Brota ] && echo "quitado bien"
             '
           done
