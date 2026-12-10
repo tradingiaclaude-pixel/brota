@@ -96,6 +96,20 @@ server.buscar = lambda *a, **k: []
 server.GUEST_HITS.clear()
 codigos = [pide("/api/search?q=a")[0] for _ in range(42)]
 ok(codigos[:40] == [200] * 40 and codigos[40:] == [429, 429], "un invitado puede hacer 40 búsquedas por minuto; la 41 recibe «demasiadas»")
+# invitado que escribe: chat, comunidades y muro tienen tope (60 por minuto); la 61 recibe 429 aunque aún no tenga cuenta
+def escribe(path):
+    try:
+        return urllib.request.urlopen(urllib.request.Request(B + path, data=b"{}", headers={"Content-Type": "application/json"})).status
+    except urllib.error.HTTPError as e:
+        return e.code
+server.GUEST_HITS.clear()
+cods = [escribe("/api/muro") for _ in range(62)]
+ok(429 not in cods[:60] and cods[60:] == [429, 429], "un invitado que escribe: 60 por minuto en el muro; la 61 recibe «demasiadas»")
+ok(escribe("/api/chat") == 429 and escribe("/api/comunidad") == 429, "el tope de escritura vale igual para chat y comunidades")
+server.GUEST_HITS.clear()
+hs = [threading.Thread(target=lambda: [server.guest_cupo("w:x", 50) for _ in range(20)]) for _ in range(10)]
+[h.start() for h in hs]; [h.join() for h in hs]
+ok(len(server.GUEST_HITS["w:x"]) == 50, "con muchos hilos a la vez el tope no se cuela: 200 intentos, 50 pasan")
 server.Handler.guest = lambda self: False
 server.GUEST_HITS.clear()
 ok(all(pide("/api/search?q=a")[0] == 200 for _ in range(45)), "el dueño del Brota no tiene tope")
@@ -147,6 +161,26 @@ ok(s == 302 and len(llamadas) == 1, "si lo único que hay es una lista m3u8 (no 
 llamadas.clear()
 s, cab, _ = pide("/api/stream?id=jNQXAC9IVRw")
 ok(s == 302 and len(llamadas) == 1, "sin &h= (oyente de audio, vistas previas) el camino de siempre no cambia")
+
+# --- canal: si el vídeo no entra (no hay canal), la miniatura que se sacó con ffmpeg no se queda suelta en media/ ---
+import http.cookiejar
+json.dump({"google_client_id": "prueba"}, open(os.path.join(server.HOME, "config.json"), "w"))
+server.google_user = lambda c: {"sub": "9", "email": "z@x.com", "name": "Zoe", "picture": ""}
+op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+def post(path, body):
+    try:
+        return op.open(urllib.request.Request(B + path, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})).status
+    except urllib.error.HTTPError as e:
+        return e.code
+post("/api/login", {"credential": "x"})
+os.makedirs(os.path.join(server.HOME, "media"), exist_ok=True)
+def falsa_miniatura(video):
+    open(os.path.join(server.HOME, "media", "suelta.jpg"), "wb").write(b"x")
+    return "suelta.jpg"
+server.poster_ffmpeg, server.FFMPEG = falsa_miniatura, "ffmpeg"
+server.SUBIDAS["v1.mp4"] = {"sub": "9", "estado": "listo"}
+cod = post("/api/canalb", {"video": {"archivo": "v1.mp4", "title": "Hola"}})
+ok(cod == 400 and not os.path.exists(os.path.join(server.HOME, "media", "suelta.jpg")), "sin canal: «Crea antes tu canal» y la miniatura sacada se borra")
 
 print("\nTodo bien" if not fallos else f"\n{len(fallos)} fallo(s)")
 sys.exit(1 if fallos else 0)
