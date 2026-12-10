@@ -73,17 +73,17 @@ section{position:relative}
 .live .field{position:sticky;top:0;height:100svh;background:var(--s1);display:grid;place-items:center;padding:var(--m)}
 .why{width:min(440px,100%);background:var(--s2);border-radius:22px;padding:28px 26px 22px;color:var(--ink)}
 .why .vid{display:flex;gap:14px;align-items:center;margin-bottom:20px}
-.why .th{flex:none;width:96px;aspect-ratio:16/9;border-radius:8px;background:#0b3d5c;position:relative;overflow:hidden}
-.why .th i{position:absolute;inset:auto 0 0;height:46%;background:#1d6f9a;border-radius:60% 60% 0 0/40% 40% 0 0}
+.why .th{flex:none;width:96px;aspect-ratio:16/9;border-radius:8px;background:var(--s2);position:relative;overflow:hidden}
+.why .th i{position:absolute;inset:auto 0 0;height:46%;background:#1f7a35;border-radius:60% 60% 0 0/40% 40% 0 0}
 .why .th b{position:absolute;left:5px;top:4px;font-size:13px;line-height:1.2;font-weight:650;background:rgb(0 0 0/.6);padding:1px 6px;border-radius:5px}
 .why h3{font-size:var(--t-say);letter-spacing:-.02em;line-height:1.15;margin-bottom:4px}
 .why .vt{font-size:var(--t-body);font-weight:600;line-height:1.3}.why .vc{font-size:var(--t-small);color:var(--muted)}
 .why .row{display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:center;padding:9px 0}
 .why .row span{font-size:var(--t-small)}.why .row b{font-size:var(--t-small);font-variant-numeric:tabular-nums;color:var(--accent);min-width:7ch;text-align:right}
-.why .row b.neg{color:#ff9f0a}
+.why .row b.neg{color:#fca5a5}
 .why .bar{grid-column:1/-1;height:6px;border-radius:999px;background:var(--s3);overflow:hidden}
 .why .bar i{display:block;height:100%;background:var(--accent);border-radius:999px;transform-origin:0 50%;transition:transform .45s var(--ease)}
-.why .bar i.neg{background:#ff9f0a}
+.why .bar i.neg{background:#fca5a5}
 .why .foot{font-size:var(--t-small);color:var(--muted);margin-top:14px;line-height:1.45}
 .live .read{padding:12vh var(--m) 12vh clamp(24px,5vw,80px);max-width:calc(44ch + 160px)}
 .live h2{font-size:var(--t-head);letter-spacing:-.035em;line-height:1.05}
@@ -129,6 +129,9 @@ input[type=range]{width:100%;accent-color:var(--accent);height:32px;cursor:point
 .inst li::before{content:counter(p);display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--accent);color:var(--on-accent);font-weight:700}
 .inst li b{display:block;font-size:var(--t-say);letter-spacing:-.015em;line-height:1.25;margin-bottom:4px}
 .inst .os .quiet{margin-top:18px;max-width:52ch}
+.inst .dis .seg{margin-bottom:26px}
+.inst li code:not(.cmd){padding:1px 7px;border-radius:6px;background:var(--s3);font:500 .92em ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.cmd{display:block;margin-top:10px;padding:10px 14px;border-radius:12px;background:var(--s3);font:500 .92em/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-x:auto;white-space:pre;user-select:all}
 
 /* Preguntas como texto de lectura */
 .faq{display:grid;grid-template-columns:3fr 9fr;gap:var(--m);padding:0 var(--m)}
@@ -147,7 +150,7 @@ footer{display:grid;grid-template-columns:1fr 1fr}
 footer .flag{min-height:440px}
 footer .flag{display:flex;flex-direction:column;justify-content:flex-end}
 footer .flag .st{flex:1;display:flex}
-footer .flag .st i{flex:1}footer .flag .st i:nth-child(1){background:#fff}footer .flag .st i:nth-child(2){background:#0768a9}footer .flag .st i:nth-child(3){background:#ffcc00}
+footer .flag .st i{flex:1}footer .flag .st i:nth-child(1){background:#fff}footer .flag .st i:nth-child(2){background:var(--s3)}footer .flag .st i:nth-child(3){background:var(--accent)}
 footer .flag p{background:var(--s1);padding:22px var(--m);font-size:var(--t-say);font-weight:650;letter-spacing:-.01em}
 footer .menu{background:var(--s1);padding:80px var(--m) 32px clamp(24px,6vw,96px);display:flex;flex-direction:column}
 footer .wm{display:flex;align-items:center;gap:10px;font-weight:700;font-size:var(--t-say);letter-spacing:-.03em;margin-bottom:46px}
@@ -317,14 +320,36 @@ footer .legal{max-width:60ch;margin-top:auto;padding-top:48px;font-size:var(--t-
       </ol>
       <a class="btn" href="https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Android.apk"><span class="es">Descargar para Android</span><span class="en">Download for Android</span></a>
       <p class="quiet"><span class="es">El móvil pregunta porque Brota no está en Google Play.</span><span class="en">Your phone asks because Brota isn't on Google Play.</span></p>
+      <p class="quiet"><span class="es"><b>¿Cuál bajo?</b> Móvil, o tableta o Chromebook con procesador ARM: el normal (el botón verde). Tableta o Chromebook con procesador Intel: la <a href="https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Android-Tablet-Chromebook.apk">edición Tablet/Chromebook</a>.</span><span class="en"><b>Which one?</b> Phone, or tablet or Chromebook with an ARM processor: the regular one (the green button). Tablet or Chromebook with an Intel processor: the <a href="https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Android-Tablet-Chromebook.apk">Tablet/Chromebook edition</a>.</span></p>
     </div>
     <div class="os" data-os="lin">
-      <ol>
-        <li><span><b class="es">Descarga Brota.</b><b class="en">Download Brota.</b><span class="es">Se baja un archivo llamado Brota-Linux.tar.gz.</span><span class="en">You get a file called Brota-Linux.tar.gz.</span></span></li>
-        <li><span><b class="es">Descomprímelo.</b><b class="en">Extract it.</b><span class="es">Clic derecho sobre el archivo y «Extraer aquí». Sale un programa llamado Brota.</span><span class="en">Right-click the file and choose “Extract here”. A program called Brota appears.</span></span></li>
-        <li><span><b class="es">Abre Brota con doble clic.</b><b class="en">Double-click Brota.</b><span class="es">Si no arranca, clic derecho, Propiedades, y marca «Permitir ejecutar como programa».</span><span class="en">If it won't start, right-click, Properties, and tick “Allow executing as program”.</span></span></li>
-      </ol>
-      <a class="btn" href="https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Linux.tar.gz"><span class="es">Descargar para Linux</span><span class="en">Download for Linux</span></a>
+      <div class="seg" id="distros" role="group" aria-label="Distribución"><button type="button" aria-pressed="true" data-d="ubu">Ubuntu</button><button type="button" aria-pressed="false" data-d="mint">Linux Mint</button><button type="button" aria-pressed="false" data-d="deb">Debian</button></div>
+      <div class="dis" data-d="ubu">
+        <p class="quiet"><span class="es">Ubuntu 22.04 o posterior. El mismo paquete sirve en las tres: Ubuntu, Linux Mint y Debian.</span><span class="en">Ubuntu 22.04 o posterior. The same package works on all three: Ubuntu, Linux Mint and Debian.</span></p>
+        <ol>
+        <li><span><b class="es">Descarga el paquete.</b><b class="en">Download the package.</b><span class="es">Pulsa el botón verde de abajo. Se baja un archivo llamado Brota-Linux.deb a tu carpeta Descargas.</span><span class="en">Click the green button below. A file called Brota-Linux.deb lands in your Downloads folder.</span></span></li>
+        <li><span><b class="es">Instálalo.</b><b class="en">Install it.</b><span class="es">Doble clic sobre el archivo y pulsa «Instalar». Si no se abre ningún instalador, abre una terminal (Ctrl+Alt+T) y copia estas dos líneas:<code class="cmd">cd ~/Descargas<br>sudo apt install ./Brota-Linux.deb</code> Pide tu contraseña de este ordenador: es normal, instalar programas la necesita.</span><span class="en">Double-click the file and press “Install”. If no installer opens, open a terminal (Ctrl+Alt+T) and copy these two lines:<code class="cmd">cd ~/Downloads<br>sudo apt install ./Brota-Linux.deb</code> It asks for your computer password: that's normal, installing programs needs it.</span></span></li>
+        <li><span><b class="es">Ábrelo.</b><b class="en">Open it.</b><span class="es">Busca «Brota» en el menú de aplicaciones, o escribe <code>brota</code> en una terminal. Se abre en tu navegador: si tienes uno (Firefox, Chrome…), no hace falta instalar nada más.</span><span class="en">Look for “Brota” in the applications menu, or type <code>brota</code> in a terminal. It opens in your browser: if you have one (Firefox, Chrome…), you don't need to install anything else.</span></span></li>
+        </ol>
+      </div>
+      <div class="dis" data-d="mint">
+        <p class="quiet"><span class="es">Linux Mint 21 o posterior. El mismo paquete sirve en las tres: Ubuntu, Linux Mint y Debian.</span><span class="en">Linux Mint 21 o posterior. The same package works on all three: Ubuntu, Linux Mint and Debian.</span></p>
+        <ol>
+        <li><span><b class="es">Descarga el paquete.</b><b class="en">Download the package.</b><span class="es">Pulsa el botón verde de abajo. Se baja un archivo llamado Brota-Linux.deb a tu carpeta Descargas.</span><span class="en">Click the green button below. A file called Brota-Linux.deb lands in your Downloads folder.</span></span></li>
+        <li><span><b class="es">Instálalo.</b><b class="en">Install it.</b><span class="es">Doble clic sobre el archivo y pulsa «Instalar». Si no se abre ningún instalador, abre una terminal (Ctrl+Alt+T) y copia estas dos líneas:<code class="cmd">cd ~/Descargas<br>sudo apt install ./Brota-Linux.deb</code> Pide tu contraseña de este ordenador: es normal, instalar programas la necesita.</span><span class="en">Double-click the file and press “Install”. If no installer opens, open a terminal (Ctrl+Alt+T) and copy these two lines:<code class="cmd">cd ~/Downloads<br>sudo apt install ./Brota-Linux.deb</code> It asks for your computer password: that's normal, installing programs needs it.</span></span></li>
+        <li><span><b class="es">Ábrelo.</b><b class="en">Open it.</b><span class="es">Busca «Brota» en el menú de aplicaciones, o escribe <code>brota</code> en una terminal. Se abre en tu navegador: si tienes uno (Firefox, Chrome…), no hace falta instalar nada más.</span><span class="en">Look for “Brota” in the applications menu, or type <code>brota</code> in a terminal. It opens in your browser: if you have one (Firefox, Chrome…), you don't need to install anything else.</span></span></li>
+        </ol>
+      </div>
+      <div class="dis" data-d="deb">
+        <p class="quiet"><span class="es">Debian 12 o posterior. El mismo paquete sirve en las tres: Ubuntu, Linux Mint y Debian.</span><span class="en">Debian 12 o posterior. The same package works on all three: Ubuntu, Linux Mint and Debian.</span></p>
+        <ol>
+        <li><span><b class="es">Descarga el paquete.</b><b class="en">Download the package.</b><span class="es">Pulsa el botón verde de abajo. Se baja un archivo llamado Brota-Linux.deb a tu carpeta Descargas.</span><span class="en">Click the green button below. A file called Brota-Linux.deb lands in your Downloads folder.</span></span></li>
+        <li><span><b class="es">Instálalo.</b><b class="en">Install it.</b><span class="es">En Debian el doble clic no siempre abre un instalador. Abre una terminal y copia estas dos líneas:<code class="cmd">cd ~/Descargas<br>sudo apt install ./Brota-Linux.deb</code> Pide tu contraseña de este ordenador: es normal, instalar programas la necesita.</span><span class="en">On Debian a double-click doesn't always open an installer. Open a terminal and copy these two lines:<code class="cmd">cd ~/Downloads<br>sudo apt install ./Brota-Linux.deb</code> It asks for your computer password: that's normal, installing programs needs it.</span></span></li>
+        <li><span><b class="es">Ábrelo.</b><b class="en">Open it.</b><span class="es">Busca «Brota» en el menú de aplicaciones, o escribe <code>brota</code> en una terminal. Se abre en tu navegador: si tienes uno (Firefox, Chrome…), no hace falta instalar nada más.</span><span class="en">Look for “Brota” in the applications menu, or type <code>brota</code> in a terminal. It opens in your browser: if you have one (Firefox, Chrome…), you don't need to install anything else.</span></span></li>
+        </ol>
+      </div>
+      <a class="btn" href="https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Linux.deb"><span class="es">Descargar para Linux (.deb)</span><span class="en">Download for Linux (.deb)</span></a>
+      <p class="quiet"><span class="es">Solo para ordenadores de 64 bits (no sirve en una Raspberry Pi). ¿Usas otra distribución, como Fedora o Arch? Baja <a href="https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Linux.tar.gz">Brota-Linux.tar.gz</a>, extráelo y abre el programa Brota (si no arranca: clic derecho, Propiedades, «Permitir ejecutar como programa»).</span><span class="en">For 64-bit computers only (it won't work on a Raspberry Pi). Using another distribution, like Fedora or Arch? Download <a href="https://github.com/tradingiaclaude-pixel/brota/releases/latest/download/Brota-Linux.tar.gz">Brota-Linux.tar.gz</a>, extract it and open the Brota program (if it won't start: right-click, Properties, “Allow executing as program”).</span></p>
     </div>
     <div class="os" data-os="nada" hidden>
       <p class="lead"><b class="es">De momento no hay versión para tu aparato.</b><b class="en">There's no version for your device yet.</b> <span class="es">Brota funciona en Windows, Linux y Android. Si tienes un ordenador con Windows o un móvil Android, elígelo arriba y sigue los pasos.</span><span class="en">Brota works on Windows, Linux and Android. If you have a Windows computer or an Android phone, pick it above and follow the steps.</span></p>
@@ -413,6 +438,10 @@ document.getElementById("irbajar").href = sinVersion ? "#instalar" : so[1] ? R +
 const aparatos = [...document.querySelectorAll("#aparatos button")], guias = [...document.querySelectorAll(".inst .os")];
 const elige = os => { aparatos.forEach(b => b.setAttribute("aria-pressed", b.dataset.os === os)); guias.forEach(g => g.hidden = g.dataset.os !== os); };
 aparatos.forEach(b => b.onclick = () => elige(b.dataset.os));
+const distros = [...document.querySelectorAll("#distros button")], pasos = [...document.querySelectorAll(".dis")];
+const eligeD = d => { distros.forEach(b => b.setAttribute("aria-pressed", b.dataset.d === d)); pasos.forEach(g => g.hidden = g.dataset.d !== d); };
+distros.forEach(b => b.onclick = () => eligeD(b.dataset.d));
+eligeD("ubu"); // el navegador solo dice «Linux»: se empieza por Ubuntu y se puede cambiar
 elige(so[2]);
 
 // Pantallas de verdad: cada nombre enseña su captura

@@ -15,6 +15,7 @@ colors:
   primary-deep: "#1f7a35"
   primary-light: "#63e68a"
   on-primary: "#00230b"
+  error: "#fca5a5"
 typography:
   body-md:
     fontFamily: Inter
@@ -109,7 +110,7 @@ La paleta es casi toda neutra negra y gris, con un único verde de sistema para 
 | `#00230b` sobre `#30d158` | 8.34:1 | texto de botón verde |
 | `#98989d` sobre `#1c1c1e` | 5.93:1 | texto secundario sobre superficie (cumple AA) |
 
-**Pendiente:** color de error y de aviso. En el código solo aparece `#ff9f0a` dos veces, sin nombre de uso; no se puede afirmar que sea el color de error.
+**Error (`#fca5a5`):** decisión de Noé (10/12/2026): los valores negativos de la web usan el mismo rojo de error que la app. Es el único rojo de error que declara la app (`.pcomp .count.low`, el contador al límite). El `#cc0000` de la etiqueta «en directo» no es de error. La app lo usa también en sus valores negativos (`.xrow .n.neg` y el gráfico de la red neuronal; ya en la app desde la PR #28, antes `#ff9f0a` y `#d97a06`), así web y app se ven igual. **Pendiente:** el color de aviso (`.aviso` sigue en `#ff9f0a`).
 
 ## Typography
 
@@ -204,7 +205,7 @@ Los componentes se describen en el bloque YAML de arriba. **Pendiente:** no hay 
 1. Escala tipográfica completa y cómo expresar los `clamp()` de la web.
 2. Cerrado: escala de espaciado de base 4px (4, 8, 12, 16, 24, 32, 48); aprobada por Noé el 10/12/2026.
 3. Unificar el texto secundario: `#98989d` en la app, `#a1a1a6` en la web.
-4. Color de error y de aviso.
+4. Color de aviso (el de error ya es `#fca5a5`, en web y app).
 5. Texto de los botones verdes en la app (`on-primary`).
 6. Salida de movimiento (`surface-exit`) y nombres de las animaciones de la app.
 7. Carpeta `components/` y fichas enlazadas.
@@ -217,10 +218,11 @@ Los componentes se describen en el bloque YAML de arriba. **Pendiente:** no hay 
 - **Colores:** `#f5f5f7`, `#a1a1a6`, `#00230b`, `#30d158`, `#1c1c1e`, `#3a3a3c` y `#2c2c2e` aparecen tal cual. Aparecen también `#76767c` (6 veces), `#101010`, `#ffffff` y, con 1 uso cada uno, `#ffcc00` y tres azules (`#0768a9`, `#0b3d5c`, `#1d6f9a`).
 
 **Origen (comprobado en `docs/index.html`):**
-- `#0b3d5c` y `#1d6f9a`: la miniatura ilustrada de la sección «por qué» (`.why .th`, líneas 76-77). Son colores de la ilustración, no tokens del sistema.
+- **Actualizado (decisión de Noé, 10/12/2026):** ya no hay azules ni amarillo en la web. La miniatura de «por qué» usa `surface-raised` (fondo) y `primary-deep` (colina); la franja del pie usa blanco, `surface-high` y `primary`. Lo que sigue describe el estado anterior.
+- `#0b3d5c` y `#1d6f9a`: la miniatura ilustrada de la sección «por qué» (`.why .th`, líneas 76-77). Eran colores de la ilustración, no tokens del sistema.
 - `#0768a9`, `#ffcc00` y `#ffffff`: la franja de tres bandas del pie (`footer .flag .st`, línea 149). Es un elemento decorativo sin uso documentado en el código; no lo convierto en token.
 - `#76767c`: el color de los títulos de pantalla inactivos (`.screens li button`, línea 62).
-- `#ff9f0a` (no aparece en la lista de la herramienta): el color de los valores negativos en la web (líneas 83 y 86). Coincide con el amarillo-naranja de la app ya anotado en «Color de error y de aviso».
+- `#ff9f0a` (no aparece en la lista de la herramienta): era el color de los valores negativos en la web (líneas 83 y 86); ahora es `error` (`#fca5a5`).
 - `#101010` y `#ffffff` de los deslizadores: **son valores por defecto del navegador, no de la marca.** Comprobado en la web publicada: `input#explore` e `input#fresh` (los dos deslizadores) tienen color de texto `rgb(16,16,16)` y fondo `rgb(255,255,255)`, que son los que pone el navegador a un `input` sin estilo. No los incluyo en la paleta.
 - **Tipografía:** Inter con pesos 400, 600, 650 y 700. Tamaños: 13, 14, 17, 24, 47.52 y 158.4px. Los dos últimos coinciden con los `clamp()` del código a 1440px.
 - **Arial a 13.33px (comprobado en la web publicada):** son los tres `input` de la página (`input#explore`, `input#fresh` e `input#red`, el interruptor). Ninguno tiene regla de fuente, así que el navegador les pone su fuente y tamaño por defecto. **Corrección:** antes sospechaba del botón de idioma (`#lang`); la comprobación lo descarta, porque no usa Arial. **Aplicado en la PR #18:** `font: inherit` en los `input` de `docs/index.html`. No es un cambio de diseño.
