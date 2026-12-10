@@ -119,6 +119,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      - uses: actions/checkout@v4  # trae herramientas/probar-emulador.sh
       - uses: actions/download-artifact@v4
         with:
           name: Brota-Android-Tablet-Chromebook
