@@ -935,9 +935,15 @@ def image(u, guardar=True):
 
 GUEST_SEM = threading.BoundedSemaphore(6)  # búsquedas y fichas que invitados piden a YouTube a la vez; el resto espera un poco o recibe «ocupado»
 GUEST_HITS = {}  # dirección del invitado → cuándo pidió lo caro (último minuto)
+GUEST_LOCK = threading.Lock()  # los hilos del servidor comparten GUEST_HITS: sin candado, dos peticiones a la vez podían colarse
 
 
 def guest_cupo(ip, tope):  # un invitado no puede tirar de YouTube sin freno desde el Brota de otra persona
+    with GUEST_LOCK:
+        return _cupo(ip, tope)
+
+
+def _cupo(ip, tope):
     ahora = time.time()
     h = [t for t in GUEST_HITS.get(ip, []) if ahora - t < 60]
     if len(h) >= tope:
@@ -1258,6 +1264,8 @@ class Handler(SimpleHTTPRequestHandler):
                         l.append({"email": u["email"], "name": u["name"], "t": int(time.time() * 1000), "plus": bool(s.get("plus"))})
                         jsave("espera.json", l)
                 return self.json({"ok": True, "nuevo": nuevo, "name": u["name"], "puesto": next(i for i, x in enumerate(l) if x["email"] == u["email"]) + 1})
+            if path in ("/api/comunidad", "/api/chat", "/api/muro") and self.guest() and not guest_cupo("w:" + self.client_address[0], 60):  # escribir tiene tope: nadie llena el disco de otro
+                return self.json({"error": "Vas muy deprisa. Espera un minuto."}, 429)
             if path == "/api/comunidad":
                 return self.comunidad(s)
             if path == "/api/canalb":
@@ -1576,51 +1584,56 @@ class Handler(SimpleHTTPRequestHandler):
                 sacada = poster_ffmpeg(os.path.join(HOME, "videos", str(v0["archivo"])))
             except (OSError, subprocess.SubprocessError):
                 pass
-        with DB_LOCK:
-            db, users = jload("canales_brota.json", {}), jload("usuarios.json", {})
-            if s is not None:
-                mio = db.get(yo)
-                if isinstance(s.get("crear"), dict):  # crear o cambiar tu canal
-                    name = re.sub(r"\s+", " ", str(s["crear"].get("name", ""))).strip()[:60]
-                    if not name:
-                        raise ValueError("Ponle un nombre a tu canal")
-                    db[yo] = {**(mio or {"t": now, "videos": [], "subs": {}}), "name": name, "desc": str(s["crear"].get("desc", "")).strip()[:1000],
-                              "publico": bool(s["crear"].get("publico"))}  # público: se puede seguir desde otros Brota
-                elif isinstance(s.get("video"), dict):  # poner en tu canal un vídeo que acabas de subir
-                    v = s["video"]
-                    archivo = str(v.get("archivo", ""))
-                    if not mio:
-                        raise ValueError("Crea antes tu canal")
-                    if SUBIDAS.get(archivo, {}).get("sub") != yo:
-                        raise ValueError("Ese vídeo no lo has subido tú")
-                    titulo = re.sub(r"\s+", " ", str(v.get("title", ""))).strip()[:100]
-                    if not titulo:
-                        raise ValueError("Ponle un título al vídeo")
-                    poster = self.save_media(v["poster"], "img") if v.get("poster") else ""
-                    poster = poster or sacada
-                    mio["videos"].append({"id": archivo.split(".")[0], "archivo": archivo, "title": titulo, "desc": str(v.get("desc", "")).strip()[:5000],
-                                          "poster": poster, "dur": min(max(int(v.get("dur") or 0), 0), 86400), "t": now, "vistas": 0,
-                                          "estado": SUBIDAS[archivo].get("estado", "listo")})
-                    SUBIDAS[archivo]["en_canal"] = True
-                elif "borrar" in s:  # borrar un vídeo tuyo: también sus archivos
-                    v = next((x for x in (mio or {}).get("videos", []) if x["id"] == s["borrar"]), None)
-                    if v:
-                        mio["videos"].remove(v)
-                        quitar += [os.path.join(HOME, "videos", v["archivo"]), os.path.join(HOME, "media", v["poster"]) if v.get("poster") else ""]
-                elif "suscribir" in s:  # suscribirse o dejarlo
-                    ch = db.get(str(s["suscribir"]))
-                    if not ch or s["suscribir"] == yo:
-                        raise ValueError("Ese canal no existe")
-                    subs = ch.setdefault("subs", {})
-                    subs.pop(yo) if yo in subs else subs.__setitem__(yo, now)
-                elif isinstance(s.get("visto"), list) and len(s["visto"]) == 2:  # una visita más
-                    v = next((x for x in db.get(str(s["visto"][0]), {}).get("videos", []) if x["id"] == s["visto"][1]), None)
-                    if v:
-                        v["vistas"] += 1
-                else:
-                    raise ValueError("No sé qué hacer con eso")
-                jsave("canales_brota.json", db)
-            out = [canal_publico(k, ch, users, yo) for k, ch in db.items() if not cid or k == cid]
+        try:
+            with DB_LOCK:
+                db, users = jload("canales_brota.json", {}), jload("usuarios.json", {})
+                if s is not None:
+                    mio = db.get(yo)
+                    if isinstance(s.get("crear"), dict):  # crear o cambiar tu canal
+                        name = re.sub(r"\s+", " ", str(s["crear"].get("name", ""))).strip()[:60]
+                        if not name:
+                            raise ValueError("Ponle un nombre a tu canal")
+                        db[yo] = {**(mio or {"t": now, "videos": [], "subs": {}}), "name": name, "desc": str(s["crear"].get("desc", "")).strip()[:1000],
+                                  "publico": bool(s["crear"].get("publico"))}  # público: se puede seguir desde otros Brota
+                    elif isinstance(s.get("video"), dict):  # poner en tu canal un vídeo que acabas de subir
+                        v = s["video"]
+                        archivo = str(v.get("archivo", ""))
+                        if not mio:
+                            raise ValueError("Crea antes tu canal")
+                        if SUBIDAS.get(archivo, {}).get("sub") != yo:
+                            raise ValueError("Ese vídeo no lo has subido tú")
+                        titulo = re.sub(r"\s+", " ", str(v.get("title", ""))).strip()[:100]
+                        if not titulo:
+                            raise ValueError("Ponle un título al vídeo")
+                        poster = self.save_media(v["poster"], "img") if v.get("poster") else ""
+                        poster = poster or sacada
+                        mio["videos"].append({"id": archivo.split(".")[0], "archivo": archivo, "title": titulo, "desc": str(v.get("desc", "")).strip()[:5000],
+                                              "poster": poster, "dur": min(max(int(v.get("dur") or 0), 0), 86400), "t": now, "vistas": 0,
+                                              "estado": SUBIDAS[archivo].get("estado", "listo")})
+                        SUBIDAS[archivo]["en_canal"] = True
+                    elif "borrar" in s:  # borrar un vídeo tuyo: también sus archivos
+                        v = next((x for x in (mio or {}).get("videos", []) if x["id"] == s["borrar"]), None)
+                        if v:
+                            mio["videos"].remove(v)
+                            quitar += [os.path.join(HOME, "videos", v["archivo"]), os.path.join(HOME, "media", v["poster"]) if v.get("poster") else ""]
+                    elif "suscribir" in s:  # suscribirse o dejarlo
+                        ch = db.get(str(s["suscribir"]))
+                        if not ch or s["suscribir"] == yo:
+                            raise ValueError("Ese canal no existe")
+                        subs = ch.setdefault("subs", {})
+                        subs.pop(yo) if yo in subs else subs.__setitem__(yo, now)
+                    elif isinstance(s.get("visto"), list) and len(s["visto"]) == 2:  # una visita más
+                        v = next((x for x in db.get(str(s["visto"][0]), {}).get("videos", []) if x["id"] == s["visto"][1]), None)
+                        if v:
+                            v["vistas"] += 1
+                    else:
+                        raise ValueError("No sé qué hacer con eso")
+                    jsave("canales_brota.json", db)
+                out = [canal_publico(k, ch, users, yo) for k, ch in db.items() if not cid or k == cid]
+        except ValueError:
+            if sacada and os.path.isfile(os.path.join(HOME, "media", sacada)):
+                os.remove(os.path.join(HOME, "media", sacada))  # si el vídeo no entra en el canal, la miniatura que se sacó no se queda suelta
+            raise
         for f in quitar:
             if f and os.path.isfile(f):
                 os.remove(f)
