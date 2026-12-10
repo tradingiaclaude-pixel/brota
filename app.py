@@ -106,7 +106,7 @@ def abrir():
 if __name__ == "__main__":
     if WINDOWS and "--desinstalar" in sys.argv:
         desinstalar()
-    elif WINDOWS and getattr(sys, "frozen", False) and os.path.normcase(sys.executable) != os.path.normcase(EXE_DESTINO):
+    elif WINDOWS and getattr(sys, "frozen", False) and os.path.normcase(sys.executable) != os.path.normcase(EXE_DESTINO) and not os.environ.get("BROTA_SIN_INSTALAR"):
         instalar()  # primer arranque desde Descargas o desde dist: se instala y abre la copia instalada
     else:
         abrir()

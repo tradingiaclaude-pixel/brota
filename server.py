@@ -8,7 +8,7 @@ from urllib.parse import urlparse, parse_qs, quote
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-PORT = 8090
+PORT = int(os.environ.get("BROTA_PORT") or 8090)  # BROTA_PORT: para probar un Brota.exe nuevo sin tocar el instalado
 YTDLP = shutil.which("yt-dlp") or os.path.expanduser("~/.local/bin/yt-dlp" + (".exe" if os.name == "nt" else ""))
 FROZEN = getattr(sys, "frozen", False)
 BASE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))  # index.html e iconos (dentro del .exe)
