@@ -208,7 +208,7 @@ Los componentes se describen en el bloque YAML de arriba. **Pendiente:** no hay 
 5. Texto de los botones verdes en la app (`on-primary`).
 6. Salida de movimiento (`surface-exit`) y nombres de las animaciones de la app.
 7. Carpeta `components/` y fichas enlazadas.
-8. Cerrado: origen de los azules y el amarillo (miniatura y pie decorativos), del radio de 9px (barras de progreso) y del Arial (los `input` sin regla de fuente, con `font: inherit` como propuesta), y del `#101010` (valor por defecto de los deslizadores). La escala de espaciado (pendiente 2) ya tiene propuesta del CTO; aprobada por Noé el 10/12/2026.
+8. Cerrado: origen de los azules y el amarillo (miniatura y pie decorativos), del radio de 9px (barras de progreso) y del Arial (los `input` sin regla de fuente, con `font: inherit` ya aplicado en la PR #18), y del `#101010` (valor por defecto de los deslizadores). La escala de espaciado (pendiente 2) ya tiene propuesta del CTO; aprobada por Noé el 10/12/2026.
 
 ## Comprobación sobre la web publicada
 
@@ -223,7 +223,7 @@ Los componentes se describen en el bloque YAML de arriba. **Pendiente:** no hay 
 - `#ff9f0a` (no aparece en la lista de la herramienta): el color de los valores negativos en la web (líneas 83 y 86). Coincide con el amarillo-naranja de la app ya anotado en «Color de error y de aviso».
 - `#101010` y `#ffffff` de los deslizadores: **son valores por defecto del navegador, no de la marca.** Comprobado en la web publicada: `input#explore` e `input#fresh` (los dos deslizadores) tienen color de texto `rgb(16,16,16)` y fondo `rgb(255,255,255)`, que son los que pone el navegador a un `input` sin estilo. No los incluyo en la paleta.
 - **Tipografía:** Inter con pesos 400, 600, 650 y 700. Tamaños: 13, 14, 17, 24, 47.52 y 158.4px. Los dos últimos coinciden con los `clamp()` del código a 1440px.
-- **Arial a 13.33px (comprobado en la web publicada):** son los tres `input` de la página (`input#explore`, `input#fresh` e `input#red`, el interruptor). Ninguno tiene regla de fuente, así que el navegador les pone su fuente y tamaño por defecto. **Corrección:** antes sospechaba del botón de idioma (`#lang`); la comprobación lo descarta, porque no usa Arial. **Propuesta para el CTO:** poner `font: inherit` en los `input` de `docs/index.html`. No es un cambio de diseño; lo aplicaría el CTO en una PR si Noé lo aprueba.
+- **Arial a 13.33px (comprobado en la web publicada):** son los tres `input` de la página (`input#explore`, `input#fresh` e `input#red`, el interruptor). Ninguno tiene regla de fuente, así que el navegador les pone su fuente y tamaño por defecto. **Corrección:** antes sospechaba del botón de idioma (`#lang`); la comprobación lo descarta, porque no usa Arial. **Aplicado en la PR #18:** `font: inherit` en los `input` de `docs/index.html`. No es un cambio de diseño.
 - **Espaciados (comprobado en la web publicada, 1440px):** 38 valores distintos en márgenes, rellenos y separaciones. Los más repetidos son 4px (44 veces), 36px (28), 16px (24), 10px (20), 22px (18), 48px (18) y 12px (9). Varios valores son fracciones calculadas por `clamp()` (por ejemplo 60.84px o 87.744px), así que no son una escala. La lista coincide en gran parte con la de la app (6, 8, 10, 12, 14, 16px), pero no es igual.
 - **Radios:** 999px (12 veces), 9px (10 veces), 14px (7 veces), 10px (3 veces), 99px, 8px, 5px, 22px y 26px.
 - **Sombras y bordes:** ninguno en la web publicada.
