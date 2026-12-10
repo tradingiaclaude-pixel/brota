@@ -1630,7 +1630,7 @@ class Handler(SimpleHTTPRequestHandler):
                         raise ValueError("No sé qué hacer con eso")
                     jsave("canales_brota.json", db)
                 out = [canal_publico(k, ch, users, yo) for k, ch in db.items() if not cid or k == cid]
-        except Exception:
+        except ValueError:
             if sacada and os.path.isfile(os.path.join(HOME, "media", sacada)):
                 os.remove(os.path.join(HOME, "media", sacada))  # si el vídeo no entra en el canal, la miniatura que se sacó no se queda suelta
             raise
