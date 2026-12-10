@@ -132,16 +132,7 @@ jobs:
           api-level: 30
           arch: x86_64
           target: google_apis
-          script: |
-            adb install -r apk/Brota-Android-Tablet-Chromebook.apk
-            PKG=$(adb shell pm list packages | tr -d '\r' | sed -n 's/^package:\(com\.brota.*\)/\1/p' | head -1)
-            echo "paquete: $PKG"; test -n "$PKG"
-            adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1
-            adb forward tcp:8090 tcp:8090
-            ok=0; for i in $(seq 1 60); do curl -fs http://127.0.0.1:8090/api/config >/dev/null && ok=1 && break; sleep 2; done
-            adb logcat -d | grep -i -E "brota|python|AndroidRuntime" | tail -30
-            test "$ok" = 1 && echo "Brota arrancó en el emulador x86_64" && curl -s http://127.0.0.1:8090/api/config | head -c 300
-            test "$ok" = 1
+          script: bash herramientas/probar-emulador.sh apk/Brota-Android-Tablet-Chromebook.apk
 
   ios:  # desactivado (08/12/2026): Noé no usa iPhone; se reactiva quitando la línea «if: false»
     if: false

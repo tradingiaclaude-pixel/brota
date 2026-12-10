@@ -49,3 +49,4 @@ __pycache__/
 /movil/LICENSE
 /movil/build/
 /movil/dist/
+!/herramientas/probar-emulador.sh
