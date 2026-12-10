@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]  # macOS desactivado (08/12/2026): Noé no usa Mac; se reactiva añadiendo macos-latest
+        os: [windows-latest, ubuntu-22.04]  # Linux en la 22.04 (glibc 2.35) a propósito: lo compilado ahí también arranca en Debian 12 y Linux Mint 21; macOS desactivado (08/12/2026): Noé no usa Mac; se reactiva añadiendo macos-latest
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -33,7 +33,8 @@ jobs:
           else SEP=":"; ICONO=hoja.png; EXTRA="--onefile"; fi
           pyinstaller --noconfirm --windowed --name Brota --icon "$ICONO" $EXTRA \
             --add-data "index.html${SEP}." --add-data "manifest.json${SEP}." --add-data "hoja.png${SEP}." --add-data "inter.woff2${SEP}." --add-data "inter-OFL.txt${SEP}." \
-            --collect-submodules yt_dlp --collect-all yt_dlp_ejs app.py
+            --collect-submodules yt_dlp --collect-all yt_dlp_ejs \
+            --exclude-module setuptools --exclude-module pkg_resources --exclude-module _distutils_hack --exclude-module pydoc_data app.py
       - name: Empaquetar
         shell: bash
         run: |
@@ -41,6 +42,30 @@ jobs:
           if [ "$RUNNER_OS" = "Windows" ]; then cp dist/Brota.exe salida/
           elif [ "$RUNNER_OS" = "macOS" ]; then ditto -c -k --keepParent dist/Brota.app salida/Brota-macOS.zip
           else tar -czf salida/Brota-Linux.tar.gz -C dist Brota; fi
+      - name: Hacer el paquete .deb (Ubuntu, Linux Mint y Debian)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          VERSION=$(sed -n 's/^VERSION = "\(.*\)"/\1/p' server.py | head -1)
+          herramientas/hacer-deb.sh "${VERSION:-0}" dist/Brota salida
+      - name: Probar el .deb instalándolo en Debian 12 y 13 y Ubuntu 22.04 y 24.04
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          for img in debian:12 debian:13 ubuntu:22.04 ubuntu:24.04; do
+            echo "== $img"
+            docker run --rm -v "$PWD/salida:/s:ro" "$img" bash -c '
+              set -e
+              apt-get update -qq >/dev/null && apt-get install -y -qq curl >/dev/null
+              apt-get install -y -qq /s/Brota-Linux.deb >/dev/null
+              command -v brota && dpkg -s brota | grep -E "^(Status|Version)"
+              (BROTA_HOME=/tmp/bh brota >/tmp/b.log 2>&1 &)
+              ok=0; for i in $(seq 1 40); do curl -fs http://127.0.0.1:8090/api/config >/dev/null && ok=1 && break; sleep 1; done
+              [ "$ok" = 1 ] || { cat /tmp/b.log; exit 1; }
+              curl -fs -H "Accept-Encoding: gzip" -o /dev/null -w "pagina %{http_code} %{size_download} bytes\n" http://127.0.0.1:8090/
+              apt-get remove -y -qq brota >/dev/null; [ ! -e /opt/brota/Brota ] && echo "quitado bien"
+            '
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: Brota-${{ runner.os }}
@@ -72,6 +97,7 @@ jobs:
           briefcase build android --no-input
           briefcase package android -p debug-apk --no-input
           mkdir -p ../salida && find . -name "*.apk" -path "*dist*" -exec cp {} ../salida/Brota-Android.apk \;
+          echo "ABI dentro del APK:"; unzip -l ../salida/Brota-Android.apk | grep -o 'lib/[^/]*/' | sort | uniq -c
           ls -la ../salida
       - uses: actions/upload-artifact@v4
         with:
@@ -121,5 +147,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -la salida
-          for f in Brota.exe Brota-Linux.tar.gz Brota-Android.apk; do test -f "salida/$f" || { echo "falta $f"; exit 1; }; done
+          for f in Brota.exe Brota-Linux.tar.gz Brota-Linux.deb Brota-Android.apk; do test -f "salida/$f" || { echo "falta $f"; exit 1; }; done
           gh release create "$GITHUB_REF_NAME" salida/* --repo "$GITHUB_REPOSITORY" --title "Brota ${GITHUB_REF_NAME#v}" --generate-notes

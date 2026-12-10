@@ -19,6 +19,13 @@ requires = ["yt-dlp"]
 requires = ["toga-android"]
 # la vista web abre Brota en http://localhost dentro del propio móvil o tableta
 android_manifest_application_attrs_extra_content = 'android:usesCleartextTraffic="true"'
+# solo arm64 (móviles y tabletas actuales): quita la copia x86_64, que solo sirve en emuladores, y deja el APK casi a la mitad
+build_gradle_extra_content = """
+android.defaultConfig.ndk {
+    abiFilters.clear()
+    abiFilters.add("arm64-v8a")
+}
+"""
 
 [tool.briefcase.app.brota.iOS]
 requires = ["toga-iOS"]
