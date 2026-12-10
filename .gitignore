@@ -36,6 +36,7 @@
 !/herramientas/prueba_comunidades_canales.py
 !/herramientas/prueba_robustez.py
 !/herramientas/prueba_cuentas.py
+!/herramientas/prueba_importar_subs.py
 !/herramientas/prueba_sano.js
 !/herramientas/hacer-deb.sh
 __pycache__/

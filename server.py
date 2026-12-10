@@ -1,5 +1,5 @@
 """Brota (antes Open YouTube): servidor local. Saca todo de YouTube con yt-dlp (sin clave de API ni anuncios) y sirve index.html."""
-import base64, gzip, hashlib, hmac, io, ipaddress, json, os, re, secrets, shutil, socket, subprocess, sys, threading, time, zipfile
+import base64, csv, gzip, hashlib, hmac, io, ipaddress, json, os, re, secrets, shutil, socket, subprocess, sys, threading, time, zipfile
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
@@ -73,6 +73,10 @@ NOTA = os.path.expanduser("~/Documents/Nexo - Memoria/01 Notas/Brota - lo que ve
 EMPTY = {"history": [], "liked": [], "blocked": [], "interests": "", "subs": [], "later": [], "hidden": [], "skips": [], "knobs": {}, "wb": {}, "insights": {}, "lists": [], "shown": [], "genes": {}, "rev": 0, "claude": False, "reglas": [], "prueba": None, "cursos": {}, "fed": []}
 VID = re.compile(r"^[\w-]{11}$")
 CHAN = re.compile(r"^(UC[\w-]{22}|@[\w.\-]{1,100})$")
+ID_CANAL = re.compile(r"^UC[\w-]{22}$")  # el id de un canal de YouTube, tal como sale en el subscriptions.csv de Google Takeout
+SUBS_MAX, CSV_MAX_BYTES, CSV_MAX_FILAS = 3000, 2 << 20, 5000  # Brota guarda hasta 3.000 canales; el archivo, 2 MB y 5.000 filas como mucho
+MSG_CSV_NO = "Este archivo no es el subscriptions.csv de Google Takeout. Pruébalo otra vez."
+MSG_CSV_GRANDE = "Este archivo es demasiado grande. El máximo es 2 MB o 5.000 canales."
 DB_LOCK = threading.Lock()  # ponytail: un candado para todos los archivos JSON; basta mientras sean cientos de usuarios, no miles
 SEEN, TYPING, NUEVOS = {}, {}, {}  # NUEVOS: perfiles creados por IP en la última hora. En memoria: cuándo se vio a cada persona («en línea») y quién escribe en cada conversación
 MEDIA = re.compile(r"^[0-9a-f]{24}\.(jpg|png|webp|webm|ogg|m4a|bin)$")  # .bin: foto o nota de voz cifrada de extremo a extremo
@@ -102,6 +106,45 @@ def jsave(name, data):
             if intento == 19:
                 raise
             time.sleep(0.05)
+
+
+def leer_subs_csv(texto):
+    """subscriptions.csv de Google Takeout («ID del canal, URL del canal, Título del canal», con la cabecera en español o en inglés).
+    Devuelve ([{id, name}] sin repetir, filas que no valen). No llama a nadie: el nombre y la miniatura llegan luego, al abrir el canal."""
+    if len(texto.encode("utf-8", "ignore")) > CSV_MAX_BYTES:
+        raise ValueError(MSG_CSV_GRANDE)
+    filas = [f for f in csv.reader(io.StringIO(texto.lstrip("\ufeff"), newline="")) if any(c.strip() for c in f)]
+    if len(filas) > CSV_MAX_FILAS + 1:  # +1: la cabecera
+        raise ValueError(MSG_CSV_GRANDE)
+    vistos, canales, malas = set(), [], 0
+    for i, f in enumerate(filas):
+        cid = f[0].strip() if f else ""
+        if not ID_CANAL.match(cid):
+            malas += i > 0  # la primera fila es la cabecera: no cuenta como mala
+            continue
+        if cid in vistos:
+            continue
+        vistos.add(cid)
+        nombre = re.sub(r"[\x00-\x1f\x7f]", " ", f[2] if len(f) > 2 else "").strip()[:100]
+        canales.append({"id": cid, "name": nombre or cid})
+    if not canales:
+        raise ValueError(MSG_CSV_NO)
+    return canales, malas
+
+
+def unir_subs(actuales, nuevos):
+    """Suma los canales nuevos a los que ya tienes (se comparan por id, nunca por nombre) sin pasar de SUBS_MAX."""
+    subs = [c for c in actuales if isinstance(c, dict)]
+    ids = {c.get("id") for c in subs}
+    importados = ya = fuera = 0
+    for c in nuevos:
+        if c["id"] in ids:
+            ya += 1
+        elif len(subs) >= SUBS_MAX:
+            fuera += 1
+        else:
+            subs.append(c); ids.add(c["id"]); importados += 1
+    return subs, importados, ya, fuera
 
 
 STATIC = {"/", "/index.html", "/hoja.png", "/logo.svg", "/manifest.json", "/inter.woff2"}  # lo único que se sirve como archivo: nunca los datos
@@ -715,6 +758,20 @@ def channel(cid, tab, n):
     return cached(("c", cid, tab, n), get)
 
 
+def canal_no_existe(cid):
+    """True solo si YouTube confirma con un 404 que el canal ya no existe; sin conexión o con cualquier otro fallo, False (no se sabe)."""
+    def get():
+        try:
+            urlopen(Request(f"https://www.youtube.com/channel/{cid}", headers={"User-Agent": "Mozilla/5.0"}), timeout=8)
+        except HTTPError as e:
+            return e.code == 404
+        except Exception:
+            return None
+        return False
+    r = cached(("c404", cid), get)
+    return r is True
+
+
 def suggest(q):
     """Sugerencias de búsqueda de YouTube (las mismas del buscador de youtube.com): predictor y corrector."""
     def get():
@@ -1092,7 +1149,10 @@ class Handler(SimpleHTTPRequestHandler):
                 tab = qs.get("tab", "videos")
                 if not CHAN.match(cid) or tab not in ("videos", "shorts", "streams"):
                     return self.send_error(400)
-                return self.json(channel(cid, tab, min(int(qs.get("n", 30)), 60)))
+                d = channel(cid, tab, min(int(qs.get("n", 30)), 60))
+                if not d.get("name") and not d.get("videos") and cid.startswith("UC") and canal_no_existe(cid):
+                    return self.send_error(404)  # solo con el 404 de YouTube: sin conexión no se dice que el canal ya no existe
+                return self.json(d)
             if url.path == "/api/stream":  # reproductor propio: vídeo directo, nunca hay anuncios
                 if not VID.match(vid):
                     return self.send_error(400)
@@ -1331,6 +1391,10 @@ class Handler(SimpleHTTPRequestHandler):
                 with DB_LOCK:
                     jsave("config.json", {**cfg(), "red": bool(s.get("on"))})
                 return self.json({"red": lan(bool(s.get("on")))})
+            if path == "/api/importar-subs":  # subscriptions.csv de Google Takeout: solo desde este ordenador, sin llamar a Google
+                if self.guest():
+                    return self.send_error(403)
+                return self.importar_subs(s)
             if path == "/api/ytdlp":  # tener yt-dlp al día sola, o quedarse con la que trae Brota: solo desde este ordenador
                 if self.guest():
                     return self.send_error(403)
@@ -1350,10 +1414,27 @@ class Handler(SimpleHTTPRequestHandler):
         except Exception:
             return self.json({"error": "No he podido guardar. Prueba otra vez."}, 500)
 
+    def importar_subs(self, s):
+        if not isinstance(s.get("csv"), str):
+            raise ValueError(MSG_CSV_NO)
+        nuevos, malas = leer_subs_csv(s["csv"])
+        u = self.me()
+        u = u if u and not u.get("anon") else None
+        with DB_LOCK:  # se lee, se une y se guarda dentro del candado: ningún guardado de la página se pisa con este
+            est = load_state(u)
+            est["subs"], importados, ya, fuera = unir_subs(est.get("subs", []), nuevos)
+            rev = save_state(user_file(u) if u else "datos.json", est)
+            if not u:
+                try:
+                    write_note(est)
+                except Exception:
+                    pass  # la nota de Obsidian es un extra: nunca estropea la importación
+        self.json({"ok": True, "importados": importados, "ya": ya, "fuera": fuera, "malas": malas, "subs": est["subs"], "rev": rev})
+
     def guardar_estado(self, s):
         s = {"history": s.get("history", [])[-500:], "liked": s.get("liked", [])[-300:],
              "blocked": s.get("blocked", []), "interests": str(s.get("interests", ""))[:300],
-             "subs": s.get("subs", [])[:300], "later": s.get("later", [])[-300:],
+             "subs": s.get("subs", [])[:SUBS_MAX], "later": s.get("later", [])[-300:],
              "hidden": s.get("hidden", [])[-500:], "skips": s.get("skips", [])[-300:], "knobs": s.get("knobs") if isinstance(s.get("knobs"), dict) else {},
              "wb": s.get("wb") if isinstance(s.get("wb"), dict) else {},
              "insights": s.get("insights") if isinstance(s.get("insights"), dict) else {},
