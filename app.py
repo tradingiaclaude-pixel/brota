@@ -31,10 +31,25 @@ def powershell(cmd):
     subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", cmd], creationflags=subprocess.CREATE_NO_WINDOW)
 
 
-def cerrar_otros():  # Windows no deja sustituir ni borrar un .exe abierto: se cierran las otras ventanas de Brota
-    # el .exe de un solo archivo son dos procesos (lanzador y programa): nunca cerrar el propio ni su lanzador
+def cerrar_otros():  # Windows no deja sustituir ni borrar un .exe abierto: se cierran las otras ventanas del Brota INSTALADO
+    # el .exe de un solo archivo son dos procesos (lanzador y programa): nunca cerrar el propio ni su lanzador.
+    # Solo se cierran los que corren desde la ruta instalada: otra copia (descargada, de prueba) se queda abierta.
+    sin_ventana = subprocess.CREATE_NO_WINDOW
+    q = os.path.normpath(EXE_DESTINO).replace("'", "''")
+    orden = (f"Get-CimInstance Win32_Process -Filter \"Name='{APP}.exe'\" | Where-Object {{ $_.ExecutablePath -eq '{q}' "
+             f"-and $_.ProcessId -ne {os.getpid()} -and $_.ProcessId -ne {os.getppid()} }} | ForEach-Object {{ $_.ProcessId }}")
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-Command", orden], capture_output=True, text=True, creationflags=sin_ventana, timeout=30)
+        if r.returncode == 0:
+            for pid in r.stdout.split():
+                if pid.isdigit():
+                    subprocess.run(["taskkill", "/f", "/pid", pid], capture_output=True, creationflags=sin_ventana)
+            return
+    except (OSError, subprocess.SubprocessError):
+        pass
+    # PowerShell no respondió: el cierre de siempre, por nombre
     subprocess.run(["taskkill", "/f", "/im", f"{APP}.exe", "/fi", f"PID ne {os.getpid()}", "/fi", f"PID ne {os.getppid()}"], capture_output=True,
-                   creationflags=subprocess.CREATE_NO_WINDOW)
+                   creationflags=sin_ventana)
 
 
 def instalar():
