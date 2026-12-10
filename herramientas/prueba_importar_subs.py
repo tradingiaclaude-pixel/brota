@@ -51,4 +51,15 @@ server.Handler.guest = lambda self: True
 r = call("/api/importar-subs", {"csv": EN + "\n" + fila(9000)})
 server.Handler.guest = orig
 ok(r.get("http") == 403 and not any(c["id"] == cid(9000) for c in call("/api/state")["subs"]), "un invitado de la red no puede importar (403) y no cambia nada")
+# canal que ya no existe: 404 solo si YouTube lo confirma; sin conexión (o con el canal vivo) sigue la respuesta normal. Sin llamar a YouTube: se sustituyen las dos consultas
+canal0, existe0 = server.channel, server.canal_no_existe
+server.channel = lambda cid, tab, n: {"name": None, "videos": []}
+server.canal_no_existe = lambda cid: True
+ok(call("/api/channel?id=" + cid(1)).get("http") == 404, "canal confirmado como inexistente: 404")
+server.canal_no_existe = lambda cid: False
+ok(call("/api/channel?id=" + cid(1)).get("http") is None, "sin confirmación (p. ej. sin conexión): no es un 404")
+server.channel = lambda cid, tab, n: {"name": "Vivo", "videos": [{"id": "x"}]}
+server.canal_no_existe = lambda cid: True
+ok(call("/api/channel?id=" + cid(1)).get("name") == "Vivo", "canal con vídeos: nunca 404")
+server.channel, server.canal_no_existe = canal0, existe0
 print("Todo bien")

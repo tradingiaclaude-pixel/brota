@@ -74,7 +74,7 @@ EMPTY = {"history": [], "liked": [], "blocked": [], "interests": "", "subs": [],
 VID = re.compile(r"^[\w-]{11}$")
 CHAN = re.compile(r"^(UC[\w-]{22}|@[\w.\-]{1,100})$")
 ID_CANAL = re.compile(r"^UC[\w-]{22}$")  # el id de un canal de YouTube, tal como sale en el subscriptions.csv de Google Takeout
-SUBS_MAX, CSV_MAX_BYTES, CSV_MAX_FILAS = 3000, 2 << 20, 5000  # YouTube deja 3000 suscripciones; el archivo, 2 MB y 5.000 filas como mucho
+SUBS_MAX, CSV_MAX_BYTES, CSV_MAX_FILAS = 3000, 2 << 20, 5000  # Brota guarda hasta 3.000 canales; el archivo, 2 MB y 5.000 filas como mucho
 MSG_CSV_NO = "Este archivo no es el subscriptions.csv de Google Takeout. Pruébalo otra vez."
 MSG_CSV_GRANDE = "Este archivo es demasiado grande. El máximo es 2 MB o 5.000 canales."
 DB_LOCK = threading.Lock()  # ponytail: un candado para todos los archivos JSON; basta mientras sean cientos de usuarios, no miles
@@ -758,6 +758,20 @@ def channel(cid, tab, n):
     return cached(("c", cid, tab, n), get)
 
 
+def canal_no_existe(cid):
+    """True solo si YouTube confirma con un 404 que el canal ya no existe; sin conexión o con cualquier otro fallo, False (no se sabe)."""
+    def get():
+        try:
+            urlopen(Request(f"https://www.youtube.com/channel/{cid}", headers={"User-Agent": "Mozilla/5.0"}), timeout=8)
+        except HTTPError as e:
+            return e.code == 404
+        except Exception:
+            return None
+        return False
+    r = cached(("c404", cid), get)
+    return r is True
+
+
 def suggest(q):
     """Sugerencias de búsqueda de YouTube (las mismas del buscador de youtube.com): predictor y corrector."""
     def get():
@@ -1135,7 +1149,10 @@ class Handler(SimpleHTTPRequestHandler):
                 tab = qs.get("tab", "videos")
                 if not CHAN.match(cid) or tab not in ("videos", "shorts", "streams"):
                     return self.send_error(400)
-                return self.json(channel(cid, tab, min(int(qs.get("n", 30)), 60)))
+                d = channel(cid, tab, min(int(qs.get("n", 30)), 60))
+                if not d.get("name") and not d.get("videos") and cid.startswith("UC") and canal_no_existe(cid):
+                    return self.send_error(404)  # solo con el 404 de YouTube: sin conexión no se dice que el canal ya no existe
+                return self.json(d)
             if url.path == "/api/stream":  # reproductor propio: vídeo directo, nunca hay anuncios
                 if not VID.match(vid):
                     return self.send_error(400)
