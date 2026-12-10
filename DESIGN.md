@@ -121,14 +121,15 @@ La app declara primero `"SF Pro Text"` y `-apple-system`. En un Mac se verá San
 - **Body (web):** 17px, interlineado 1.55.
 - **Label:** 14px, peso 500. Botones pequeños, chips, texto secundario.
 - **Headline:** 34px, interlineado 1.1, espaciado -0.025em. **Regla observada:** el título grande de cada página de la app mide 34px (`main>h2:first-child`).
-- **Pendiente:** escala completa. Los tamaños usados en la app son 11, 12, 13, 14, 15, 16, 17, 18, 22, 26, 30 y 32px, sin nombre. La web usa tamaños con `clamp()` (por ejemplo, el titular entre 30 y 50px), que el formato no admite todavía; hay que decidir cómo expresarlos.
+- **Pendiente:** escala completa. Los tamaños usados en la app son 11, 12, 13, 14, 15, 16, 17, 18, 22, 26, 30 y 32px, sin nombre. La web usa tamaños con `clamp()` (por ejemplo, el titular entre 30 y 50px), que el formato no admite todavía; hay que decidir cómo expresarlos. En la web publicada, a 1440px de ancho, los tamaños calculados son 47.52px y 158.4px, que coinciden con esos `clamp()`.
 
 ## Layout
 
 - **Ancho máximo del contenido:** 1100px (observado en tres reglas de la app), 820px para bloques de texto, 70ch para lectura. **Pendiente:** confirmar el ancho de cada pantalla de la web.
 - **Columna lateral:** 240px en la app (`--side`).
 - **Márgenes de la web:** `clamp(20px, 2.6vw, 36px)` (`--m`). No se puede escribir como token hasta resolver el `clamp()`.
-- **Espacios entre elementos:** los valores que más aparecen son 6, 8, 10, 12, 14 y 16px. Los tokens `spacing` de arriba son una propuesta a partir de esos valores; **pendiente:** confirmar con el CTO antes de usarlos.
+- **Espacios entre elementos:** los valores que más aparecen son 6, 8, 10, 12, 14 y 16px. Los tokens `spacing` de arriba son una propuesta a partir de esos valores.
+- **Propuesta del CTO (10/12): escala base 4px: 4, 8, 12, 16, 24, 32, 48.** Regla: el código nuevo usa solo esa escala. Los 6, 10 y 14 de la app se consideran heredados y se tocan al editar cada pantalla, sin migración masiva. En la web, 36 y 22 pasarían a 32 y 24 en el próximo retoque; los `clamp()` se quedan. **Pendiente:** la decisión final de estilo es de Noé. Alternativa: la escala de la app (6, 8, 10, 12, 14, 16), con más valores sueltos.
 - **Puntos de corte de la app:** 600, 700, 900, 1000, 1100 y 1200px. **Pendiente:** documentar qué cambia en cada uno.
 - **Puntos de corte de la web:** 860px.
 
@@ -146,7 +147,7 @@ Las formas son **redondeadas y suaves**, sin esquinas duras.
 
 - **Pill (`999px`):** chips, botones principales e interruptores de fondo.
 - **Tarjeta (`14px`):** `.card` en la app y `--r` en la web.
-- **Miniaturas y paneles pequeños (`8px` a `12px`):** observado en la app.
+- **Miniaturas y paneles pequeños (`8px` a `12px`):** observado en la app. En la web publicada, tras la píldora, el radio más usado es 9px (10 veces) y después 10px (3 veces); no aparece 12px. **Origen del 9px (comprobado en `docs/index.html`, líneas 84-85 y en la web publicada):** las 5 barras de progreso de la sección «por qué» (`.why .bar`, 6px de alto) y sus 5 rellenos (`.why .bar i`), que son los 10 usos. Ese radio no es un token del sistema, y en una barra de 6px equivale a una píldora. **Propuesta:** tratarlo como píldora (`999px`) y no como `md`. **Pendiente:** decidir si `md` existe y cuánto vale.
 - **Círculos (`50%`):** avatares e iconos.
 
 **Regla:** no mezclar esquinas redondas y rectas dentro de la misma vista.
@@ -201,14 +202,30 @@ Los componentes se describen en el bloque YAML de arriba. **Pendiente:** no hay 
 ## Pendientes (resumen)
 
 1. Escala tipográfica completa y cómo expresar los `clamp()` de la web.
-2. Escala de espaciado confirmada (hoy es una propuesta).
+2. Escala de espaciado: el CTO propone la base 4px (4, 8, 12, 16, 24, 32, 48); aprobada por Noé el 10/12.
 3. Unificar el texto secundario: `#98989d` en la app, `#a1a1a6` en la web.
 4. Color de error y de aviso.
 5. Texto de los botones verdes en la app (`on-primary`).
 6. Salida de movimiento (`surface-exit`) y nombres de las animaciones de la app.
 7. Carpeta `components/` y fichas enlazadas.
-8. Análisis de la web publicada con la herramienta de tokens (ver abajo).
+8. Cerrado: origen de los azules y el amarillo (miniatura y pie decorativos), del radio de 9px (barras de progreso) y del Arial (los `input` sin regla de fuente, con `font: inherit` como propuesta), y del `#101010` (valor por defecto de los deslizadores). La escala de espaciado (pendiente 2) ya tiene propuesta del CTO; aprobada por Noé el 10/12.
 
-## Herramienta de tokens sobre la web publicada
+## Comprobación sobre la web publicada
 
-**No ejecutada.** `export_design_tokens` sobre `https://tradingiaclaude-pixel.github.io/brota/` falló: «Cannot find package 'playwright'». Instalar Playwright necesita el sí de Noé. Este borrador se hizo a partir del código local (`index.html` y `docs/index.html`), que es la fuente más fiable de los valores.
+**Ejecutada** con `export_design_tokens` en `https://tradingiaclaude-pixel.github.io/brota/` (escritorio, 1440×900). Los valores calculados confirman el código:
+
+- **Colores:** `#f5f5f7`, `#a1a1a6`, `#00230b`, `#30d158`, `#1c1c1e`, `#3a3a3c` y `#2c2c2e` aparecen tal cual. Aparecen también `#76767c` (6 veces), `#101010`, `#ffffff` y, con 1 uso cada uno, `#ffcc00` y tres azules (`#0768a9`, `#0b3d5c`, `#1d6f9a`).
+
+**Origen (comprobado en `docs/index.html`):**
+- `#0b3d5c` y `#1d6f9a`: la miniatura ilustrada de la sección «por qué» (`.why .th`, líneas 76-77). Son colores de la ilustración, no tokens del sistema.
+- `#0768a9`, `#ffcc00` y `#ffffff`: la franja de tres bandas del pie (`footer .flag .st`, línea 149). Es un elemento decorativo sin uso documentado en el código; no lo convierto en token.
+- `#76767c`: el color de los títulos de pantalla inactivos (`.screens li button`, línea 62).
+- `#ff9f0a` (no aparece en la lista de la herramienta): el color de los valores negativos en la web (líneas 83 y 86). Coincide con el amarillo-naranja de la app ya anotado en «Color de error y de aviso».
+- `#101010` y `#ffffff` de los deslizadores: **son valores por defecto del navegador, no de la marca.** Comprobado en la web publicada: `input#explore` e `input#fresh` (los dos deslizadores) tienen color de texto `rgb(16,16,16)` y fondo `rgb(255,255,255)`, que son los que pone el navegador a un `input` sin estilo. No los incluyo en la paleta.
+- **Tipografía:** Inter con pesos 400, 600, 650 y 700. Tamaños: 13, 14, 17, 24, 47.52 y 158.4px. Los dos últimos coinciden con los `clamp()` del código a 1440px.
+- **Arial a 13.33px (comprobado en la web publicada):** son los tres `input` de la página (`input#explore`, `input#fresh` e `input#red`, el interruptor). Ninguno tiene regla de fuente, así que el navegador les pone su fuente y tamaño por defecto. **Corrección:** antes sospechaba del botón de idioma (`#lang`); la comprobación lo descarta, porque no usa Arial. **Propuesta para el CTO:** poner `font: inherit` en los `input` de `docs/index.html`. No es un cambio de diseño; lo aplicaría el CTO en una PR si Noé lo aprueba.
+- **Espaciados (comprobado en la web publicada, 1440px):** 38 valores distintos en márgenes, rellenos y separaciones. Los más repetidos son 4px (44 veces), 36px (28), 16px (24), 10px (20), 22px (18), 48px (18) y 12px (9). Varios valores son fracciones calculadas por `clamp()` (por ejemplo 60.84px o 87.744px), así que no son una escala. La lista coincide en gran parte con la de la app (6, 8, 10, 12, 14, 16px), pero no es igual.
+- **Radios:** 999px (12 veces), 9px (10 veces), 14px (7 veces), 10px (3 veces), 99px, 8px, 5px, 22px y 26px.
+- **Sombras y bordes:** ninguno en la web publicada.
+
+El análisis no sustituye a `index.html`: la app no se publica en esa URL.
