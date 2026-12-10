@@ -110,7 +110,7 @@ La paleta es casi toda neutra negra y gris, con un único verde de sistema para 
 | `#00230b` sobre `#30d158` | 8.34:1 | texto de botón verde |
 | `#98989d` sobre `#1c1c1e` | 5.93:1 | texto secundario sobre superficie (cumple AA) |
 
-**Error (`#fca5a5`):** decisión de Noé (10/12/2026): los valores negativos de la web usan el mismo rojo de error que la app. Es el único rojo de error que declara la app (`.pcomp .count.low`, el contador al límite). El `#cc0000` de la etiqueta «en directo» no es de error. La app lo usa también en sus valores negativos (`.xrow .n.neg` y el gráfico de la red neuronal; PR de la 3.7.2, antes `#ff9f0a` y `#d97a06`), así web y app se ven igual. **Pendiente:** el color de aviso (`.aviso` sigue en `#ff9f0a`).
+**Error (`#fca5a5`):** decisión de Noé (10/12/2026): los valores negativos de la web usan el mismo rojo de error que la app. Es el único rojo de error que declara la app (`.pcomp .count.low`, el contador al límite). El `#cc0000` de la etiqueta «en directo» no es de error. La app lo usa también en sus valores negativos (`.xrow .n.neg` y el gráfico de la red neuronal; ya en la app desde la PR #28, antes `#ff9f0a` y `#d97a06`), así web y app se ven igual. **Pendiente:** el color de aviso (`.aviso` sigue en `#ff9f0a`).
 
 ## Typography
 
