@@ -122,7 +122,7 @@ ok(pide(u, {"Sec-Fetch-Site": "same-origin"})[0] == 200, "/api/fed pedido por la
 ok(pide(u)[0] == 200, "/api/fed pedido por una herramienta local (sin cabecera): 200")
 ok(pide("/api/fed?u=http://a/b/c", {"Sec-Fetch-Site": "same-origin"})[0] == 400, "una dirección que no es de otro Brota: 400")
 
-# --- yt-dlp: versión fija, solo con permiso en Ajustes; a medias no deja nada y si no hay permiso ni se llama a internet ---
+# --- yt-dlp: versión fija, encendida de fábrica y apagable en Ajustes; a medias no deja nada y apagada ni se llama a internet ---
 import types
 yt_real = server.yt_dlp
 server.yt_dlp = types.SimpleNamespace(version=types.SimpleNamespace(__version__="2020.1.1"))  # una más vieja que la fijada, sin depender de tenerla instalada
@@ -139,11 +139,12 @@ def pypi(url, *a, **k):
 server.leer_json = pypi
 cfgp = os.path.join(server.HOME, "config.json")
 guarda = lambda d: json.dump(d, open(cfgp, "w"))
-guarda({})
+guarda({"ytdlp_ok": False})
 server.bajar_ytdlp()
-ok(pedidas_pypi == [], "sin permiso en Ajustes, yt-dlp no se baja ni se llama a PyPI")
-ok(server.ytd_info()["auto"] is False and server.ytd_info()["fija"] == server.YTDLP_FIJA, "Ajustes: apagado de fábrica y con la versión fija a la vista")
-guarda({"ytdlp_ok": True})
+ok(pedidas_pypi == [], "apagado en Ajustes, yt-dlp no se baja ni se llama a PyPI")
+ok(server.ytd_info()["auto"] is False and server.ytd_info()["fija"] == server.YTDLP_FIJA, "Ajustes: apagado se ve apagado, con la versión fija a la vista")
+guarda({})
+ok(server.ytd_info()["auto"] is True, "Ajustes: de fábrica (sin tocar nada) está encendido")
 for tam, texto in ((1 << 20, "huella"), (61 << 20, "pesa más")):
     server.urlopen = lambda *a, tam=tam, **k: Resp(tam)
     try:
@@ -151,7 +152,7 @@ for tam, texto in ((1 << 20, "huella"), (61 << 20, "pesa más")):
     except Exception as e:
         error = str(e)
     ok(texto in error and os.listdir(server.YTDIR) == [], f"yt-dlp {'con huella mala' if texto == 'huella' else 'demasiado grande'}: no se instala, se explica y no queda carpeta a medias")
-ok(pedidas_pypi[0].endswith(f"/yt-dlp/{server.YTDLP_FIJA}/json"), "con permiso pide justo la versión fijada de yt-dlp, no «la última»")
+ok(pedidas_pypi[0].endswith(f"/yt-dlp/{server.YTDLP_FIJA}/json"), "encendido de fábrica pide justo la versión fijada de yt-dlp, no «la última»")
 os.makedirs(os.path.join(server.YTDIR, server.YTDLP_FIJA))
 pedidas_pypi.clear(); server.bajar_ytdlp()
 ok(pedidas_pypi == [], "si la versión fijada ya está bajada, no se vuelve a llamar a internet")
@@ -159,7 +160,7 @@ open(os.path.join(server.YTDIR, "actual.txt"), "w").write("9999.1.1")
 os.makedirs(os.path.join(server.YTDIR, "9999.1.1"))
 ok(server._ytdlp_bajada() == "", "una yt-dlp bajada de otra versión (de antes de fijarla) se ignora")
 open(os.path.join(server.YTDIR, "actual.txt"), "w").write(server.YTDLP_FIJA)
-ok(server._ytdlp_bajada() == os.path.join(server.YTDIR, server.YTDLP_FIJA), "la fijada, con permiso, es la que se usa")
+ok(server._ytdlp_bajada() == os.path.join(server.YTDIR, server.YTDLP_FIJA), "la fijada, encendido de fábrica, es la que se usa")
 guarda({})
 ok(server._ytdlp_bajada() == os.path.join(server.YTDIR, server.YTDLP_FIJA), "quien ya tenía la fijada bajada de antes (sin decir que no) no la pierde")
 server.YT_EXTRA = server._ytdlp_bajada()

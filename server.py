@@ -22,16 +22,18 @@ def carpeta_datos():  # donde viven tus datos en cada sistema
 
 HOME = os.environ.get("BROTA_HOME") or (carpeta_datos() if FROZEN else os.path.dirname(os.path.abspath(__file__)))  # datos del usuario (en desarrollo, junto al código; en Android, la carpeta privada de la app)
 os.makedirs(HOME, exist_ok=True)
-# yt-dlp: dentro de Brota.exe va incluido. Solo si la persona lo permite en Ajustes, Brota baja ESTA versión concreta (no «la última»): así nada se instala sin que se sepa cuál es.
+# yt-dlp: Brota.exe ya trae ESTA versión concreta (requirements.txt). Si la que se usa es más vieja, Brota baja justo esta (no «la última») salvo que lo apagues en Ajustes: nunca salta a otra versión sin que cambie Brota y se avise en Ajustes.
 # Para subirla: cambiar las dos líneas de abajo, probar y publicar una versión de Brota.
 YTDLP_FIJA, EJS_FIJA = "2026.12.6", "0.9.0"
 YTDIR = os.path.join(HOME, "ytdlp")
+def _ytdlp_apagado(c):
+    """Encendido de fábrica (con la versión fija); solo se apaga si la persona lo apagó en Ajustes (o dijo «no» en el interruptor de antes)."""
+    return c.get("ytdlp_ok") is False or ("ytdlp_ok" not in c and c.get("ytdlp_auto") is False)
 def _ytdlp_bajada():
     try:
         with open(os.path.join(HOME, "config.json"), encoding="utf-8") as f:
-            c = json.load(f)
-            if c.get("ytdlp_ok") is False or ("ytdlp_ok" not in c and c.get("ytdlp_auto") is False):
-                return ""  # lo apagaste en Ajustes: la que trae Brota. Si ya tenías la fijada bajada (de antes) y no dijiste que no, se sigue usando
+            if _ytdlp_apagado(json.load(f)):
+                return ""  # lo apagaste en Ajustes: la que trae Brota
     except (OSError, ValueError):
         pass
     try:
@@ -844,14 +846,14 @@ def ytdlp_version():
 
 
 def ytd_info():
-    return {"version": ytdlp_version(), "auto": cfg().get("ytdlp_ok") is True or ("ytdlp_ok" not in cfg() and bool(YT_EXTRA)), "fija": YTDLP_FIJA, "nueva": YTD["nueva"], "bajada": bool(YT_EXTRA)}
+    return {"version": ytdlp_version(), "auto": not _ytdlp_apagado(cfg()), "fija": YTDLP_FIJA, "nueva": YTD["nueva"], "bajada": bool(YT_EXTRA)}
 
 
 def bajar_ytdlp():
     """Si la persona lo ha permitido en Ajustes y la yt-dlp que usa Brota es más vieja que la fijada (YTDLP_FIJA), baja esa versión
     y yt-dlp-ejs a la carpeta de datos (comprobando su huella SHA-256). Entra la próxima vez que se abra Brota; si no arrancara, Brota vuelve sola a la que trae."""
     ultima = YTDLP_FIJA
-    if yt_dlp is None or cfg().get("ytdlp_ok") is not True or _ver(ultima) <= _ver(ytdlp_version()) or os.path.isdir(os.path.join(YTDIR, ultima)):
+    if yt_dlp is None or _ytdlp_apagado(cfg()) or _ver(ultima) <= _ver(ytdlp_version()) or os.path.isdir(os.path.join(YTDIR, ultima)):
         return  # sin permiso, o ya está: ni siquiera se llama a internet
     tmp = os.path.join(YTDIR, ultima + ".tmp")
     shutil.rmtree(tmp, ignore_errors=True)

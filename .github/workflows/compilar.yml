@@ -24,7 +24,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           # en Linux, sin pywebview: Brota se abre en el navegador (pywebview pediría GTK o Qt en cada equipo)
-          if [ "$RUNNER_OS" = "Linux" ]; then pip install yt-dlp yt-dlp-ejs pyinstaller; else pip install -r requirements.txt pillow; fi
+          if [ "$RUNNER_OS" = "Linux" ]; then pip install yt-dlp==2026.12.6 yt-dlp-ejs==0.9.0 pyinstaller; else pip install -r requirements.txt pillow; fi
       - name: Compilar
         shell: bash
         run: |
