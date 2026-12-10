@@ -37,6 +37,7 @@
 !/herramientas/prueba_robustez.py
 !/herramientas/prueba_cuentas.py
 !/herramientas/prueba_sano.js
+!/herramientas/hacer-deb.sh
 __pycache__/
 !/movil/
 /movil/src/brota/server.py
