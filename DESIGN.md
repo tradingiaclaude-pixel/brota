@@ -110,7 +110,7 @@ La paleta es casi toda neutra negra y gris, con un único verde de sistema para 
 | `#00230b` sobre `#30d158` | 8.34:1 | texto de botón verde |
 | `#98989d` sobre `#1c1c1e` | 5.93:1 | texto secundario sobre superficie (cumple AA) |
 
-**Error (`#fca5a5`):** decisión de Noé (10/12/2026): los valores negativos de la web usan el mismo rojo de error que la app. Es el único rojo de error que declara la app (`.pcomp .count.low`, el contador al límite). El `#cc0000` de la etiqueta «en directo» no es de error. **Pendiente:** el color de aviso, y que la app use este rojo también en sus valores negativos (`.xrow .n.neg` sigue en `#ff9f0a` y los gráficos en `#d97a06`).
+**Error (`#fca5a5`):** decisión de Noé (10/12/2026): los valores negativos de la web usan el mismo rojo de error que la app. Es el único rojo de error que declara la app (`.pcomp .count.low`, el contador al límite). El `#cc0000` de la etiqueta «en directo» no es de error. La app lo usa también en sus valores negativos (`.xrow .n.neg` y el gráfico de la red neuronal; PR de la 3.7.2, antes `#ff9f0a` y `#d97a06`), así web y app se ven igual. **Pendiente:** el color de aviso (`.aviso` sigue en `#ff9f0a`).
 
 ## Typography
 
@@ -205,7 +205,7 @@ Los componentes se describen en el bloque YAML de arriba. **Pendiente:** no hay 
 1. Escala tipográfica completa y cómo expresar los `clamp()` de la web.
 2. Cerrado: escala de espaciado de base 4px (4, 8, 12, 16, 24, 32, 48); aprobada por Noé el 10/12/2026.
 3. Unificar el texto secundario: `#98989d` en la app, `#a1a1a6` en la web.
-4. Color de aviso (el de error ya es `#fca5a5`); falta unificar los negativos de la app.
+4. Color de aviso (el de error ya es `#fca5a5`, en web y app).
 5. Texto de los botones verdes en la app (`on-primary`).
 6. Salida de movimiento (`surface-exit`) y nombres de las animaciones de la app.
 7. Carpeta `components/` y fichas enlazadas.
