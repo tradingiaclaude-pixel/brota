@@ -163,8 +163,8 @@ jobs:
 
   publicar:  # al subir una etiqueta v*: crea la versión en GitHub con los programas de todos los sistemas
     # se publica solo para Windows, Linux y Android (macOS e iOS desactivados por decisión de Noé)
-    if: ${{ always() && startsWith(github.ref, 'refs/tags/v') && needs.android.result == 'success' }}
-    needs: [compilar, android]
+    if: ${{ always() && startsWith(github.ref, 'refs/tags/v') && needs.android.result == 'success' && needs.probar-android-x86.result == 'success' }}
+    needs: [compilar, android, probar-android-x86]  # el APK Tablet debe arrancar en el emulador para publicar
     runs-on: ubuntu-latest
     permissions:
       contents: write
