@@ -34,6 +34,7 @@ def powershell(cmd):
 def cerrar_otros():  # Windows no deja sustituir ni borrar un .exe abierto: se cierran las otras ventanas del Brota INSTALADO
     # el .exe de un solo archivo son dos procesos (lanzador y programa): nunca cerrar el propio ni su lanzador.
     # Solo se cierran los que corren desde la ruta instalada: otra copia (descargada, de prueba) se queda abierta.
+    # Si PowerShell no responde NO se cierra «por nombre»: cerraría también un Brota de prueba o uno que no toca. Devuelve si pudo.
     sin_ventana = subprocess.CREATE_NO_WINDOW
     q = os.path.normpath(EXE_DESTINO).replace("'", "''")
     orden = (f"Get-CimInstance Win32_Process -Filter \"Name='{APP}.exe'\" | Where-Object {{ $_.ExecutablePath -eq '{q}' "
@@ -44,16 +45,17 @@ def cerrar_otros():  # Windows no deja sustituir ni borrar un .exe abierto: se c
             for pid in r.stdout.split():
                 if pid.isdigit():
                     subprocess.run(["taskkill", "/f", "/pid", pid], capture_output=True, creationflags=sin_ventana)
-            return
+            return True
     except (OSError, subprocess.SubprocessError):
         pass
-    # PowerShell no respondió: el cierre de siempre, por nombre
-    subprocess.run(["taskkill", "/f", "/im", f"{APP}.exe", "/fi", f"PID ne {os.getpid()}", "/fi", f"PID ne {os.getppid()}"], capture_output=True,
-                   creationflags=sin_ventana)
+    return False
 
 
 def instalar():
-    cerrar_otros()
+    if not cerrar_otros():
+        import ctypes  # sin consola: el único aviso posible es una ventanita
+        ctypes.windll.user32.MessageBoxW(0, f"No he podido cerrar la otra ventana de {APP}. Ciérrala y vuelve a abrir este programa.", APP, 0x10)
+        return
     os.makedirs(DESTINO, exist_ok=True)
     for intento in range(40):  # Windows tarda un momento en soltar el .exe de la ventana que se acaba de cerrar
         try:

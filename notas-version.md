@@ -1,0 +1,14 @@
+## Importante si usas Brota en Android
+
+Esta versión estrena una **clave de firma fija** para el APK de Android. A partir de ahora, Android actualizará Brota encima de la versión anterior sin borrar nada (Ajustes → «Buscar actualizaciones»).
+
+Para pasar a esta versión hace falta **desinstalar Brota una sola vez** y volver a instalarla. Al desinstalar se borran tus datos, así que **antes** abre Brota → Ajustes → **«Descargar todos mis datos»** y guarda el archivo. Después, en la versión nueva, impórtalo.
+
+*Android only: this release switches to a fixed signing key. Uninstall Brota once before installing it, and first use Settings → "Descargar todos mis datos" to save your data.*
+
+## Nuevo
+
+- **Ajustes → Buscar actualizaciones** (Windows, Linux y Android): descarga la versión nueva desde GitHub, comprueba su huella sha256 y la instala. Solo se busca cuando pulsas el botón.
+- **Mac** (Apple Silicon): `Brota-macOS.zip`, sin firmar por Apple y **sin probar en un Mac real**. Abre `Brota.app` con clic derecho → Abrir la primera vez.
+- **iPhone y iPad**: ábrelo en Safari desde «Brota en el navegador» y usa Compartir → «Añadir a pantalla de inicio». Necesita el ordenador encendido.
+

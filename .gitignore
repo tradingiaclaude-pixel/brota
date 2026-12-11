@@ -37,6 +37,7 @@
 !/herramientas/prueba_robustez.py
 !/herramientas/prueba_cuentas.py
 !/herramientas/prueba_importar_subs.py
+!/herramientas/prueba_actualizar.py
 !/herramientas/prueba_sano.js
 !/herramientas/hacer-deb.sh
 __pycache__/
@@ -51,3 +52,5 @@ __pycache__/
 /movil/build/
 /movil/dist/
 !/herramientas/probar-emulador.sh
+!/notas-version.md
+!/herramientas/firma_apk.py

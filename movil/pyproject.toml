@@ -19,6 +19,20 @@ requires = ["yt-dlp"]
 requires = ["toga-android"]
 # la vista web abre Brota en http://localhost dentro del propio móvil o tableta
 android_manifest_application_attrs_extra_content = 'android:usesCleartextTraffic="true"'
+# «Buscar actualizaciones»: permiso para abrir el instalador de Android y el FileProvider que le da el APK descargado
+# (la carpeta que comparte se declara en res/xml/file_paths.xml, que escribe la compilación de GitHub)
+permission."android.permission.REQUEST_INSTALL_PACKAGES" = true
+android_manifest_application_extra_content = """
+<provider
+    android:name="androidx.core.content.FileProvider"
+    android:authorities="com.brota.brota.fileprovider"
+    android:exported="false"
+    android:grantUriPermissions="true">
+    <meta-data
+        android:name="android.support.FILE_PROVIDER_PATHS"
+        android:resource="@xml/file_paths" />
+</provider>
+"""
 # solo arm64 (móviles y tabletas actuales): quita la copia x86_64, que solo sirve en emuladores, y deja el APK casi a la mitad
 build_gradle_extra_content = """
 android.defaultConfig.ndk {
