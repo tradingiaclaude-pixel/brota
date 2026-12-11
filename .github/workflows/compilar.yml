@@ -44,7 +44,7 @@ jobs:
         shell: bash
         run: |
           # los Mac con chip de Apple no abren nada sin firma; la ad-hoc (sin cuenta de Apple) basta para que se abra con clic derecho → Abrir
-          codesign -dv dist/Brota.app 2>&1 | tee firma.txt
+          codesign -dv dist/Brota.app 2>&1 | tee firma.txt || true   # en una app sin firmar da error: entonces se firma abajo
           grep -q "Signature=adhoc" firma.txt || codesign --force --deep --sign - dist/Brota.app
           codesign --verify --deep --strict --verbose=2 dist/Brota.app
           file dist/Brota.app/Contents/MacOS/Brota
