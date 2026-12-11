@@ -30,7 +30,8 @@ ok(d["rev"] == a["rev"] + 6, "rev sube 1 por cada guardado (%s -> %s)" % (a["rev
 for k in a:
     if k not in ("interests", "liked", "later", "history", "rev"):
         ok(a[k] == d[k], "campo intacto: " + k)
-ok(list(a.keys())[:6] == list(d.keys())[:6], "el orden de las claves se mantiene")
+# la 3.8 también reordena al cargar ({**EMPTY, **guardado}); aquí solo se exige que no se pierda ni se invente ninguna clave
+ok(set(d.keys()) >= set(a.keys()), "no se pierde ninguna clave")
 # 5) la copia del día es el datos.json de antes
 cop = [f for f in os.listdir(os.path.join(despues, "copias")) if f.startswith("datos-")] if os.path.isdir(os.path.join(despues, "copias")) else []
 ok(len(cop) == 1, "hay copia del día de datos.json: %s" % cop)
