@@ -4,12 +4,17 @@ version = "0.1.0"
 edition = "2021"
 build = "build.rs"
 
+[[bin]]
+name = "Brota"
+path = "src/main.rs"
+
 [dependencies]
 slint = { version = "1", default-features = false, features = ["std", "backend-winit", "renderer-software", "compat-1-2"] }
 nucleo = { path = "../nucleo" }
 
 [build-dependencies]
 slint-build = "1"
+winresource = "0.1"
 
 [profile.release]
 opt-level = "z"

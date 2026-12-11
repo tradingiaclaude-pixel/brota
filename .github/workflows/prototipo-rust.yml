@@ -58,7 +58,7 @@ jobs:
           if ($codigo -ne 0) { Select-String -Path build.log -Pattern '^error' -Context 0,6 | Select-Object -First 12 | Write-Host; exit $codigo }
       - name: Tamaño y arranque
         run: |
-          $exe = (Resolve-Path "target/release/f0-${{ matrix.app }}.exe").Path
+          $exe = (Resolve-Path "target/release/Brota.exe").Path
           $mb = [math]::Round((Get-Item $exe).Length / 1MB, 2)
           $tiempos = @()
           1..5 | ForEach-Object {
@@ -87,4 +87,4 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ventana-${{ matrix.app }}
-          path: prototipo-rust/${{ matrix.app }}/target/release/f0-${{ matrix.app }}.exe
+          path: prototipo-rust/${{ matrix.app }}/target/release/Brota.exe

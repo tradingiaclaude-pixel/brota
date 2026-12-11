@@ -43,6 +43,7 @@ fn App() -> Element {
     });
     let p = pantalla();
     rsx! {
+        document::Title { "Brota" }
         style { "{CSS}" }
         div { class: "app",
             div { class: "lateral",

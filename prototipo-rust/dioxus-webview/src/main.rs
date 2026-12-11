@@ -21,6 +21,7 @@ fn App() -> Element {
         }
     });
     rsx! {
+        document::Title { "Brota" }
         div { style: "font-family:sans-serif;display:flex;gap:16px;padding:12px",
             ul { style: "list-style:none;padding:0;margin:0;min-width:200px",
                 for (i, (nombre, _)) in VIDEOS.iter().enumerate() {
