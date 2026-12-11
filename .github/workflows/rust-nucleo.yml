@@ -29,7 +29,7 @@ jobs:
         run: cargo build --workspace
       - name: Crear datos de prueba con Python (como los guarda server.py)
         run: python herramientas/crear_datos_prueba.py "$RUNNER_TEMP/entrada"
-      - name: Probar (cargo test): lee, guarda y compara byte a byte
+      - name: "Probar (cargo test), lee, guarda y compara byte a byte"
         env:
           BROTA_PRUEBA_ENTRADA: ${{ runner.temp }}/entrada
           BROTA_PRUEBA_SALIDA: ${{ runner.temp }}/salida
