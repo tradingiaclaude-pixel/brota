@@ -50,8 +50,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: Compilar (se mide el tiempo)
         run: |
-          $t = Measure-Command { cargo build --release 2>&1 | Select-Object -Last 30 }
-          "compilacion_s=$([math]::Round($t.TotalSeconds))" | Tee-Object -FilePath medidas.txt
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          cargo build --release 2>&1 | Tee-Object -FilePath build.log | Select-Object -Last 60 | Write-Host
+          $codigo = $LASTEXITCODE
+          $sw.Stop()
+          "compilacion_s=$([math]::Round($sw.Elapsed.TotalSeconds))" | Tee-Object -FilePath medidas.txt
+          if ($codigo -ne 0) { Select-String -Path build.log -Pattern '^error' -Context 0,6 | Select-Object -First 12 | Write-Host; exit $codigo }
       - name: Tamaño y arranque
         run: |
           $exe = (Resolve-Path "target/release/f0-${{ matrix.app }}.exe").Path
