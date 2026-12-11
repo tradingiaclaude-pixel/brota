@@ -9,6 +9,5 @@ Para pasar a la @VERSION@ hace falta **desinstalar Brota una sola vez** y volver
 ## Nuevo
 
 - **Ajustes → Buscar actualizaciones** (Windows, Linux y Android): descarga la versión nueva desde GitHub, comprueba su huella sha256 y la instala. Solo se busca cuando pulsas el botón.
-- **Mac** (Apple Silicon): `Brota-macOS.zip`, sin firmar por Apple y **sin probar en un Mac real**. Abre `Brota.app` con clic derecho → Abrir la primera vez.
 - **iPhone y iPad**: ábrelo en Safari desde «Brota en el navegador» y usa Compartir → «Añadir a pantalla de inicio». Necesita el ordenador encendido.
 
