@@ -3,6 +3,9 @@
 name: Prototipo Rust (F0)
 on:
   workflow_dispatch:
+  push:
+    branches: ["equipo/t23-f0-rust-*"]
+    paths: ["prototipo-rust/**", ".github/workflows/prototipo-rust.yml"]
 permissions:
   contents: read
 jobs:
