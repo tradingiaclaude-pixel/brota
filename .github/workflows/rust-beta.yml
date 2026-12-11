@@ -71,6 +71,12 @@ jobs:
           timeout 60 $EXE || { echo "salió con error $?"; exit 1; }
           test -f "$BROTA_SALIR" && echo "arrancó y pintó la ventana"
           python rust/herramientas/comparar_json.py "$RUNNER_TEMP/datos-antes" "$RUNNER_TEMP/datos" --bytes
+      - name: Las escrituras de la app (Empezar, Me gusta, Más tarde, historial, borrar) sobre una copia
+        run: |
+          cp -r "$RUNNER_TEMP/datos-antes" "$RUNNER_TEMP/datos-escritura"
+          if [ "$RUNNER_OS" = "Windows" ]; then EXE=paquete/Brota.exe; else EXE=paquete/Brota; fi
+          BROTA_HOME="$RUNNER_TEMP/datos-escritura" BROTA_AUTOPRUEBA=1 $EXE
+          python rust/herramientas/comprobar_escrituras.py "$RUNNER_TEMP/datos-antes" "$RUNNER_TEMP/datos-escritura"
       - name: Empaquetar
         run: |
           mkdir -p salida

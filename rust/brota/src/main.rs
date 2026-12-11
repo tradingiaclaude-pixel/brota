@@ -94,6 +94,31 @@ fn al_historial(v: &Value) -> Result<(), String> {
     })
 }
 
+fn guardar_temas(texto: &str) -> Result<(), String> {
+    cambiar(|s| {
+        s.insert("interests".into(), Value::String(texto.to_string()));
+    })
+}
+
+fn vaciar_historial() -> Result<(), String> {
+    cambiar(|s| {
+        s.insert("history".into(), Value::Array(vec![]));
+    })
+}
+
+/// Prueba de CI sin ventana (BROTA_AUTOPRUEBA=1): hace las mismas escrituras que la app, sobre BROTA_HOME.
+fn autoprueba() -> Result<(), String> {
+    let x = json!({"id": "AAAAAAAAAAA", "title": "Vídeo X ñ 日本", "channel": "Canal X", "channel_id": "UCxxxxxxxxxxxxxxxxxxxxxx", "duration": 125});
+    let y = json!({"id": "BBBBBBBBBBB", "title": "Vídeo Y", "channel": "Canal Y", "duration": 3700});
+    guardar_temas("Música, Cocina, Ciencia")?; // Empezar
+    alternar("liked", &x)?; // Me gusta
+    alternar("later", &x)?; // Ver más tarde
+    al_historial(&x)?; // Ver en el navegador
+    vaciar_historial()?; // Borrar historial
+    al_historial(&y)?; // otra vez algo en el historial
+    Ok(())
+}
+
 fn temas_de(s: &Map<String, Value>) -> Vec<String> {
     s.get("interests")
         .and_then(|v| v.as_str())
@@ -228,6 +253,16 @@ fn cuentas(ui: &Main) {
 }
 
 fn main() {
+    if std::env::var_os("BROTA_AUTOPRUEBA").is_some() {
+        match autoprueba() {
+            Ok(()) => println!("autoprueba: ok"),
+            Err(e) => {
+                eprintln!("autoprueba: {e}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
     let ui = Main::new().unwrap();
     let cache: Cache = Arc::new(Mutex::new(HashMap::new()));
     ui.set_version(VERSION.into());
@@ -274,9 +309,7 @@ fn main() {
             let elegidos: Vec<String> =
                 (0..m.row_count()).filter_map(|k| m.row_data(k)).filter(|t| t.activo).map(|t| t.nombre.to_string()).collect();
             let texto = elegidos.join(", ");
-            if let Err(e) = cambiar(|s| {
-                s.insert("interests".into(), Value::String(texto.clone()));
-            }) {
+            if let Err(e) = guardar_temas(&texto) {
                 u.set_aviso(e.into());
                 return;
             }
@@ -409,7 +442,13 @@ fn main() {
         move || {
             let u = w.upgrade().unwrap();
             let r = datos().and_then(|d| {
-                let destino = d.ruta(&format!("Brota-mis-datos-{}.json", nucleo::datos::hoy()));
+                // nunca pisa una copia anterior del mismo dia: si ya existe, le pone un numero
+                let mut destino = d.ruta(&format!("Brota-mis-datos-{}.json", nucleo::datos::hoy()));
+                let mut n = 2;
+                while destino.exists() {
+                    destino = d.ruta(&format!("Brota-mis-datos-{}-{n}.json", nucleo::datos::hoy()));
+                    n += 1;
+                }
                 std::fs::copy(d.ruta("datos.json"), &destino).map(|_| destino).map_err(|e| format!("No he podido copiar tus datos: {e}"))
             });
             match r {
@@ -424,9 +463,7 @@ fn main() {
         move || {
             let u = w.upgrade().unwrap();
             // guardar_estado deja antes la copia del dia de datos.json (se puede recuperar de la carpeta «copias»)
-            match cambiar(|s| {
-                s.insert("history".into(), Value::Array(vec![]));
-            }) {
+            match vaciar_historial() {
                 Ok(()) => u.set_aviso("Historial borrado. Hay una copia de hoy en la carpeta «copias».".into()),
                 Err(e) => u.set_aviso(e.into()),
             }
