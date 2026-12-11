@@ -97,7 +97,7 @@ flowchart LR
   CI --> W["Brota.exe for Windows"]
   CI --> L["Linux packages (.tar.gz and .deb)"]
   CI --> A["Two Android APKs"]
-  CI -.-> M["Mac zip: unsigned, not tested on a real Mac"]
+  CI -.-> M["Mac zip: not yet (T21), unsigned, untested on a real Mac"]
   W --> REL["Published release (tag v*)"]
   L --> REL
   A --> REL
@@ -105,7 +105,7 @@ flowchart LR
   REL --> YOU["You download or press Check for updates"]
 ```
 
-**Possible future (plan T23, a prototype is being measured, nothing is decided).** The same Brota written in Rust, with one shared core. The first step keeps today's HTML screen inside a Rust window; the Python version stays published until the Rust one does the same.
+**Possible future (plan T23, a prototype is planned, nothing is decided).** The same Brota written in Rust, with one shared core. The first step keeps today's HTML screen inside a Rust window; the Python version stays published until the Rust one does the same.
 
 ```mermaid
 flowchart TD
