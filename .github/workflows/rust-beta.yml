@@ -19,7 +19,7 @@ on:
 permissions:
   contents: read
 env:
-  YTDLP: "2026.12.6"
+  YTDLP: "2026.12.06"
   BETA: "4.0.0-beta.1"
 jobs:
   compilar:
