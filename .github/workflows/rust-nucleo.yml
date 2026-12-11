@@ -26,13 +26,13 @@ jobs:
         with:
           python-version: "3.12"
       - name: Compilar (cargo build)
-        run: cargo build --workspace
+        run: cargo build -p nucleo
       - name: Crear datos de prueba con Python (como los guarda server.py)
         run: python herramientas/crear_datos_prueba.py "$RUNNER_TEMP/entrada"
       - name: "Probar (cargo test), lee, guarda y compara byte a byte"
         env:
           BROTA_PRUEBA_ENTRADA: ${{ runner.temp }}/entrada
           BROTA_PRUEBA_SALIDA: ${{ runner.temp }}/salida
-        run: cargo test --workspace
+        run: cargo test -p nucleo
       - name: Python lee lo que escribió Rust (mismo contenido y mismos bytes)
         run: python herramientas/comparar_json.py "$RUNNER_TEMP/entrada" "$RUNNER_TEMP/salida" --bytes

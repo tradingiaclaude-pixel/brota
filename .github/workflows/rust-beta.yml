@@ -1,0 +1,129 @@
+# T27: Brota 4.0 beta (100 % Rust, Slint). Compila en Windows y Linux, prueba que arranca y que no estropea los datos de prueba.
+# Solo publica a mano (workflow_dispatch con publicar=true) y SIEMPRE como pre-release, nunca como «latest».
+name: Brota 4.0 beta (Rust)
+on:
+  workflow_dispatch:
+    inputs:
+      publicar:
+        description: "Publicar como pre-release (solo con el sí de Noé)"
+        type: boolean
+        default: false
+      etiqueta:
+        description: "Etiqueta de la pre-release"
+        default: "v4.0.0-beta.1"
+  push:
+    branches: ["equipo/t27-*"]
+    paths: ["rust/**", ".github/workflows/rust-beta.yml"]
+  pull_request:
+    paths: ["rust/**", ".github/workflows/rust-beta.yml"]
+permissions:
+  contents: read
+env:
+  YTDLP: "2026.12.06"
+  BETA: "4.0.0-beta.1"
+jobs:
+  compilar:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Dependencias de Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libfontconfig1-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-dev libxcb1-dev xvfb libgl1
+      - name: Compilar Brota (release)
+        working-directory: rust
+        run: cargo build --release -p brota
+      - name: Bajar yt-dlp (el mismo que fija la 3.8)
+        run: |
+          mkdir -p paquete
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            curl -fL -o paquete/yt-dlp.exe "https://github.com/yt-dlp/yt-dlp/releases/download/$YTDLP/yt-dlp.exe"
+            cp rust/target/release/Brota.exe paquete/
+          else
+            curl -fL -o paquete/yt-dlp "https://github.com/yt-dlp/yt-dlp/releases/download/$YTDLP/yt-dlp_linux"
+            chmod +x paquete/yt-dlp
+            cp rust/target/release/Brota paquete/
+          fi
+          ls -l paquete
+      - name: yt-dlp responde y encuentra vídeos
+        continue-on-error: true
+        run: |
+          Y=paquete/yt-dlp; [ "$RUNNER_OS" = "Windows" ] && Y=paquete/yt-dlp.exe
+          "$Y" --version
+          "$Y" --flat-playlist -J --no-warnings "ytsearch5:musica relajante" | python -c "import sys,json; n=len(json.load(sys.stdin)['entries']); print('resultados', n); sys.exit(0 if n else 1)"
+      - name: Datos de prueba (sintéticos, nunca de nadie)
+        run: python rust/herramientas/crear_datos_prueba.py "$RUNNER_TEMP/datos" && cp -r "$RUNNER_TEMP/datos" "$RUNNER_TEMP/datos-antes"
+      - name: El programa arranca y abre los datos de prueba sin tocarlos
+        run: |
+          export BROTA_HOME="$RUNNER_TEMP/datos" BROTA_SALIR="$RUNNER_TEMP/arranque.txt"
+          if [ "$RUNNER_OS" = "Windows" ]; then EXE=paquete/Brota.exe; else EXE="xvfb-run -a paquete/Brota"; fi
+          timeout 60 $EXE || { echo "salió con error $?"; exit 1; }
+          test -f "$BROTA_SALIR" && echo "arrancó y pintó la ventana"
+          python rust/herramientas/comparar_json.py "$RUNNER_TEMP/datos-antes" "$RUNNER_TEMP/datos" --bytes
+      - name: Las escrituras de la app (Empezar, Me gusta, Más tarde, historial, borrar) sobre una copia
+        run: |
+          cp -r "$RUNNER_TEMP/datos-antes" "$RUNNER_TEMP/datos-escritura"
+          if [ "$RUNNER_OS" = "Windows" ]; then EXE=paquete/Brota.exe; else EXE=paquete/Brota; fi
+          BROTA_HOME="$RUNNER_TEMP/datos-escritura" BROTA_AUTOPRUEBA=1 $EXE
+          python rust/herramientas/comprobar_escrituras.py "$RUNNER_TEMP/datos-antes" "$RUNNER_TEMP/datos-escritura"
+      - name: Empaquetar
+        run: |
+          mkdir -p salida
+          cat > paquete/LEEME.txt <<'TXT'
+          Brota 4.0 beta 1 (prueba). 100 % Rust, sin Python.
+          Usa tus mismos datos de la 3.8. No hace falta instalar nada: abre Brota.
+          Deja yt-dlp junto a Brota: de ahí salen los vídeos.
+          Para quitarla: borra esta carpeta. Tus datos no cambian de formato ni de sitio.
+          TXT
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            python -c "import zipfile,sys; z=zipfile.ZipFile(sys.argv[1],'w',zipfile.ZIP_DEFLATED); [z.write('paquete/'+n,n) for n in ('Brota.exe','yt-dlp.exe','LEEME.txt')]; z.close()" "salida/Brota-$BETA-Windows.zip"
+          else
+            tar -czf "salida/Brota-$BETA-Linux.tar.gz" -C paquete Brota yt-dlp LEEME.txt
+          fi
+          ls -l salida
+      - uses: actions/upload-artifact@v4
+        with:
+          name: beta-${{ runner.os }}
+          path: salida/*
+
+  publicar:
+    needs: compilar
+    if: github.event_name == 'workflow_dispatch' && inputs.publicar
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: beta-*
+          path: salida
+          merge-multiple: true
+      - name: Crear la pre-release (nunca «latest»)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ETIQUETA: ${{ inputs.etiqueta }}
+        run: |
+          case "$ETIQUETA" in v4.*-beta.*) ;; *) echo "La etiqueta debe ser v4.x-beta.N"; exit 1;; esac
+          cat > notas.md <<'MD'
+          **Beta de prueba de Brota 4.0, escrita entera en Rust.** La versión principal sigue siendo la 3.8: esta no la sustituye ni la actualiza.
+
+          **Qué funciona:** Bienvenida con temas, Inicio, Buscar (Relevancia y Más recientes), ver un vídeo (se abre en tu navegador), Biblioteca (Ver más tarde, Me gusta, Historial) y Ajustes (descargar tus datos, borrar el historial). Usa los mismos datos y la misma carpeta que la 3.8.
+
+          **Qué todavía no (aparece como «Próximamente»):** reproductor propio, «Seguir viendo», «¿Por qué ves este vídeo?», comentarios, Escuchar, Explorar, Shorts, Suscripciones, límite diario y modo noche, idiomas, tu algoritmo, iniciar sesión con Google, Mensajes, Comunidades y Muro. Solo está en español. Aún no hay Android ni Mac en esta beta.
+
+          **Cómo probarla:** descomprime y abre `Brota` (Windows: `Brota.exe`). Deja `yt-dlp` junto a Brota. **Cómo quitarla:** borra la carpeta; tus datos siguen como estaban.
+          MD
+          gh release create "$ETIQUETA" salida/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "Brota 4.0 beta 1 (prueba, 100 % Rust)" --notes-file notas.md
