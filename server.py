@@ -1034,7 +1034,7 @@ def act_buscar(forzar=False):
     nueva = act_version(d.get("tag_name")) if isinstance(d, dict) and not d.get("draft") and not d.get("prerelease") else None
     if not nueva:
         raise ActError("red")
-    actual = act_version(VERSION)
+    actual = act_version(VERSION) or (0, 0, 0)  # una versión que no es «x.y.z» (copia de desarrollo) se trata como la más vieja
     tipo, hay = act_tipo(), nueva > actual  # solo se ofrece subir, nunca bajar a una versión vieja
     out = {"actual": VERSION, "ultima": ".".join(map(str, nueva)), "hay": hay, "enlace": f"https://github.com/{REPO}/releases/latest",
            "tipo": tipo or "manual", "reinstalar": False}

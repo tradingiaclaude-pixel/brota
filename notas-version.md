@@ -1,10 +1,10 @@
 ## Importante si usas Brota en Android
 
-Esta versión estrena una **clave de firma fija** para el APK de Android. A partir de ahora, Android actualizará Brota encima de la versión anterior sin borrar nada (Ajustes → «Buscar actualizaciones»).
+La versión @VERSION@ estrena una **clave de firma fija** para el APK de Android. A partir de ahora, Android actualizará Brota encima de la versión anterior sin borrar nada (Ajustes → «Buscar actualizaciones»).
 
-Para pasar a esta versión hace falta **desinstalar Brota una sola vez** y volver a instalarla. Al desinstalar se borran tus datos, así que **antes** abre Brota → Ajustes → **«Descargar todos mis datos»** y guarda el archivo. Después, en la versión nueva, impórtalo.
+Para pasar a la @VERSION@ hace falta **desinstalar Brota una sola vez** y volver a instalarla. Al desinstalar se borran tus datos, así que **antes** abre Brota → Ajustes → **«Descargar todos mis datos»** y guarda el archivo. Después, en la versión nueva, impórtalo.
 
-*Android only: this release switches to a fixed signing key. Uninstall Brota once before installing it, and first use Settings → "Descargar todos mis datos" to save your data.*
+*Android only: version @VERSION@ switches to a fixed signing key. uninstall Brota once before installing it, and first use Settings → "Descargar todos mis datos" to save your data.*
 
 ## Nuevo
 

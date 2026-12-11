@@ -39,6 +39,8 @@ class Brota(toga.App):
         try:  # el botón «Buscar actualizaciones» de Ajustes: instala el APK nuevo con el instalador de Android
             from java import jclass
             actividad = self._impl.native
+            import shutil  # el APK de la actualización anterior, ya instalado, no hace falta
+            shutil.rmtree(str(actividad.getCacheDir().getAbsolutePath()) + "/brota-act", ignore_errors=True)
             server.ANDROID.update({
                 "instalar": lambda ruta: instalar_apk(actividad, ruta),
                 "abi": str(jclass("android.os.Build").SUPPORTED_ABIS[0]),

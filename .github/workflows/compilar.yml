@@ -101,14 +101,17 @@ jobs:
         env:
           CLAVE: ${{ secrets.BROTA_ANDROID_KEYSTORE_B64 }}   # nunca se imprime: se escribe directo al archivo
         run: |
-          mkdir -p ~/.android && rm -f ~/.android/debug.keystore
+          # Gradle firma con el archivo que dice BROTA_KEYSTORE (ver movil/pyproject.toml)
+          K="$RUNNER_TEMP/brota.keystore"
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             test -n "$CLAVE" || { echo "falta la clave fija (secreto BROTA_ANDROID_KEYSTORE_B64 del entorno release)"; exit 1; }
-            printf '%s' "$CLAVE" | base64 -d > ~/.android/debug.keystore
+            printf '%s' "$CLAVE" | base64 -d > "$K"
             echo "firma: clave fija"
           else
+            keytool -genkeypair -keystore "$K" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 30 -dname "CN=prueba" >/dev/null 2>&1
             echo "firma: clave de usar y tirar (solo las etiquetas v* usan la clave fija)"
           fi
+          echo "BROTA_KEYSTORE=$K" >> "$GITHUB_ENV"
       - name: Elegir la arquitectura del APK (${{ matrix.abi }})
         run: sed -i 's/"arm64-v8a"/"${{ matrix.abi }}"/' movil/pyproject.toml && grep -n 'abiFilters.add' movil/pyproject.toml
       - name: Compilar el APK (${{ matrix.apk }})
@@ -134,7 +137,7 @@ jobs:
         run: |
           # la huella pública del certificado (no es secreta) del APK debe ser la de la clave que se usó
           APK=$(python herramientas/firma_apk.py salida/${{ matrix.apk }})
-          CLAVE=$(keytool -exportcert -alias androiddebugkey -keystore ~/.android/debug.keystore -storepass android | sha256sum | cut -d' ' -f1)
+          CLAVE=$(keytool -exportcert -alias androiddebugkey -keystore "$BROTA_KEYSTORE" -storepass android | sha256sum | cut -d' ' -f1)
           echo "APK:   $APK"; echo "clave: $CLAVE"
           test "$APK" = "$CLAVE" || { echo "el APK no está firmado con la clave esperada"; exit 1; }
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
@@ -210,6 +213,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          sed -i "s/@VERSION@/${GITHUB_REF_NAME#v}/g" notas-version.md
           ls -la salida
           for f in Brota.exe Brota-Linux.tar.gz Brota-Linux.deb Brota-Android.apk Brota-Android-Tablet-Chromebook.apk; do test -f "salida/$f" || { echo "falta $f"; exit 1; }; done
           gh release create "$GITHUB_REF_NAME" salida/* --repo "$GITHUB_REPOSITORY" --title "Brota ${GITHUB_REF_NAME#v}" --notes-file notas-version.md --generate-notes
