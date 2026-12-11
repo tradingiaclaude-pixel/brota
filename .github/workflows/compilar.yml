@@ -12,8 +12,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-22.04]  # Linux en la 22.04 (glibc 2.35) a propósito: lo compilado ahí también arranca en Debian 12 y Linux Mint 21; macOS desactivado (08/12/2026): Noé no usa Mac; se reactiva añadiendo macos-latest
+        os: [windows-latest, ubuntu-22.04, macos-latest]  # Linux en la 22.04 (glibc 2.35) a propósito: lo compilado ahí también arranca en Debian 12 y Linux Mint 21; macOS (macos-latest = Apple Silicon) vuelve a compilarse (11/12/2026): sin firma de Apple y sin probar en un Mac real, así que su fallo no impide publicar las demás
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}  # el Mac no está probado en un Mac real: si falla, no tumba la ejecución
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -38,6 +39,27 @@ jobs:
             --add-data "index.html${SEP}." --add-data "manifest.json${SEP}." --add-data "hoja.png${SEP}." --add-data "inter.woff2${SEP}." --add-data "inter-OFL.txt${SEP}." \
             --collect-submodules yt_dlp --collect-all yt_dlp_ejs \
             --exclude-module setuptools --exclude-module pkg_resources --exclude-module _distutils_hack --exclude-module pydoc_data app.py
+      - name: Comprobar la firma ad-hoc de Brota.app y que arranca (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          # los Mac con chip de Apple no abren nada sin firma; la ad-hoc (sin cuenta de Apple) basta para que se abra con clic derecho → Abrir
+          codesign -dv dist/Brota.app 2>&1 | tee firma.txt || true   # en una app sin firmar da error: entonces se firma abajo
+          grep -q "Signature=adhoc" firma.txt || codesign --force --deep --sign - dist/Brota.app
+          codesign --verify --deep --strict --verbose=2 dist/Brota.app
+          file dist/Brota.app/Contents/MacOS/Brota
+          BROTA_HOME=/tmp/bh dist/Brota.app/Contents/MacOS/Brota >/tmp/b.log 2>&1 &
+          PID=$!
+          ok=0; for i in $(seq 1 40); do curl -fs http://127.0.0.1:8090/api/config >/dev/null && ok=1 && break; sleep 1; done
+          kill $PID 2>/dev/null || true
+          [ "$ok" = 1 ] || { echo "Brota.app no arranca en el runner"; cat /tmp/b.log; exit 1; }
+          echo "Brota.app arranca y responde"
+      - name: Avisar si el Mac falla (continue-on-error lo dejaría pasar en silencio)
+        if: failure() && runner.os == 'macOS'
+        shell: bash
+        run: |
+          echo "::error title=macOS en rojo::Brota-macOS.zip NO se ha generado. La versión se publica sin el Mac y el botón de Mac de la web sigue apagado (HAY_MAC=false)."
+          echo "### ❌ macOS en rojo: no hay Brota-macOS.zip en esta ejecución" >> "$GITHUB_STEP_SUMMARY"
       - name: Empaquetar
         shell: bash
         run: |
@@ -199,8 +221,30 @@ jobs:
           name: Brota-iOS-Xcode
           path: salida/*.zip
 
+  resumen-mac:  # deja dicho en el resumen si hubo zip de Mac; sirve también si el job de macOS se cancela en cola y no llega a ejecutar ningún paso
+    needs: [compilar]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Comprobar el zip de Mac
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          R="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          JOB=$(gh api "$R/jobs" --paginate --jq '.jobs[] | select(.name|test("macos")) | .conclusion' | head -1)
+          ZIP=$(gh api "$R/artifacts" --paginate --jq '[.artifacts[] | select(.name=="Brota-macOS")] | length' | head -1)
+          if [ "$ZIP" = "1" ]; then
+            echo "### macOS: hay Brota-macOS.zip (sin probar en un Mac real)" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning title=Sin zip de Mac::El job de macOS terminó en '${JOB:-no existe}' y no hay Brota-macOS.zip. La versión se publica sin el Mac y el botón de Mac de la web sigue apagado (HAY_MAC=false)."
+            echo "### ❌ macOS: sin Brota-macOS.zip (job: ${JOB:-no existe})" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   publicar:  # al subir una etiqueta v*: crea la versión en GitHub con los programas de todos los sistemas
-    # se publica solo para Windows, Linux y Android (macOS e iOS desactivados por decisión de Noé)
+    # se publica Windows, Linux y Android, y el zip de Mac si se compiló (sin probar en un Mac real); iOS sigue desactivado (el iPhone usa la web instalable)
     if: ${{ always() && startsWith(github.ref, 'refs/tags/v') && needs.android.result == 'success' && needs.probar-android-x86.result == 'success' }}
     needs: [compilar, android, probar-android-x86]  # el APK Tablet debe arrancar en el emulador para publicar
     runs-on: ubuntu-latest
