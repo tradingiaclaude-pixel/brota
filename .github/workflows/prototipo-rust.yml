@@ -71,6 +71,14 @@ jobs:
             $ok = Test-Path arranque.txt
             $tiempos += [pscustomobject]@{ ms = $sw.ElapsedMilliseconds; pinto = $ok }
           }
+          if (-not ($tiempos | Where-Object { $_.pinto })) {
+            $env:F0_SALIR = '1'; $env:RUST_BACKTRACE = '1'
+            $p = Start-Process -FilePath $exe -PassThru -RedirectStandardError err.txt -RedirectStandardOutput out.txt
+            if (-not $p.WaitForExit(30000)) { $p.Kill() }
+            Write-Host "codigo de salida: $($p.ExitCode)"
+            Write-Host '--- stderr ---'; Get-Content err.txt -TotalCount 40 | Write-Host
+            Write-Host '--- stdout ---'; Get-Content out.txt -TotalCount 20 | Write-Host
+          }
           $ms = ($tiempos | Sort-Object ms | Select-Object -Skip 2 -First 1).ms
           $linea = "${{ matrix.app }}: exe=$mb MB; arranque mediana=$ms ms; ejecuciones=" + (($tiempos | ForEach-Object { "$($_.ms)/$($_.pinto)" }) -join ' ')
           Write-Host $linea
