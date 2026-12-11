@@ -54,6 +54,12 @@ jobs:
           kill $PID 2>/dev/null || true
           [ "$ok" = 1 ] || { echo "Brota.app no arranca en el runner"; cat /tmp/b.log; exit 1; }
           echo "Brota.app arranca y responde"
+      - name: Avisar si el Mac falla (continue-on-error lo dejaría pasar en silencio)
+        if: failure() && runner.os == 'macOS'
+        shell: bash
+        run: |
+          echo "::error title=macOS en rojo::Brota-macOS.zip NO se ha generado. La versión se publica sin el Mac y el botón de Mac de la web sigue apagado (HAY_MAC=false)."
+          echo "### ❌ macOS en rojo: no hay Brota-macOS.zip en esta ejecución" >> "$GITHUB_STEP_SUMMARY"
       - name: Empaquetar
         shell: bash
         run: |
