@@ -51,3 +51,5 @@ __pycache__/
 /movil/build/
 /movil/dist/
 !/herramientas/probar-emulador.sh
+!/prototipo-rust/
+/prototipo-rust/*/target/

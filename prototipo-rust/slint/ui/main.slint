@@ -1,0 +1,22 @@
+import { ListView } from "std-widgets.slint";
+
+export component Main inherits Window {
+    title: "Brota F0 (Slint)";
+    width: 640px;
+    height: 480px;
+    in property <[string]> videos;
+    callback elegir(int);
+    in-out property <string> actual: "Ninguno";
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+        Text { text: "Reproduciendo: " + root.actual; font-size: 16px; }
+        ListView {
+            for v[i] in root.videos: Rectangle {
+                height: 36px;
+                Text { text: v; x: 8px; vertical-alignment: center; }
+                TouchArea { clicked => { root.elegir(i); } }
+            }
+        }
+    }
+}

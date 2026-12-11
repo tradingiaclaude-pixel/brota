@@ -1,0 +1,75 @@
+# F0 (T23): prototipo Rust de Brota. Solo a mano. No publica nada ni toca datos de nadie.
+# Mide tamaño, tiempo de compilación y arranque de Dioxus y Slint, y prueba rusty_ytdl.
+name: Prototipo Rust (F0)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  youtube:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: prototipo-rust/youtube
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar
+        run: cargo build --release 2>&1 | tail -n 40
+      - name: Probar 20 búsquedas y 5 vídeos (no se detiene si algo falla)
+        continue-on-error: true
+        run: |
+          ./target/release/f0-youtube* 2>&1 | grep -E '^(BUSQUEDA|VIDEO|RESUMEN)' | tee salida.txt || true
+          { echo "### rusty_ytdl en ${{ matrix.os }}"; echo '```'; cat salida.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: youtube-${{ matrix.os }}
+          path: |
+            prototipo-rust/youtube/salida.txt
+            prototipo-rust/youtube/resultados.json
+            prototipo-rust/youtube/target/release/f0-youtube.exe
+          if-no-files-found: ignore
+  ventana:
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [dioxus, slint]
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: prototipo-rust/${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar (se mide el tiempo)
+        run: |
+          $t = Measure-Command { cargo build --release 2>&1 | Select-Object -Last 30 }
+          "compilacion_s=$([math]::Round($t.TotalSeconds))" | Tee-Object -FilePath medidas.txt
+      - name: Tamaño y arranque
+        run: |
+          $exe = (Resolve-Path "target/release/f0-${{ matrix.app }}.exe").Path
+          $mb = [math]::Round((Get-Item $exe).Length / 1MB, 2)
+          $tiempos = @()
+          1..5 | ForEach-Object {
+            Remove-Item arranque.txt -ErrorAction SilentlyContinue
+            $env:F0_SALIR = '1'
+            $sw = [Diagnostics.Stopwatch]::StartNew()
+            $p = Start-Process -FilePath $exe -PassThru
+            if (-not $p.WaitForExit(30000)) { $p.Kill() }
+            $sw.Stop()
+            $ok = Test-Path arranque.txt
+            $tiempos += [pscustomobject]@{ ms = $sw.ElapsedMilliseconds; pinto = $ok }
+          }
+          $ms = ($tiempos | Sort-Object ms | Select-Object -Skip 2 -First 1).ms
+          $linea = "${{ matrix.app }}: exe=$mb MB; arranque mediana=$ms ms; ejecuciones=" + (($tiempos | ForEach-Object { "$($_.ms)/$($_.pinto)" }) -join ' ')
+          Write-Host $linea
+          "### $linea" | Out-File -Append $env:GITHUB_STEP_SUMMARY
+          Get-Content medidas.txt | Out-File -Append $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ventana-${{ matrix.app }}
+          path: prototipo-rust/${{ matrix.app }}/target/release/f0-${{ matrix.app }}.exe
