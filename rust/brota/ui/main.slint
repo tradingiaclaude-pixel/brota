@@ -1,0 +1,335 @@
+// Brota 4.0 beta: seis pantallas, una sola accion verde por pantalla. Colores y medidas: DESIGN.md (Nativo).
+// Texto normal a 17 px (excepcion de la 4.0, aprobada por el CEO el 11/12).
+import { ScrollView } from "std-widgets.slint";
+
+global T {
+    out property <color> fondo: #000000;
+    out property <color> superficie: #1c1c1e;
+    out property <color> elevada: #2c2c2e;
+    out property <color> separador: #3a3a3c;
+    out property <color> texto: #f5f5f7;
+    out property <color> apagado: #98989d;
+    out property <color> primario: #30d158;
+    out property <color> primario-hover: #4ade73;
+    out property <color> sobre-primario: #00230b;
+    out property <color> aviso: #ff9f0a;
+}
+
+export struct Item { id: string, titulo: string, sub: string }
+export struct Tema { nombre: string, activo: bool }
+
+component Boton inherits Rectangle {
+    in property <string> texto;
+    in property <bool> primario: false;
+    in property <color> color-texto: T.texto;
+    callback pulsado();
+    height: primario ? 48px : 40px;
+    border-radius: self.height / 2;
+    background: primario ? (ta.has-hover ? T.primario-hover : T.primario) : (ta.has-hover ? T.elevada : T.superficie);
+    Text {
+        text: root.texto;
+        width: parent.width;
+        height: parent.height;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        font-size: 14px;
+        font-weight: 600;
+        color: root.primario ? T.sobre-primario : root.color-texto;
+    }
+    ta := TouchArea { clicked => { root.pulsado(); } }
+}
+
+component Chip inherits Rectangle {
+    in property <string> texto;
+    in property <bool> activo;
+    callback pulsado();
+    width: 150px;
+    height: 40px;
+    border-radius: 20px;
+    background: activo ? T.primario : T.superficie;
+    Text {
+        text: root.texto;
+        width: parent.width;
+        height: parent.height;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        font-size: 14px;
+        font-weight: 600;
+        overflow: elide;
+        color: root.activo ? T.sobre-primario : T.texto;
+    }
+    TouchArea { clicked => { root.pulsado(); } }
+}
+
+component Nav inherits Rectangle {
+    in property <string> texto;
+    in property <bool> activo;
+    callback pulsado();
+    height: 48px;
+    border-radius: 24px;
+    background: activo ? T.superficie : transparent;
+    Text { text: root.texto; x: 20px; height: parent.height; vertical-alignment: center; font-size: 17px; color: root.activo ? T.primario : T.apagado; }
+    TouchArea { clicked => { root.pulsado(); } }
+}
+
+component Fila inherits Rectangle {
+    in property <Item> dato;
+    callback pulsado();
+    height: 64px;
+    border-radius: 12px;
+    background: ta.has-hover ? T.elevada : T.superficie;
+    Text { x: 16px; y: 8px; width: parent.width - 56px; height: 26px; text: root.dato.titulo; font-size: 17px; color: T.texto; overflow: elide; }
+    Text { x: 16px; y: 36px; width: parent.width - 56px; height: 18px; text: root.dato.sub; font-size: 12px; color: T.apagado; overflow: elide; }
+    Text { x: parent.width - 36px; height: parent.height; text: "›"; font-size: 22px; vertical-alignment: center; color: T.apagado; }
+    ta := TouchArea { clicked => { root.pulsado(); } }
+}
+
+component ListaVideos inherits Rectangle {
+    in property <[Item]> items;
+    in property <string> vacio;
+    callback abrir(string);
+    Text { visible: root.items.length == 0; text: root.vacio; y: 8px; font-size: 17px; color: T.apagado; }
+    ScrollView {
+        viewport-width: root.width;
+        VerticalLayout {
+            width: root.width;
+            spacing: 8px;
+            for v in root.items : Fila { dato: v; pulsado => { root.abrir(v.id); } }
+        }
+    }
+}
+
+component Titulo inherits Text {
+    font-size: 34px;
+    font-weight: 600;
+    color: T.texto;
+    height: 44px;
+}
+
+component Proximamente inherits Rectangle {
+    in property <string> texto;
+    height: 48px;
+    Text { text: root.texto; height: parent.height; vertical-alignment: center; font-size: 17px; color: T.apagado; }
+    Rectangle {
+        x: parent.width - 124px; y: 12px; width: 124px; height: 24px; border-radius: 12px; background: T.superficie;
+        Text { text: "Próximamente"; font-size: 12px; color: T.apagado; horizontal-alignment: center; vertical-alignment: center; }
+    }
+}
+
+export component Main inherits Window {
+    title: "Brota";
+    icon: @image-url("../../../hoja.png");
+    min-width: 760px;
+    min-height: 520px;
+    preferred-width: 1100px;
+    preferred-height: 700px;
+    background: T.fondo;
+
+    // 0 Bienvenida, 1 Inicio, 2 Buscar, 3 Ver video, 4 Biblioteca, 5 Ajustes
+    in-out property <int> pantalla: 1;
+    in-out property <int> previa: 1;
+    in-out property <int> bsub: -1; // Biblioteca: -1 las tres filas, 0 mas tarde, 1 me gusta, 2 historial
+    in property <string> version;
+    in property <string> carpeta;
+    in property <string> error;
+    in property <string> aviso;
+    in property <bool> cargando;
+    in-out property <bool> confirmar-borrar;
+    in property <[Tema]> temas;
+    in property <[Tema]> mis-temas;
+    in property <[Item]> inicio;
+    in property <[Item]> resultados;
+    in property <[Item]> biblio;
+    in property <Item> actual;
+    in property <bool> me-gusta;
+    in property <bool> mas-tarde;
+    in property <int> n-later;
+    in property <int> n-liked;
+    in property <int> n-hist;
+    in property <int> n-elegidos;
+    in-out property <bool> reciente;
+
+    callback tema-alternar(int);
+    callback empezar();
+    callback feed(string);
+    callback buscar(string, bool);
+    callback abrir(string);
+    callback reproducir();
+    callback me-gusta-alternar();
+    callback mas-tarde-alternar();
+    callback entrar-biblioteca();
+    callback abrir-lista(int);
+    callback descargar-datos();
+    callback borrar-historial();
+
+    property <length> margen: 32px;
+    property <bool> con-lateral: root.error == "" && root.pantalla != 0 && root.pantalla != 3;
+
+    // Lateral fijo de 240 px con los cuatro destinos
+    if root.con-lateral : Rectangle {
+        x: 0px; y: 0px; width: 240px; height: root.height;
+        Rectangle { x: 239px; width: 1px; background: T.separador; }
+        Text { x: 28px; y: 28px; text: "Brota"; font-size: 22px; font-weight: 600; color: T.primario; }
+        VerticalLayout {
+            x: 12px; y: 84px; width: 216px; spacing: 4px; alignment: start;
+            Nav { texto: "Inicio"; activo: root.pantalla == 1; pulsado => { root.pantalla = 1; } }
+            Nav { texto: "Buscar"; activo: root.pantalla == 2; pulsado => { root.pantalla = 2; } }
+            Nav { texto: "Biblioteca"; activo: root.pantalla == 4; pulsado => { root.bsub = -1; root.entrar-biblioteca(); root.pantalla = 4; } }
+            Nav { texto: "Ajustes"; activo: root.pantalla == 5; pulsado => { root.confirmar-borrar = false; root.pantalla = 5; } }
+        }
+        Text { x: 28px; y: root.height - 40px; text: "Beta " + root.version; font-size: 12px; color: T.apagado; }
+    }
+
+    // Contenido
+    Rectangle {
+        x: root.con-lateral ? 240px + root.margen : root.margen;
+        y: 24px;
+        width: root.width - self.x - root.margen;
+        height: root.height - 48px;
+
+        // Error de datos: no se arranca "vacio" encima de datos que no se pueden leer
+        if root.error != "" : VerticalLayout {
+            spacing: 16px; alignment: center;
+            Titulo { text: "No puedo abrir tus datos"; }
+            Text { text: root.error; font-size: 17px; color: T.aviso; wrap: word-wrap; }
+            Text { text: "No he cambiado nada. Tus datos están en: " + root.carpeta; font-size: 17px; color: T.apagado; wrap: word-wrap; }
+        }
+
+        // 0 Bienvenida
+        if root.error == "" && root.pantalla == 0 : Rectangle {
+            Titulo { y: 24px; text: "¿Qué te gusta ver?"; }
+            Text { y: 80px; text: "Elige 3 temas para empezar"; font-size: 17px; color: T.apagado; }
+            for t[i] in root.temas : Chip {
+                x: mod(i, 4) * 162px;
+                y: 130px + floor(i / 4) * 52px;
+                texto: t.nombre; activo: t.activo;
+                pulsado => { root.tema-alternar(i); }
+            }
+            Boton {
+                y: 130px + 3 * 52px + 32px; x: 0px; width: 200px;
+                primario: true; texto: "Empezar";
+                opacity: root.n-elegidos >= 3 ? 1.0 : 0.35;
+                pulsado => { if (root.n-elegidos >= 3) { root.empezar(); } }
+            }
+        }
+
+        // 1 Inicio
+        if root.error == "" && root.pantalla == 1 : Rectangle {
+            Titulo { text: "Inicio"; }
+            HorizontalLayout {
+                y: 56px; height: 40px; spacing: 12px; alignment: start;
+                for t[i] in root.mis-temas : Chip { texto: t.nombre; activo: t.activo; pulsado => { root.feed(t.nombre); } }
+            }
+            Text { y: 108px; visible: root.cargando; text: "Buscando…"; font-size: 17px; color: T.apagado; }
+            Text { y: 108px; visible: !root.cargando && root.aviso != "" && root.inicio.length == 0; text: root.aviso; font-size: 17px; color: T.aviso; }
+            ListaVideos {
+                y: 108px; height: parent.height - 108px;
+                items: root.inicio; vacio: root.cargando || root.aviso != "" ? "" : "Elige temas para ver vídeos aquí.";
+                abrir(id) => { root.abrir(id); }
+            }
+        }
+
+        // 2 Buscar
+        if root.error == "" && root.pantalla == 2 : Rectangle {
+            Titulo { text: "Buscar"; }
+            Rectangle {
+                y: 56px; height: 52px; border-radius: 26px; background: T.superficie;
+                campo := TextInput {
+                    x: 20px; width: parent.width - 40px; height: parent.height;
+                    vertical-alignment: center; font-size: 17px; color: T.texto;
+                    single-line: true;
+                    accepted => { root.buscar(self.text, root.reciente); }
+                }
+                Text { x: 20px; height: parent.height; vertical-alignment: center; visible: campo.text == ""; text: "Buscar vídeos"; font-size: 17px; color: T.apagado; }
+            }
+            HorizontalLayout {
+                y: 120px; height: 40px; spacing: 12px; alignment: start;
+                Chip { texto: "Relevancia"; activo: !root.reciente; pulsado => { root.reciente = false; if (campo.text != "") { root.buscar(campo.text, false); } } }
+                Chip { texto: "Más recientes"; activo: root.reciente; pulsado => { root.reciente = true; if (campo.text != "") { root.buscar(campo.text, true); } } }
+            }
+            Text { y: 172px; visible: root.cargando; text: "Buscando…"; font-size: 17px; color: T.apagado; }
+            Text { y: 172px; visible: !root.cargando && root.aviso != "" && root.resultados.length == 0; text: root.aviso; font-size: 17px; color: T.aviso; }
+            ListaVideos {
+                y: 172px; height: parent.height - 172px;
+                items: root.resultados; vacio: "";
+                abrir(id) => { root.abrir(id); }
+            }
+        }
+
+        // 3 Ver video
+        if root.error == "" && root.pantalla == 3 : Rectangle {
+            Boton { x: 0px; y: 0px; width: 120px; texto: "‹ Atrás"; pulsado => { root.pantalla = root.previa; } }
+            Rectangle {
+                y: 64px; width: parent.width; height: 220px; border-radius: 12px; background: T.superficie;
+                Text { text: "Reproductor propio: Próximamente"; width: parent.width; height: parent.height; horizontal-alignment: center; vertical-alignment: center; font-size: 17px; color: T.apagado; }
+            }
+            Text { y: 300px; width: parent.width; height: 56px; text: root.actual.titulo; font-size: 22px; font-weight: 600; color: T.texto; wrap: word-wrap; overflow: elide; }
+            Text { y: 360px; text: root.actual.sub; font-size: 17px; color: T.apagado; }
+            HorizontalLayout {
+                y: 400px; height: 48px; spacing: 12px; alignment: start;
+                Boton { width: 220px; primario: true; texto: "Ver en el navegador"; pulsado => { root.reproducir(); } }
+                Boton { width: 130px; texto: root.me-gusta ? "♥ Me gusta" : "♡ Me gusta"; pulsado => { root.me-gusta-alternar(); } }
+                Boton { width: 170px; texto: root.mas-tarde ? "✓ Ver más tarde" : "Ver más tarde"; pulsado => { root.mas-tarde-alternar(); } }
+            }
+            Text { y: 466px; text: root.aviso; font-size: 14px; color: T.apagado; }
+            Text { y: 496px; text: "Comentarios y Escuchar: Próximamente"; font-size: 14px; color: T.apagado; }
+        }
+
+        // 4 Biblioteca
+        if root.error == "" && root.pantalla == 4 : Rectangle {
+            Titulo { text: "Biblioteca"; }
+            if root.bsub == -1 : VerticalLayout {
+                y: 64px; spacing: 8px; alignment: start;
+                Fila { dato: { id: "", titulo: "Ver más tarde", sub: root.n-later + " vídeos" }; pulsado => { root.abrir-lista(0); root.bsub = 0; } }
+                Fila { dato: { id: "", titulo: "Me gusta", sub: root.n-liked + " vídeos" }; pulsado => { root.abrir-lista(1); root.bsub = 1; } }
+                Fila { dato: { id: "", titulo: "Historial", sub: root.n-hist + " vídeos" }; pulsado => { root.abrir-lista(2); root.bsub = 2; } }
+                Proximamente { texto: "Listas propias"; }
+            }
+            if root.bsub != -1 : Rectangle {
+                y: 56px;
+                Boton { x: 0px; y: 0px; width: 120px; texto: "‹ Atrás"; pulsado => { root.bsub = -1; root.entrar-biblioteca(); } }
+                Text { x: 140px; height: 40px; vertical-alignment: center; text: root.bsub == 0 ? "Ver más tarde" : (root.bsub == 1 ? "Me gusta" : "Historial"); font-size: 22px; font-weight: 600; color: T.texto; }
+                ListaVideos {
+                    y: 56px; height: parent.height - 56px;
+                    items: root.biblio; vacio: "Aquí no hay nada todavía.";
+                    abrir(id) => { root.abrir(id); }
+                }
+            }
+        }
+
+        // 5 Ajustes
+        if root.error == "" && root.pantalla == 5 : Rectangle {
+            Titulo { text: "Ajustes"; }
+            ScrollView {
+                y: 56px; height: parent.height - 56px; viewport-width: parent.width;
+                VerticalLayout {
+                    width: parent.width; spacing: 12px; alignment: start;
+                    Text { text: "Tiempo"; font-size: 22px; font-weight: 600; color: T.texto; }
+                    Proximamente { texto: "Límite diario"; }
+                    Proximamente { texto: "Modo noche"; }
+                    Text { text: "Tus datos"; font-size: 22px; font-weight: 600; color: T.texto; }
+                    Text { text: "Brota guarda todo en tu ordenador, en: " + root.carpeta; font-size: 14px; color: T.apagado; wrap: word-wrap; }
+                    HorizontalLayout {
+                        height: 48px; spacing: 12px; alignment: start;
+                        Boton { width: 240px; primario: true; texto: "Descargar mis datos"; pulsado => { root.descargar-datos(); } }
+                        if !root.confirmar-borrar : Boton { width: 180px; texto: "Borrar historial"; color-texto: T.aviso; pulsado => { root.confirmar-borrar = true; } }
+                    }
+                    if root.confirmar-borrar : Text { text: "¿Borrar todo el historial? No se puede deshacer."; font-size: 17px; color: T.aviso; wrap: word-wrap; }
+                    if root.confirmar-borrar : HorizontalLayout {
+                        height: 40px; spacing: 12px; alignment: start;
+                        Boton { width: 140px; texto: "Sí, borrar"; color-texto: T.aviso; pulsado => { root.confirmar-borrar = false; root.borrar-historial(); } }
+                        Boton { width: 120px; texto: "Cancelar"; pulsado => { root.confirmar-borrar = false; } }
+                    }
+                    Text { text: root.aviso; font-size: 14px; color: T.apagado; wrap: word-wrap; }
+                    Text { text: "Más ajustes"; font-size: 22px; font-weight: 600; color: T.texto; }
+                    Proximamente { texto: "Idioma"; }
+                    Proximamente { texto: "Tu algoritmo"; }
+                    Proximamente { texto: "Iniciar sesión con Google"; }
+                    Proximamente { texto: "Explorar, Shorts y Suscripciones"; }
+                    Proximamente { texto: "Mensajes, Comunidades y Muro"; }
+                    Text { text: "Brota " + root.version + " (beta). La 3.8 sigue siendo la versión principal."; font-size: 12px; color: T.apagado; wrap: word-wrap; }
+                }
+            }
+        }
+    }
+}

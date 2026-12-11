@@ -33,6 +33,6 @@ jobs:
         env:
           BROTA_PRUEBA_ENTRADA: ${{ runner.temp }}/entrada
           BROTA_PRUEBA_SALIDA: ${{ runner.temp }}/salida
-        run: cargo test --workspace
+        run: cargo test -p nucleo
       - name: Python lee lo que escribió Rust (mismo contenido y mismos bytes)
         run: python herramientas/comparar_json.py "$RUNNER_TEMP/entrada" "$RUNNER_TEMP/salida" --bytes

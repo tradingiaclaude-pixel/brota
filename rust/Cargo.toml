@@ -1,5 +1,5 @@
 [workspace]
-members = ["nucleo"]
+members = ["nucleo", "brota"]
 resolver = "2"
 
 [profile.release]
