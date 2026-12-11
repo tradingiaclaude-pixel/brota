@@ -6,6 +6,7 @@ build = "build.rs"
 
 [dependencies]
 slint = { version = "1", default-features = false, features = ["std", "backend-winit", "renderer-software", "compat-1-2"] }
+nucleo = { path = "../nucleo" }
 
 [build-dependencies]
 slint-build = "1"

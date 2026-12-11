@@ -1,21 +1,111 @@
-import { ListView } from "std-widgets.slint";
+// Pantallas nativas de Brota (F0): Inicio, Ver video, Ajustes. Tokens del DESIGN.md (seccion Nativo).
+import { ScrollView } from "std-widgets.slint";
+
+global T {
+    out property <color> fondo: #000000;
+    out property <color> superficie: #1c1c1e;
+    out property <color> elevada: #2c2c2e;
+    out property <color> separador: #3a3a3c;
+    out property <color> texto: #f5f5f7;
+    out property <color> apagado: #98989d;
+    out property <color> primario: #30d158;
+    out property <color> sobre-primario: #00230b;
+}
+
+export struct VideoInfo { titulo: string, canal: string, meta: string }
+
+component Nav inherits Rectangle {
+    in property <string> texto;
+    in property <bool> activo;
+    callback pulsado();
+    height: 48px;
+    border-radius: 24px;
+    background: root.activo ? T.superficie : transparent;
+    Text { text: root.texto; x: 16px; vertical-alignment: center; font-size: 15px; color: root.activo ? T.primario : T.apagado; }
+    TouchArea { clicked => { root.pulsado(); } }
+}
+
+component Tarjeta inherits Rectangle {
+    in property <VideoInfo> v;
+    callback pulsado();
+    width: 260px;
+    height: 220px;
+    background: T.superficie;
+    border-radius: 14px;
+    Rectangle { x: 12px; y: 12px; width: parent.width - 24px; height: 130px; background: T.elevada; border-radius: 12px; }
+    Text { x: 12px; y: 152px; width: parent.width - 24px; height: 40px; text: root.v.titulo; font-size: 15px; color: T.texto; wrap: word-wrap; overflow: elide; }
+    Text { x: 12px; y: 194px; width: parent.width - 24px; text: root.v.canal + " · " + root.v.meta; font-size: 12px; color: T.apagado; overflow: elide; }
+    TouchArea { clicked => { root.pulsado(); } }
+}
+
+component Interruptor inherits Rectangle {
+    in-out property <bool> on;
+    width: 48px; height: 28px; border-radius: 14px;
+    background: root.on ? T.primario : #48484a;
+    Rectangle { width: 22px; height: 22px; y: 3px; x: root.on ? 23px : 3px; border-radius: 11px; background: T.texto; animate x { duration: 120ms; } }
+    TouchArea { clicked => { root.on = !root.on; } }
+}
 
 export component Main inherits Window {
-    title: "Brota F0 (Slint)";
-    width: 640px;
-    height: 480px;
-    in property <[string]> videos;
-    callback elegir(int);
-    in-out property <string> actual: "Ninguno";
-    VerticalLayout {
-        padding: 12px;
-        spacing: 8px;
-        Text { text: "Reproduciendo: " + root.actual; font-size: 16px; }
-        ListView {
-            for v[i] in root.videos: Rectangle {
-                height: 36px;
-                Text { text: v; x: 8px; vertical-alignment: center; }
-                TouchArea { clicked => { root.elegir(i); } }
+    title: "Brota (Slint)";
+    width: 1000px;
+    height: 640px;
+    background: T.fondo;
+    in property <[VideoInfo]> videos;
+    in property <string> version;
+    in-out property <string> estado;
+    in-out property <int> pantalla: 0; // 0 Inicio, 1 Ver, 2 Ajustes
+    in-out property <int> elegido: 0;
+    callback buscar-actualizaciones();
+
+    HorizontalLayout {
+        Rectangle {
+            width: 240px;
+            VerticalLayout {
+                padding: 16px; spacing: 8px; alignment: start;
+                Text { text: "Brota"; font-size: 22px; font-weight: 600; color: T.primario; height: 40px; }
+                Nav { texto: "Inicio"; activo: root.pantalla != 2; pulsado => { root.pantalla = 0; } }
+                Nav { texto: "Ajustes"; activo: root.pantalla == 2; pulsado => { root.pantalla = 2; } }
+            }
+        }
+        Rectangle {
+            if root.pantalla == 0: ScrollView {
+                VerticalLayout {
+                    padding: 32px; spacing: 24px;
+                    Text { text: "Inicio"; font-size: 34px; font-weight: 600; color: T.texto; }
+                    for v[i] in root.videos: Tarjeta {
+                        v: v;
+                        pulsado => { root.elegido = i; root.pantalla = 1; }
+                    }
+                }
+            }
+            if root.pantalla == 1: VerticalLayout {
+                padding: 32px; spacing: 16px; alignment: start;
+                Rectangle { height: 40px; width: 120px; border-radius: 20px; background: T.superficie;
+                    Text { text: "Volver"; color: T.texto; }
+                    TouchArea { clicked => { root.pantalla = 0; } } }
+                Text { text: root.videos[root.elegido].titulo; font-size: 34px; font-weight: 600; color: T.texto; wrap: word-wrap; }
+                Rectangle { height: 320px; border-radius: 14px; background: T.superficie;
+                    Text { text: "Aqui ira el video (decodificador pendiente)"; color: T.apagado; } }
+                Text { text: root.videos[root.elegido].canal + " · " + root.videos[root.elegido].meta; font-size: 12px; color: T.apagado; }
+            }
+            if root.pantalla == 2: VerticalLayout {
+                padding: 32px; spacing: 0px; alignment: start;
+                Text { text: "Ajustes"; font-size: 34px; font-weight: 600; color: T.texto; height: 64px; }
+                Rectangle { height: 56px;
+                    Text { text: "Ocultar Shorts"; x: 0px; vertical-alignment: center; color: T.texto; }
+                    Interruptor { x: parent.width - 48px; y: 14px; on: true; } }
+                Rectangle { height: 56px;
+                    Text { text: "Vista previa al pasar el raton"; x: 0px; vertical-alignment: center; color: T.texto; }
+                    Interruptor { x: parent.width - 48px; y: 14px; } }
+                Rectangle { height: 72px;
+                    VerticalLayout { alignment: center;
+                        Text { text: "Brota " + root.version; color: T.texto; }
+                        Text { text: root.estado; font-size: 12px; color: T.apagado; } }
+                    Rectangle { x: parent.width - 240px; y: 12px; width: 240px; height: 48px; border-radius: 24px; background: T.primario;
+                        Text { text: "Buscar actualizaciones"; font-weight: 600; color: T.sobre-primario; }
+                        TouchArea { clicked => { root.buscar-actualizaciones(); } } }
+                }
             }
         }
     }

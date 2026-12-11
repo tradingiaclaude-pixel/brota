@@ -40,7 +40,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [dioxus, slint]
+        app: [dioxus-webview, dioxus-nativo, slint]
     runs-on: windows-latest
     defaults:
       run:
