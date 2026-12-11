@@ -30,6 +30,8 @@
 !/Brota.vbs
 !/docs/
 !/herramientas/
+!/rust/
+/rust/target/
 /herramientas/*
 !/herramientas/canal.py
 !/herramientas/medir.py
