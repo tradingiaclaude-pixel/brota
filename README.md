@@ -68,6 +68,68 @@ Brota is three files and a data folder. There is no build step for the interface
 | `app.py` | Opens the server in a native window with [pywebview](https://pywebview.flowrl.com) (WebView2 on Windows, WebKit on macOS). On Windows, `Brota.exe` run from anywhere else installs itself to `%LOCALAPPDATA%\Programs\Brota`; `Brota.exe --desinstalar` removes it and keeps your data. On Linux without a window toolkit, it opens your browser. |
 | Data folder | `%APPDATA%\Brota` on Windows, `~/Library/Application Support/Brota` on macOS, `~/.local/share/Brota` on Linux. Plain JSON files (`datos.json`, `chat.json`, `canales/…`), written atomically, with a daily backup of the last 7 days. |
 
+### The big picture
+
+**Today.** Brota runs on your own computer or phone. Inside there is a small local server (Python) that looks up videos, keeps your data and serves the screen.
+
+```mermaid
+flowchart TD
+  P["You open Brota"] --> V1["Window on Windows or Linux"]
+  P --> V2["Brota on an Android phone"]
+  P --> V3["Your browser on this computer"]
+  P --> V4["iPhone: installable web page, served by your computer"]
+  V1 --> S["Local server (Python)"]
+  V2 --> S
+  V3 --> S
+  V4 --> S
+  S --> UI["Brota screen (HTML)"]
+  S --> YT["yt-dlp: looks up YouTube videos"]
+  S --> DATA["Your data: on your computer or phone"]
+  S --> GOO["Google: only to sign in"]
+  S --> FF["ffmpeg (optional): converts videos"]
+```
+
+How a change becomes a download:
+
+```mermaid
+flowchart LR
+  COD["Code on GitHub"] --> CI["GitHub Actions builds every change"]
+  CI --> W["Brota.exe for Windows"]
+  CI --> L["Linux packages (.tar.gz and .deb)"]
+  CI --> A["Two Android APKs"]
+  CI -.-> M["Mac zip: unsigned, not tested on a real Mac"]
+  W --> REL["Published release (tag v*)"]
+  L --> REL
+  A --> REL
+  M -.-> REL
+  REL --> YOU["You download or press Check for updates"]
+```
+
+**Possible future (plan T23, a prototype is being measured, nothing is decided).** The same Brota written in Rust, with one shared core. The first step keeps today's HTML screen inside a Rust window; the Python version stays published until the Rust one does the same.
+
+```mermaid
+flowchart TD
+  CORE["Brota core in Rust: search, data, encryption"] --> WINDOW["Rust window showing the same HTML screen"]
+  CORE --> YT2["YouTube lookup in Rust (rusty_ytdl)"]
+  YT2 -.-> YTDLP["yt-dlp as a separate backup program"]
+  CORE --> DATA2["Your data: same files, nothing lost"]
+  WINDOW --> WIN["Windows"]
+  WINDOW --> LIN["Linux"]
+  WINDOW --> AND["Android"]
+  WINDOW --> MAC["Mac"]
+  CORE --> IPH["iPhone: installable web page only, no App Store"]
+```
+
+```mermaid
+flowchart LR
+  F0["F0: prototype, Dioxus vs Slint, measured"] --> F1["F1: core in Rust, HTML screen in a Rust window"]
+  F1 --> F2["F2: YouTube"]
+  F2 --> F3["F3: native screen (if worth it)"]
+  F3 --> F4["F4: Windows and Linux beta"]
+  F4 --> F5["F5: Android and Mac"]
+  F5 --> F6["F6: retire the Python version"]
+```
+
 ### What happens when you open a video
 
 1. The page asks `/api/video?id=…&h=…` for the details and, at the same time, the player asks `/api/stream` for the picture (`part=v`) and the sound (`part=a`).
