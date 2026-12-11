@@ -121,7 +121,7 @@ jobs:
 
           **Qué funciona:** Bienvenida con temas, Inicio, Buscar (Relevancia y Más recientes), ver un vídeo (se abre en tu navegador), Biblioteca (Ver más tarde, Me gusta, Historial) y Ajustes (descargar tus datos, borrar el historial). Usa los mismos datos y la misma carpeta que la 3.8.
 
-          **Qué todavía no (aparece como «Próximamente»):** reproductor propio, comentarios, Escuchar, Explorar, Shorts, Suscripciones, límite diario y modo noche, idiomas, tu algoritmo, iniciar sesión con Google, Mensajes, Comunidades y Muro. Solo está en español. Aún no hay Android ni Mac en esta beta.
+          **Qué todavía no (aparece como «Próximamente»):** reproductor propio, «Seguir viendo», «¿Por qué ves este vídeo?», comentarios, Escuchar, Explorar, Shorts, Suscripciones, límite diario y modo noche, idiomas, tu algoritmo, iniciar sesión con Google, Mensajes, Comunidades y Muro. Solo está en español. Aún no hay Android ni Mac en esta beta.
 
           **Cómo probarla:** descomprime y abre `Brota` (Windows: `Brota.exe`). Deja `yt-dlp` junto a Brota. **Cómo quitarla:** borra la carpeta; tus datos siguen como estaban.
           MD

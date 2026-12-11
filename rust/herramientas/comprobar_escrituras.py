@@ -32,6 +32,8 @@ for k in a:
         ok(a[k] == d[k], "campo intacto: " + k)
 # la 3.8 también reordena al cargar ({**EMPTY, **guardado}); aquí solo se exige que no se pierda ni se invente ninguna clave
 ok(set(d.keys()) >= set(a.keys()), "no se pierde ninguna clave")
+EMPTY = ["history", "liked", "blocked", "interests", "subs", "later", "hidden", "skips", "knobs", "wb", "insights", "lists", "shown", "genes", "rev", "claude", "reglas", "prueba", "cursos", "fed"]  # orden de server.py (EMPTY)
+ok(list(d.keys()) == list(dict.fromkeys(EMPTY + list(a.keys()))), "las claves van en el orden de la 3.8 (EMPTY y luego las propias)")
 # 5) la copia del día es el datos.json de antes
 cop = [f for f in os.listdir(os.path.join(despues, "copias")) if f.startswith("datos-")] if os.path.isdir(os.path.join(despues, "copias")) else []
 ok(len(cop) == 1, "hay copia del día de datos.json: %s" % cop)
