@@ -6,7 +6,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::thread::sleep;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 /// Donde viven los datos de la persona en cada sistema (igual que `carpeta_datos()` de Python).
 /// `BROTA_HOME` manda sobre todo (para pruebas y para el Android, que da su carpeta privada).
@@ -46,9 +46,28 @@ impl Datos {
         self.raiz.join(nombre)
     }
 
-    /// Como `jload`: si falta el archivo o esta roto, devuelve `por_defecto`.
-    pub fn leer(&self, nombre: &str, por_defecto: Value) -> Value {
-        fs::read_to_string(self.ruta(nombre)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(por_defecto)
+    /// Como `jload`, pero sin perder datos: si el archivo falta, devuelve `por_defecto`; si existe y no se
+    /// puede leer (JSON roto, o con `NaN`/`Infinity`, que Python acepta y este lector no), guarda una copia del
+    /// original como `<nombre>.roto-<fecha>` y devuelve error. Asi nadie lo sobrescribe sin querer.
+    pub fn leer(&self, nombre: &str, por_defecto: Value) -> std::io::Result<Value> {
+        let ruta = self.ruta(nombre);
+        let bytes = match fs::read(&ruta) {
+            Ok(b) => b,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(por_defecto),
+            Err(e) => return Err(e),
+        };
+        match serde_json::from_slice::<Value>(&bytes) {
+            Ok(v) => Ok(v),
+            Err(e) => {
+                let mut c = ruta.clone().into_os_string();
+                c.push(format!(".roto-{}", hoy()));
+                let c = PathBuf::from(c);
+                if !c.exists() {
+                    fs::write(&c, &bytes)?;
+                }
+                Err(std::io::Error::new(std::io::ErrorKind::InvalidData, format!("{nombre} no se puede leer ({e}); copia del original en {}", c.display())))
+            }
+        }
     }
 
     /// Como `jsave`: escribe en `.tmp` y lo cambia de sitio, asi nunca queda un archivo a medias.
@@ -107,17 +126,16 @@ fn es_copia_de(f: &str, base: &str) -> bool {
     b.len() == 10 && b.iter().enumerate().all(|(i, c)| if i == 4 || i == 7 { *c == b'-' } else { c.is_ascii_digit() })
 }
 
-/// Fecha de hoy (UTC) como AAAA-MM-DD, sin depender de ninguna libreria.
-pub fn hoy_utc() -> String {
-    let dias = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() / 86400).unwrap_or(0) as i64;
-    let z = dias + 719468;
-    let era = z.div_euclid(146097);
-    let doe = z.rem_euclid(146097);
-    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let y = yoe + era * 400 + if m <= 2 { 1 } else { 0 };
-    format!("{y:04}-{m:02}-{d:02}")
+/// Fecha de hoy en la hora local de la persona (como `time.strftime('%Y-%m-%d')` de Python).
+pub fn hoy() -> String {
+    chrono::Local::now().format("%Y-%m-%d").to_string()
+}
+
+/// Fecha AAAA-MM-DD de un instante (segundos desde 1970 en UTC) con un desfase horario en segundos.
+pub fn fecha_con_desfase(segundos_utc: i64, desfase_s: i32) -> String {
+    use chrono::{FixedOffset, TimeZone};
+    FixedOffset::east_opt(desfase_s)
+        .and_then(|z| z.timestamp_opt(segundos_utc, 0).single())
+        .map(|d| d.format("%Y-%m-%d").to_string())
+        .unwrap_or_default()
 }
