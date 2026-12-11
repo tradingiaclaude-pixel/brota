@@ -1,12 +1,12 @@
 """Brota (antes Open YouTube): servidor local. Saca todo de YouTube con yt-dlp (sin clave de API ni anuncios) y sirve index.html."""
-import base64, csv, gzip, hashlib, hmac, io, ipaddress, json, os, re, secrets, shutil, socket, subprocess, sys, threading, time, zipfile
+import base64, csv, gzip, hashlib, hmac, io, ipaddress, json, os, re, secrets, shutil, socket, subprocess, sys, tempfile, threading, time, zipfile
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, quote
 from urllib.error import HTTPError
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 
 PORT = int(os.environ.get("BROTA_PORT") or 8090)  # BROTA_PORT: para probar un Brota.exe nuevo sin tocar el instalado
 YTDLP = shutil.which("yt-dlp") or os.path.expanduser("~/.local/bin/yt-dlp" + (".exe" if os.name == "nt" else ""))
@@ -967,6 +967,212 @@ def actualizar_ytdlp():  # una vez al día
         time.sleep(86400)
 
 
+# --- Actualizar Brota (T22): solo con el botón de Ajustes y solo desde este ordenador. Nada se baja ni se instala sin pulsarlo ---
+# Seguridad: HTTPS solo a GitHub (también en cada redirección), el cliente nunca manda URL ni nombre de archivo (el archivo sale de
+# una lista cerrada y de la API de la versión), el sha256 que publica GitHub se comprueba al bajar y otra vez justo antes de instalar.
+REPO = "tradingiaclaude-pixel/brota"
+ACT_API = f"https://api.github.com/repos/{REPO}/releases/latest"
+ACT_BAJADAS = f"https://github.com/{REPO}/releases/download/"
+ACT_HOSTS = ("github.com", "api.github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com")
+ACT_ARCHIVOS = {"exe": "Brota.exe", "targz": "Brota-Linux.tar.gz", "deb": "Brota-Linux.deb",
+                "apk": "Brota-Android.apk", "apk-x86": "Brota-Android-Tablet-Chromebook.apk"}  # lista cerrada
+ACT_MAX, ACT_API_MAX = 200 << 20, 1 << 20  # una descarga no pasa de 200 MB; la respuesta de la API, de 1 MB
+ACT_UA = {"User-Agent": "Brota-Updater/1", "Accept": "application/vnd.github+json"}  # sin nombre de equipo ni de persona
+ANDROID_CLAVE_FIJA_DESDE = (3, 8, 0)  # primera versión con la APK firmada con la clave fija: las anteriores no se pueden actualizar encima
+ANDROID = {}  # lo rellena la app de Android: {"instalar": función(ruta), "abi": "arm64-v8a"}
+ACT = {"estado": "libre", "causa": "", "pct": 0}
+ACT_LOCK, ACT_CACHE = threading.Lock(), {}
+
+
+class ActError(Exception):  # causa corta y fija: el botón la traduce, nunca se enseña un texto del servidor
+    pass
+
+
+def act_url_ok(u):
+    p = urlparse(u)
+    return p.scheme == "https" and (p.hostname or "") in ACT_HOSTS and not p.username and p.port in (None, 443)
+
+
+class _SoloGitHub(HTTPRedirectHandler):  # cada salto de la descarga se comprueba, no solo la primera dirección
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not act_url_ok(newurl):
+            raise ActError("verificar")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+ACT_OPENER = build_opener(_SoloGitHub)
+
+
+def act_version(s):  # «v3.7.4» o «3.7.4» → (3, 7, 4); cualquier otra cosa, None
+    m = re.fullmatch(r"v?(\d{1,3})\.(\d{1,3})\.(\d{1,3})", s or "")
+    return tuple(map(int, m.groups())) if m else None
+
+
+def act_tipo():
+    """Qué archivo de la versión nueva toca a esta copia de Brota; None si hay que bajarla a mano (Mac, o Brota abierto desde el código)."""
+    if ANDROID:
+        return "apk-x86" if str(ANDROID.get("abi", "")).startswith("x86") else "apk"
+    if not FROZEN:
+        return None
+    if sys.platform == "win32":
+        return "exe"
+    if sys.platform.startswith("linux"):
+        return "deb" if os.path.realpath(sys.executable).startswith("/opt/brota/") else "targz"
+    return None
+
+
+def act_buscar(forzar=False):
+    """Pregunta a GitHub por la última versión. Devuelve lo que hace falta para el botón; en un minuto no vuelve a preguntar."""
+    ahora = time.time()
+    if not forzar and ACT_CACHE.get("t", 0) > ahora - 60:
+        return ACT_CACHE["r"]
+    try:
+        with ACT_OPENER.open(Request(ACT_API, headers=ACT_UA), timeout=15) as r:
+            d = json.loads(r.read(ACT_API_MAX))
+    except (OSError, ValueError, ActError):
+        raise ActError("red")
+    nueva = act_version(d.get("tag_name")) if isinstance(d, dict) and not d.get("draft") and not d.get("prerelease") else None
+    if not nueva:
+        raise ActError("red")
+    actual = act_version(VERSION) or (0, 0, 0)  # una versión que no es «x.y.z» (copia de desarrollo) se trata como la más vieja
+    tipo, hay = act_tipo(), nueva > actual  # solo se ofrece subir, nunca bajar a una versión vieja
+    out = {"actual": VERSION, "ultima": ".".join(map(str, nueva)), "hay": hay, "enlace": f"https://github.com/{REPO}/releases/latest",
+           "tipo": tipo or "manual", "reinstalar": False}
+    if hay and tipo:
+        a = next((x for x in d.get("assets") or [] if isinstance(x, dict) and x.get("name") == ACT_ARCHIVOS[tipo]), None)
+        dg = str((a or {}).get("digest") or "")
+        tam = (a or {}).get("size")
+        if not a or not re.fullmatch(r"sha256:[0-9a-f]{64}", dg) or not isinstance(tam, int) or not 0 < tam <= ACT_MAX:
+            raise ActError("red")  # sin sha256 publicado no se instala nada
+        out["_a"] = {"nombre": a["name"], "sha": dg[7:], "tam": tam, "url": f"{ACT_BAJADAS}v{out['ultima']}/{a['name']}"}
+        out["reinstalar"] = tipo.startswith("apk") and actual < ANDROID_CLAVE_FIJA_DESDE <= nueva
+    ACT_CACHE.update(t=ahora, r=out)
+    return out
+
+
+def act_publico(info):  # lo que se manda al navegador: sin la dirección ni el hash interno
+    return {k: v for k, v in info.items() if not k.startswith("_")}
+
+
+def act_sha(ruta):
+    h = hashlib.sha256()
+    with open(ruta, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+def act_bajar(a, carpeta):
+    """Baja el archivo a una carpeta nueva y privada, con tope de tamaño, y comprueba el sha256 que publica GitHub."""
+    ruta, h, n = os.path.join(carpeta, a["nombre"]), hashlib.sha256(), 0
+    try:
+        with ACT_OPENER.open(Request(a["url"], headers=ACT_UA), timeout=30) as r, open(ruta, "wb") as f:
+            while True:
+                b = r.read(1 << 16)
+                if not b:
+                    break
+                n += len(b)
+                if n > a["tam"]:
+                    raise ActError("verificar")
+                h.update(b)
+                f.write(b)
+                ACT["pct"] = int(100 * n / a["tam"])
+    except (OSError, ValueError):
+        raise ActError("red")
+    ACT.update(estado="comprobando", pct=100)
+    if n != a["tam"] or h.hexdigest() != a["sha"]:
+        raise ActError("verificar")
+    return ruta
+
+
+def act_salir():  # el programa nuevo ya está en marcha: este se cierra un momento después (la respuesta al navegador ya salió)
+    time.sleep(1.5)
+    os._exit(0)
+
+
+def act_instalar(info, ruta, carpeta):
+    a, tipo = info["_a"], info["tipo"]
+    if act_sha(ruta) != a["sha"]:  # otra vez, justo antes de usarlo: nadie ha podido cambiarlo mientras tanto
+        raise ActError("verificar")
+    ACT["estado"] = "instalando"
+    if tipo == "exe":  # el exe nuevo, al abrirse fuera de su carpeta, se instala solo encima del viejo y lo cierra (app.py)
+        subprocess.Popen([ruta], cwd=carpeta, close_fds=True, creationflags=0x00000008 | 0x08000000)  # DETACHED_PROCESS | CREATE_NO_WINDOW
+    elif tipo == "targz":
+        import tarfile
+        destino = os.path.realpath(sys.executable)
+        try:
+            with tarfile.open(ruta) as t:
+                m = t.getmember("Brota")  # solo el programa, y solo con ese nombre exacto
+                if not m.isfile() or m.size > ACT_MAX:
+                    raise ActError("verificar")
+                nuevo = destino + ".nuevo"
+                with t.extractfile(m) as src, open(nuevo, "wb") as dst:
+                    shutil.copyfileobj(src, dst)
+            os.chmod(nuevo, 0o755)
+            os.replace(nuevo, destino)  # Linux deja cambiar un programa en uso: el que corre sigue con el viejo hasta cerrarse
+        except (OSError, KeyError, tarfile.TarError):
+            raise ActError("instalar")  # carpeta sin permiso de escritura o archivo raro: se baja a mano
+        subprocess.Popen([destino], start_new_session=True, close_fds=True)
+    elif tipo == "deb":
+        # root copia el .deb a su propia carpeta y comprueba el sha256 AHÍ: desde la carpeta del usuario podría cambiarse a mitad
+        guion = ('set -e; d=$(mktemp -d /var/tmp/brota-act.XXXXXX); trap \'rm -rf "$d"\' EXIT; install -m 0600 "$1" "$d/b.deb"; '
+                 'echo "$2  $d/b.deb" | sha256sum -c --status; apt-get install -y "$d/b.deb"')
+        if shutil.which("pkexec") and shutil.which("apt-get"):
+            if subprocess.run(["pkexec", "/bin/sh", "-c", guion, "sh", ruta, a["sha"]], timeout=900).returncode != 0:
+                raise ActError("instalar")
+            subprocess.Popen(["/opt/brota/Brota"], start_new_session=True, close_fds=True)
+        elif shutil.which("xdg-open"):  # sin pkexec: se abre el instalador de programas del sistema
+            subprocess.Popen(["xdg-open", ruta], start_new_session=True, close_fds=True)
+            ACT.update(estado="listo", causa="abierto")
+            return
+        else:
+            raise ActError("instalar")
+    elif tipo.startswith("apk"):
+        if ANDROID["instalar"](ruta) == "permiso":  # Android pide una vez «permitir instalar apps de esta fuente»
+            raise ActError("permiso_android")
+        ACT.update(estado="listo", causa="android")
+        return
+    ACT.update(estado="listo", causa="")
+    if tipo in ("exe", "targz", "deb"):
+        threading.Thread(target=act_salir, daemon=True).start()
+
+
+def act_trabajo():
+    carpeta = None
+    try:
+        info = act_buscar(True)
+        if not info["hay"] or info["tipo"] == "manual" or info["reinstalar"]:
+            raise ActError("no_hay")
+        carpeta = tempfile.mkdtemp(prefix="brota-act-")  # nombre al azar y solo del usuario
+        ACT.update(estado="bajando", causa="", pct=0)
+        ruta = act_bajar(info["_a"], carpeta)
+        act_instalar(info, ruta, carpeta)
+    except ActError as e:
+        ACT.update(estado="error", causa=str(e))
+    except Exception:
+        ACT.update(estado="error", causa="otro")
+    finally:
+        if carpeta and ACT["estado"] != "listo":
+            shutil.rmtree(carpeta, ignore_errors=True)
+        ACT_LOCK.release()
+
+
+def act_empezar():
+    if not ACT_LOCK.acquire(blocking=False):  # dos clics a la vez no lanzan dos descargas
+        return dict(ACT)
+    ACT.update(estado="bajando", causa="", pct=0)
+    threading.Thread(target=act_trabajo, daemon=True).start()
+    return dict(ACT)
+
+
+def act_limpiar():  # carpetas de actualizaciones anteriores que se quedaron en el temporal
+    base = tempfile.gettempdir()
+    for n in os.listdir(base) if os.path.isdir(base) else []:
+        p = os.path.join(base, n)
+        if n.startswith("brota-act-") and os.path.isdir(p) and time.time() - os.path.getmtime(p) > 86400:
+            shutil.rmtree(p, ignore_errors=True)
+
+
 # --- Otros Brota: los canales que su dueño marca como públicos se pueden seguir desde otro Brota de la red ---
 FEDURL = re.compile(r"^https?://[\w.-]{1,100}(:\d{2,5})?/?$")
 
@@ -1072,7 +1278,7 @@ class Handler(SimpleHTTPRequestHandler):
             if url.path == "/api/config":  # qué necesita saber la página: el botón de Google, quién eres, si administras y si eres invitado
                 u = self.me()
                 return self.json({"google": cfg().get("google_client_id", ""), "me": u, "admin": es_admin(u),
-                                  "guest": self.guest(), "ffmpeg": bool(FFMPEG), "ytdlp": None if self.guest() else ytd_info(), "nota": None if self.guest() else {"ruta": NOTA, "carpeta": os.path.isdir(os.path.dirname(NOTA))}, "red": "" if self.guest() else (f"http://{lan_ip()}:{RED_PORT}/" if "httpd" in LAN else "")})
+                                  "guest": self.guest(), "ffmpeg": bool(FFMPEG), "version": VERSION, "ytdlp": None if self.guest() else ytd_info(), "nota": None if self.guest() else {"ruta": NOTA, "carpeta": os.path.isdir(os.path.dirname(NOTA))}, "red": "" if self.guest() else (f"http://{lan_ip()}:{RED_PORT}/" if "httpd" in LAN else "")})
             if url.path == "/api/admin":  # el panel de administración, solo para los correos de config.json → admins
                 u = self.me()
                 if not es_admin(u):
@@ -1391,6 +1597,21 @@ class Handler(SimpleHTTPRequestHandler):
                 with DB_LOCK:
                     jsave("config.json", {**cfg(), "red": bool(s.get("on"))})
                 return self.json({"red": lan(bool(s.get("on")))})
+            if path == "/api/actualizar":  # «Buscar actualizaciones»: solo el dueño, desde este ordenador y llamando a Brota por su nombre de siempre
+                h, puerto = (self.headers.get("Host") or "").lower(), self.server.server_address[1]
+                if self.guest() or not self.same_site() or h not in (f"localhost:{puerto}", f"127.0.0.1:{puerto}", f"[::1]:{puerto}"):
+                    return self.send_error(403)  # ni por la red, ni con la dirección de este ordenador en la red, ni desde otra web
+                accion = s.get("accion")
+                if accion == "buscar":
+                    try:
+                        return self.json(act_publico(act_buscar()))
+                    except ActError as e:
+                        return self.json({"error": str(e)})
+                if accion == "instalar":
+                    return self.json(act_empezar())
+                if accion == "estado":
+                    return self.json(dict(ACT))
+                return self.send_error(400)
             if path == "/api/importar-subs":  # subscriptions.csv de Google Takeout: solo desde este ordenador, sin llamar a Google
                 if self.guest():
                     return self.send_error(403)
@@ -1945,6 +2166,7 @@ def make_server(port=PORT):
         MANT["hilo"] = threading.Thread(target=mantenimiento, daemon=True)
         MANT["hilo"].start()
         threading.Thread(target=actualizar_ytdlp, daemon=True).start()
+        threading.Thread(target=act_limpiar, daemon=True).start()
     return httpd
 
 

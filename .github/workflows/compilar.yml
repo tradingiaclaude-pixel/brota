@@ -25,6 +25,9 @@ jobs:
           python -m pip install --upgrade pip
           # en Linux, sin pywebview: Brota se abre en el navegador (pywebview pediría GTK o Qt en cada equipo)
           if [ "$RUNNER_OS" = "Linux" ]; then pip install yt-dlp==2026.12.6 yt-dlp-ejs==0.9.0 pyinstaller; else pip install -r requirements.txt pillow; fi
+      - name: Probar el botón «Buscar actualizaciones» (servidor con un GitHub falso)
+        if: runner.os == 'Linux'
+        run: python herramientas/prueba_actualizar.py
       - name: Compilar
         shell: bash
         run: |
@@ -81,6 +84,8 @@ jobs:
           - {abi: arm64-v8a, apk: Brota-Android.apk, artefacto: Brota-Android}
           - {abi: x86_64, apk: Brota-Android-Tablet-Chromebook.apk, artefacto: Brota-Android-Tablet-Chromebook}
     runs-on: ubuntu-latest
+    # al subir una etiqueta v*, el entorno «release» (solo etiquetas v*) da la clave fija de firma; en el resto de ejecuciones no hay clave
+    environment: ${{ startsWith(github.ref, 'refs/tags/v') && 'release' || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -95,6 +100,21 @@ jobs:
           python -m pip install --upgrade pip "briefcase==0.4.7"   # la 0.4.8 falla al compilar Android (colorOnPrimary)
           cp server.py index.html hoja.png logo.svg manifest.json inter.woff2 inter-OFL.txt movil/src/brota/
           cp LICENSE movil/
+      - name: Clave de firma del APK
+        env:
+          CLAVE: ${{ secrets.BROTA_ANDROID_KEYSTORE_B64 }}   # nunca se imprime: se escribe directo al archivo
+        run: |
+          # Gradle firma con el archivo que dice BROTA_KEYSTORE (ver movil/pyproject.toml)
+          K="$RUNNER_TEMP/brota.keystore"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            test -n "$CLAVE" || { echo "falta la clave fija (secreto BROTA_ANDROID_KEYSTORE_B64 del entorno release)"; exit 1; }
+            printf '%s' "$CLAVE" | base64 -d > "$K"
+            echo "firma: clave fija"
+          else
+            keytool -genkeypair -keystore "$K" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 30 -dname "CN=prueba" >/dev/null 2>&1
+            echo "firma: clave de usar y tirar (solo las etiquetas v* usan la clave fija)"
+          fi
+          echo "BROTA_KEYSTORE=$K" >> "$GITHUB_ENV"
       - name: Elegir la arquitectura del APK (${{ matrix.abi }})
         run: sed -i 's/"arm64-v8a"/"${{ matrix.abi }}"/' movil/pyproject.toml && grep -n 'abiFilters.add' movil/pyproject.toml
       - name: Compilar el APK (${{ matrix.apk }})
@@ -104,11 +124,29 @@ jobs:
           ANDROID_SDK_ROOT: ""
         run: |
           yes | briefcase create android   # «yes»: acepta las licencias del SDK de Android de Google (aceptadas por el autor el 29/11/2026)
+          # «Buscar actualizaciones»: la carpeta que el FileProvider enseña al instalador de Android (la caché privada de la app)
+          RES=$(dirname "$(find build -path '*src/main/AndroidManifest.xml' | head -1)")/res
+          mkdir -p "$RES/xml"
+          printf '<?xml version="1.0" encoding="utf-8"?>\n<paths><cache-path name="act" path="brota-act/"/></paths>\n' > "$RES/xml/file_paths.xml"
+          MAN=$(find build -path '*src/main/AndroidManifest.xml' | head -1)
+          grep -q 'androidx.core.content.FileProvider' "$MAN" && grep -q 'REQUEST_INSTALL_PACKAGES' "$MAN" && grep -q 'com.brota.brota.fileprovider' "$MAN" || { echo "el manifiesto no trae el FileProvider o el permiso de instalar"; cat "$MAN"; exit 1; }
           briefcase build android --no-input
           briefcase package android -p debug-apk --no-input
           mkdir -p ../salida && find . -name "*.apk" -path "*dist*" -exec cp {} ../salida/${{ matrix.apk }} \;
+          unzip -p ../salida/${{ matrix.apk }} 'classes*.dex' | grep -aq 'androidx/core/content/FileProvider' || { echo "el APK no lleva FileProvider: no podría instalar actualizaciones"; exit 1; }
           echo "ABI dentro del APK:"; unzip -l ../salida/${{ matrix.apk }} | grep -o 'lib/[^/]*/' | sort | uniq -c
           ls -la ../salida
+      - name: Comprobar con qué clave está firmado el APK
+        run: |
+          # la huella pública del certificado (no es secreta) del APK debe ser la de la clave que se usó
+          APK=$(python herramientas/firma_apk.py salida/${{ matrix.apk }})
+          CLAVE=$(keytool -exportcert -alias androiddebugkey -keystore "$BROTA_KEYSTORE" -storepass android | sha256sum | cut -d' ' -f1)
+          echo "APK:   $APK"; echo "clave: $CLAVE"
+          test "$APK" = "$CLAVE" || { echo "el APK no está firmado con la clave esperada"; exit 1; }
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            test "$APK" = "0132c834044f456740fe314dd41c6791308a12caeae83b966f7107fbe3f5398" || { echo "la clave fija no es la de Brota"; exit 1; }
+            echo "firmado con la clave fija de Brota"
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artefacto }}
@@ -169,6 +207,7 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4  # trae notas-version.md
       - uses: actions/download-artifact@v4
         with:
           path: salida
@@ -177,6 +216,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          sed -i "s/@VERSION@/${GITHUB_REF_NAME#v}/g" notas-version.md
           ls -la salida
           for f in Brota.exe Brota-Linux.tar.gz Brota-Linux.deb Brota-Android.apk Brota-Android-Tablet-Chromebook.apk; do test -f "salida/$f" || { echo "falta $f"; exit 1; }; done
-          gh release create "$GITHUB_REF_NAME" salida/* --repo "$GITHUB_REPOSITORY" --title "Brota ${GITHUB_REF_NAME#v}" --generate-notes
+          gh release create "$GITHUB_REF_NAME" salida/* --repo "$GITHUB_REPOSITORY" --title "Brota ${GITHUB_REF_NAME#v}" --notes-file notas-version.md --generate-notes
