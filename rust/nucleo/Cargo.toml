@@ -1,0 +1,18 @@
+[package]
+name = "nucleo"
+version = "0.1.0"
+edition = "2021"
+description = "Nucleo de Brota en Rust (F1): datos en JSON identicos a los de la version Python"
+license = "MIT"
+
+[dependencies]
+# preserve_order: las claves quedan en el mismo orden que en el archivo (como el dict de Python).
+# arbitrary_precision: los numeros se guardan tal cual vienen (1.0, enteros enormes), sin redondear.
+serde_json = { version = "1", features = ["preserve_order", "arbitrary_precision"] }
+serde = { version = "1", features = ["derive"] }
+
+sha2 = "0.10"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+
+[dev-dependencies]
+tempfile = "3"

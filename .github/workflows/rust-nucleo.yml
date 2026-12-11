@@ -1,0 +1,38 @@
+# T23 F1: núcleo de Brota en Rust. Compila y prueba en Linux y Windows con datos SINTÉTICOS (nunca datos de nadie).
+name: Núcleo Rust (T23 F1)
+on:
+  workflow_dispatch:
+  push:
+    branches: ["equipo/t23-f*"]
+    paths: ["rust/**", ".github/workflows/rust-nucleo.yml"]
+  pull_request:
+    paths: ["rust/**", ".github/workflows/rust-nucleo.yml"]
+permissions:
+  contents: read
+jobs:
+  nucleo:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compilar (cargo build)
+        run: cargo build --workspace
+      - name: Crear datos de prueba con Python (como los guarda server.py)
+        run: python herramientas/crear_datos_prueba.py "$RUNNER_TEMP/entrada"
+      - name: "Probar (cargo test), lee, guarda y compara byte a byte"
+        env:
+          BROTA_PRUEBA_ENTRADA: ${{ runner.temp }}/entrada
+          BROTA_PRUEBA_SALIDA: ${{ runner.temp }}/salida
+        run: cargo test --workspace
+      - name: Python lee lo que escribió Rust (mismo contenido y mismos bytes)
+        run: python herramientas/comparar_json.py "$RUNNER_TEMP/entrada" "$RUNNER_TEMP/salida" --bytes
