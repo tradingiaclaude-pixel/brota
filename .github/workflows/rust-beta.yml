@@ -81,7 +81,7 @@ jobs:
           Para quitarla: borra esta carpeta. Tus datos no cambian de formato ni de sitio.
           TXT
           if [ "$RUNNER_OS" = "Windows" ]; then
-            cd paquete && 7z a -tzip "../salida/Brota-$BETA-Windows.zip" Brota.exe yt-dlp.exe LEEME.txt >/dev/null
+            python -c "import zipfile,sys; z=zipfile.ZipFile(sys.argv[1],'w',zipfile.ZIP_DEFLATED); [z.write('paquete/'+n,n) for n in ('Brota.exe','yt-dlp.exe','LEEME.txt')]; z.close()" "salida/Brota-$BETA-Windows.zip"
           else
             tar -czf "salida/Brota-$BETA-Linux.tar.gz" -C paquete Brota yt-dlp LEEME.txt
           fi
