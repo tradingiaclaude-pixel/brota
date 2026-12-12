@@ -14,6 +14,7 @@ path = "src/main.rs"
 slint = { version = "1", default-features = false, features = ["std", "backend-winit", "renderer-software", "compat-1-2"] }
 nucleo = { path = "../nucleo" }
 serde_json = { version = "1", features = ["preserve_order", "arbitrary_precision"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 open = "5"
 
 [build-dependencies]
