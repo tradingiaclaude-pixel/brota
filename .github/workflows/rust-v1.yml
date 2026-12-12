@@ -110,8 +110,30 @@ jobs:
           name: v1-${{ runner.os }}
           path: salida/*
 
-  publicar:
+  extremo:
+    name: "Punta a punta (Windows): 3.8.1 -> botón -> v1 con datos y yt-dlp"
     needs: compilar
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          name: v1-Windows
+          path: v1
+      - name: Dependencias de la 3.8.1 (las mismas de la prueba del botón)
+        shell: bash
+        run: pip install "yt-dlp==2026.12.6" "yt-dlp-ejs==0.9.0"
+      - name: Prueba (carpetas temporales; el server.py es el de la 3.8.1)
+        shell: bash
+        env:
+          PYTHONUTF8: "1"
+        run: python herramientas/prueba_v1_extremo.py v1/Brota.exe
+
+  publicar:
+    needs: [compilar, extremo]
     if: github.event_name == 'workflow_dispatch' && inputs.publicar
     runs-on: ubuntu-latest
     permissions:

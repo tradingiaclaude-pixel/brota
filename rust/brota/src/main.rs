@@ -354,6 +354,24 @@ fn main() {
             }
         }
     }
+    // `Brota.exe --preparar-ytdlp`: deja yt-dlp listo (lo busca o lo baja con la huella comprobada), escribe su ruta y sale. Lo usa la prueba de punta a punta.
+    if std::env::args().nth(1).as_deref() == Some("--preparar-ytdlp") {
+        let r = datos().and_then(|d| {
+            let junto = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.to_path_buf()));
+            match nucleo::ytdlp::buscar(junto.as_deref(), &d.raiz, cfg!(windows), |p| p.exists()) {
+                Some(p) => Ok(p),
+                None => nucleo::ytdlp::bajar(&d.raiz, cfg!(windows), nucleo::ytdlp::descargar_http),
+            }
+        });
+        match r {
+            Ok(p) => println!("{}", p.display()),
+            Err(e) => {
+                eprintln!("ytdlp: {e}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
     if std::env::var_os("BROTA_AUTOPRUEBA").is_some() {
         match autoprueba() {
             Ok(()) => println!("autoprueba: ok"),
