@@ -1,0 +1,44 @@
+name: Motor de video (libmpv)
+# T33 F0: comprueba que Brota puede cargar libmpv y dibujar video en memoria (sin red, con un video de ffmpeg).
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["rust/nucleo/src/motor.rs", ".github/workflows/rust-motor.yml"]
+  push:
+    branches: ["equipo/r1-*"]
+    paths: ["rust/nucleo/src/motor.rs", ".github/workflows/rust-motor.yml"]
+permissions:
+  contents: read
+jobs:
+  motor:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux, instalar libmpv del sistema
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libmpv-dev
+          echo "BROTA_LIBMPV=$(ldconfig -p | grep -m1 'libmpv.so' | sed 's/.*=> //')" >> "$GITHUB_ENV"
+      - name: Windows, bajar libmpv LGPL fijada (con huella)
+        if: runner.os == 'Windows'
+        run: |
+          set -e
+          U="https://github.com/zhongfly/mpv-winbuild/releases/download/2026-12-12-55de5f1627/mpv-dev-lgpl-x86_64-20261212-git-55de5f1627.7z"
+          curl -sSL -o "$RUNNER_TEMP/mpv.7z" "$U"
+          echo "2728062565f661c024bf33af574ba9cd4db8f4eefc8c64ddb75e440dc7ee8b76  $RUNNER_TEMP/mpv.7z" | sha256sum -c -
+          7z x -y -o"$RUNNER_TEMP/mpv" "$RUNNER_TEMP/mpv.7z" > /dev/null
+          ls "$RUNNER_TEMP/mpv"
+          echo "BROTA_LIBMPV=$(cygpath -w "$RUNNER_TEMP/mpv/libmpv-2.dll")" >> "$GITHUB_ENV"
+      - name: Probar el motor con libmpv real
+        run: |
+          echo "libmpv: $BROTA_LIBMPV"
+          cargo test -p nucleo motor -- --nocapture --test-threads=1
