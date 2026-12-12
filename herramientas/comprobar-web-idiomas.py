@@ -19,7 +19,7 @@ for k in sorted(usados):
     if k not in claves: fallos.append(f"el HTML usa {k} y no esta en los textos")
 for k in ["titulo", "descripcion", "og-descripcion", "selector-beta", "para", "resta", "nota-1", "nota-2", "nota-3"] + [f"mot-{i}" for i in range(1, 7)]:
     if k not in claves: fallos.append(f"falta {k}")
-if re.search(r'class="(es|en)"', s): fallos.append('quedan clases class="es"/class="en"')
+if re.search(r'class="(?:[^"]*\s)?(es|en)(?:\s[^"]*)?"', s): fallos.append('quedan clases class="es"/class="en"')
 if "data-i=\"s" in s: fallos.append("queda data-i=\"s…\" (choca con los botones de capturas)")
 if '3.7' in T["es"].get("s043", ""): fallos.append("s043 dice 3.7")
 js = "//" + s.split("<script>\n// Idioma")[1].split("</script>")[0]
