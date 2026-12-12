@@ -403,7 +403,12 @@ fn subir_dentro(e: &Estado, lector: &mut dyn Read, n: u64, sub: &str, consulta: 
         let orig = e.datos.ruta("videos").join(format!("{vid}.orig"));
         fs::rename(tmp, &orig)?;
         e.subidas.lock().unwrap_or_else(|x| x.into_inner()).insert(format!("{vid}.mp4"), json!({"sub": sub, "estado": "convirtiendo"}));
-        e.lanzar(Tarea::Convertir { orig, vid: vid.to_string() });
+        if !e.lanzar(Tarea::Convertir { orig: orig.clone(), vid: vid.to_string() }) {
+            // nadie puede convertirlo (no hay segundo plano): no se queda «convirtiendo» para siempre ni con el archivo suelto
+            e.subidas.lock().unwrap_or_else(|x| x.into_inner()).remove(&format!("{vid}.mp4"));
+            quitar_archivo(&orig);
+            return Err(aviso("Ahora mismo no se puede convertir el vídeo. Prueba otra vez en un momento."));
+        }
         return Ok(json!({"ok": true, "archivo": format!("{vid}.mp4"), "estado": "convirtiendo"}));
     }
     fs::rename(tmp, e.datos.ruta("videos").join(format!("{vid}.{tipo}")))?;

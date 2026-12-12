@@ -250,6 +250,17 @@ fn un_avi_se_convierte_en_segundo_plano() {
 }
 
 #[test]
+fn sin_segundo_plano_la_conversion_se_rechaza_y_no_deja_restos() {
+    let (t, mut e) = nuevo();
+    ffmpeg_falso(&mut e);
+    duo(&e);
+    let r = subir(&e, ANA, "/api/subir", AVI);
+    assert_eq!(r.codigo, 400, "{}", String::from_utf8_lossy(&r.cuerpo));
+    let quedan: Vec<_> = std::fs::read_dir(t.path().join("videos")).unwrap().filter_map(|f| f.ok()).collect();
+    assert!(quedan.is_empty(), "{quedan:?}");
+}
+
+#[test]
 fn si_ffmpeg_falla_el_video_queda_en_error() {
     let (t, mut e) = nuevo();
     e.ffmpeg = true;
