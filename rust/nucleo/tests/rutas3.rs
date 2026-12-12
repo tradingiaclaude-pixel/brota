@@ -237,7 +237,7 @@ fn un_avi_se_convierte_en_segundo_plano() {
     enviar(&e, ANA, "/api/canalb", json!({"crear": {"name": "Mi canal"}}));
     let r = enviar(&e, ANA, "/api/canalb", json!({"video": {"archivo": arch, "title": "Mi avi"}}));
     assert_eq!(r.codigo, 200, "{}", String::from_utf8_lossy(&r.cuerpo));
-    assert_eq!(cuerpo(&r)["videos"][0]["estado"], json!("convirtiendo"));
+    assert_eq!(cuerpo(&r)[0]["videos"][0]["estado"], json!("convirtiendo"));
     canales::ejecutar(&e, Tarea::Convertir { orig: orig.clone(), vid: vid.clone() });
     assert!(!orig.exists());
     assert!(t.path().join("videos").join(&arch).is_file());
