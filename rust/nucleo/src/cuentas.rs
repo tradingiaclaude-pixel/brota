@@ -136,10 +136,15 @@ pub fn clave(d: &Datos) -> io::Result<String> {
     }
     // Existe pero sin «k» (o vacia): antes de tocarla se deja una copia, nunca se sobrescribe sin ella.
     if d.ruta("clave.json").exists() {
-        let copia = d.ruta(&format!("clave.json.sin-k-{}", crate::datos::hoy()));
-        if !copia.exists() {
-            std::fs::copy(d.ruta("clave.json"), copia)?;
+        // una copia por cada vez (con sufijo -2, -3...): nunca se pisa una anterior
+        let base = format!("clave.json.sin-k-{}", crate::datos::hoy());
+        let mut copia = d.ruta(&base);
+        let mut n = 2;
+        while copia.exists() {
+            copia = d.ruta(&format!("{base}-{n}"));
+            n += 1;
         }
+        std::fs::copy(d.ruta("clave.json"), copia)?;
     }
     let k = token_hex(32);
     d.guardar("clave.json", &json!({ "k": k }))?;
@@ -247,6 +252,17 @@ pub fn purgar_auditoria(d: &Datos, ahora: DateTime<Utc>) -> io::Result<usize> {
     Ok(borrados)
 }
 
+/// Lo que hace Brota al arrancar con las cuentas: borrar la auditoria de mas de 90 dias. Un fallo se avisa y no impide abrir.
+pub fn al_arrancar(d: &Datos) -> usize {
+    match purgar_auditoria(d, Utc::now()) {
+        Ok(n) => n,
+        Err(e) => {
+            eprintln!("aviso: no se pudo limpiar la auditoria vieja: {e}");
+            0
+        }
+    }
+}
+
 // ---------- sesiones ----------
 
 /// Quien eres con este token (la fila de `usuarios.json`), o `None`. En disco solo va el resumen del token.
@@ -267,7 +283,9 @@ pub fn iniciar_sesion(d: &Datos, sub: &str, ip: &str, https: bool) -> io::Result
         d.guardar("sesiones.json", &ss)?;
     }
     // si la auditoria falla (disco lleno, linea danada), la sesion ya esta guardada y la cookie tiene que llegar
-    let _ = auditar(d, "sesion_inicio", Some(sub), Some(ip), json!({}));
+    if let Err(e) = auditar(d, "sesion_inicio", Some(sub), Some(ip), json!({})) {
+        eprintln!("aviso: no se pudo anotar el inicio de sesion en la auditoria: {e}");
+    }
     Ok(format!("brota={tok}; Path=/; HttpOnly; SameSite=Lax; Max-Age={ANIO_S}{}", if https { "; Secure" } else { "" }))
 }
 
@@ -281,7 +299,9 @@ pub fn cerrar_sesion(d: &Datos, token: Option<&str>, ip: &str) -> io::Result<Str
         d.guardar("sesiones.json", &ss)?;
     }
     if let Some(u) = u {
-        let _ = auditar(d, "sesion_fin", u["sub"].as_str(), Some(ip), json!({}));
+        if let Err(e) = auditar(d, "sesion_fin", u["sub"].as_str(), Some(ip), json!({})) {
+            eprintln!("aviso: no se pudo anotar el cierre de sesion en la auditoria: {e}");
+        }
     }
     Ok("brota=; Path=/; Max-Age=0".to_string())
 }
@@ -548,6 +568,34 @@ mod pruebas {
         assert_eq!(k.len(), 64);
         let copia = d.ruta(&format!("clave.json.sin-k-{}", crate::datos::hoy()));
         assert_eq!(std::fs::read(copia).unwrap(), b"{\"otra\": 1}");
+    }
+
+    #[test]
+    fn la_copia_sin_k_no_pisa_la_anterior() {
+        let (_t, d) = carpeta();
+        for (i, texto) in ["{\"a\": 1}", "{\"b\": 2}", "{\"c\": 3}"].iter().enumerate() {
+            std::fs::write(d.ruta("clave.json"), texto).unwrap();
+            clave(&d).unwrap();
+            let base = format!("clave.json.sin-k-{}", crate::datos::hoy());
+            let nombre = if i == 0 { base } else { format!("{base}-{}", i + 1) };
+            assert_eq!(std::fs::read(d.ruta(&nombre)).unwrap(), texto.as_bytes(), "copia {nombre}");
+        }
+    }
+
+    #[test]
+    fn al_arrancar_borra_solo_la_auditoria_vieja() {
+        let (_t, d) = carpeta();
+        let hoy = Utc::now();
+        let vieja = hoy - Duration::days(120);
+        auditar_en(&d, "admin", None, None, json!({}), vieja).unwrap();
+        auditar_en(&d, "admin", None, None, json!({}), hoy - Duration::days(10)).unwrap();
+        auditar_en(&d, "admin", None, None, json!({}), hoy).unwrap();
+        assert_eq!(al_arrancar(&d), 1);
+        assert!(!archivo_aud(&d, &vieja.format("%Y-%m-%d").to_string()).exists());
+        assert_eq!(std::fs::read_dir(d.raiz.join("auditoria")).unwrap().count(), 2);
+        assert_eq!(al_arrancar(&d), 0); // sin carpeta o sin nada viejo no pasa nada
+        let (_t2, d2) = carpeta();
+        assert_eq!(al_arrancar(&d2), 0);
     }
 
     #[test]
