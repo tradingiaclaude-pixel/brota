@@ -2,6 +2,7 @@
 //! Paso 1: leer y escribir los mismos JSON, en la misma carpeta, que la version Python.
 //! Idiomas (T28): `idiomas`, textos de la app en 7 idiomas con Fluent.
 //! Paso 2: cuentas y sesiones (`cuentas`): perfiles, sesiones y registro de auditoria firmado.
+pub mod calidad;
 pub mod cuentas;
 pub mod datos;
 pub mod estado;
