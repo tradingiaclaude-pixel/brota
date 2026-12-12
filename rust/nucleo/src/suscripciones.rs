@@ -1,8 +1,8 @@
 //! Suscripciones en un CSV: el mismo de «Google Takeout» (`subscriptions.csv`) que leen NewPipe, FreeTube y la
-//! propia Brota (`leer_subs_csv` de `server.py`). Columnas: ID del canal, URL del canal, titulo del canal.
+//! propia Brota (`leer_subs_csv` de `server.py`). Columnas: ID del canal, URL del canal, titulo del canal (cabecera en ingles, con estas mayusculas).
 use serde_json::Value;
 
-const CABECERA: &str = "Channel ID,Channel URL,Channel title";
+const CABECERA: &str = "Channel Id,Channel Url,Channel Title";
 
 /// Una celda de CSV: entre comillas si lleva coma, comilla o salto de linea (las comillas se duplican).
 fn celda(t: &str) -> String {
@@ -43,7 +43,7 @@ mod pruebas {
         let t = exportar_csv(&subs);
         assert_eq!(
             t,
-            "Channel ID,Channel URL,Channel title\r\nUCaaaaaaaaaaaaaaaaaaaaaa,http://www.youtube.com/channel/UCaaaaaaaaaaaaaaaaaaaaaa,Canal A\r\nUCbbbbbbbbbbbbbbbbbbbbbb,http://www.youtube.com/channel/UCbbbbbbbbbbbbbbbbbbbbbb,\"Uno, \"\"dos\"\" ñ 日本\"\r\n"
+            "Channel Id,Channel Url,Channel Title\r\nUCaaaaaaaaaaaaaaaaaaaaaa,http://www.youtube.com/channel/UCaaaaaaaaaaaaaaaaaaaaaa,Canal A\r\nUCbbbbbbbbbbbbbbbbbbbbbb,http://www.youtube.com/channel/UCbbbbbbbbbbbbbbbbbbbbbb,\"Uno, \"\"dos\"\" ñ 日本\"\r\n"
         );
     }
 
@@ -59,6 +59,6 @@ mod pruebas {
 
     #[test]
     fn vacio_solo_cabecera() {
-        assert_eq!(exportar_csv(&[]), "Channel ID,Channel URL,Channel title\r\n");
+        assert_eq!(exportar_csv(&[]), "Channel Id,Channel Url,Channel Title\r\n");
     }
 }
