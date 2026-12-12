@@ -1,0 +1,73 @@
+# T23 F0: Brota 4.0 (Slint) en Android. Solo MIDE (tamano, arranque, lectura de datos). No publica nada.
+name: Brota 4.0 Android (medicion)
+on:
+  workflow_dispatch:
+  push:
+    branches: ["equipo/t23-f0-android-*"]
+    paths: ["rust/**", ".github/workflows/rust-android.yml"]
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: rust/brota
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Rust para Android
+        run: |
+          rustup target add aarch64-linux-android x86_64-linux-android
+          echo "NDK: ${ANDROID_NDK_LATEST_HOME:-?}  SDK: ${ANDROID_HOME:-?}"
+          echo "ANDROID_NDK_ROOT=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/cargo-apk
+          key: cargo-apk-0.10
+      - name: cargo-apk
+        run: command -v cargo-apk >/dev/null || cargo install cargo-apk --locked
+      - name: Clave de usar y tirar (la clave fija solo se usa al publicar, en etiquetas v*)
+        run: |
+          K="$RUNNER_TEMP/prueba.keystore"
+          keytool -genkeypair -keystore "$K" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 30 -dname "CN=prueba" >/dev/null 2>&1
+          echo "CARGO_APK_RELEASE_KEYSTORE=$K" >> "$GITHUB_ENV"
+          echo "CARGO_APK_RELEASE_KEYSTORE_PASSWORD=android" >> "$GITHUB_ENV"
+      - name: APK para móviles (arm64), el que mide el tamaño
+        run: |
+          cargo apk build --release --lib --target aarch64-linux-android
+          mkdir -p "$RUNNER_TEMP/apk"; cp ../target/release/apk/Brota.apk "$RUNNER_TEMP/apk/Brota-arm64.apk"
+          ls -l "$RUNNER_TEMP/apk"
+          unzip -l "$RUNNER_TEMP/apk/Brota-arm64.apk" | grep -E 'lib/|AndroidManifest|classes' || true
+      - name: APK para el emulador (x86_64)
+        run: |
+          cargo apk build --release --lib --target x86_64-linux-android
+          cp ../target/release/apk/Brota.apk "$RUNNER_TEMP/apk/Brota-x86_64.apk"
+          ls -l "$RUNNER_TEMP/apk"
+      - name: Datos sintéticos
+        working-directory: rust
+        run: python herramientas/crear_datos_prueba.py "$RUNNER_TEMP/entrada"
+      - name: Activar KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Arranque y lectura de datos en el emulador
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          working-directory: rust/herramientas
+          script: bash probar-android.sh ${{ runner.temp }}/apk/Brota-x86_64.apk ${{ runner.temp }}/entrada
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Brota-Android-medicion
+          path: ${{ runner.temp }}/apk/*.apk
+          retention-days: 3
