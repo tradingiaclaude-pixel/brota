@@ -15,12 +15,13 @@ for v in ("BROTA_HOME", "BROTA_SIN_INSTALAR", "BROTA_AUTOPRUEBA"):
     os.environ.pop(v, None)
 AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(AQUI))
-import server  # el de la 3.8.1: server.HOME sale de APPDATA, que ya es la carpeta de prueba
+import server  # el de la 3.8.1
 
 ok = lambda cond, msg: print(("OK  " if cond else "MAL ") + msg, flush=True) or (cond or sys.exit(1))
 sha = lambda b: hashlib.sha256(b).hexdigest()
 DATOS = os.path.join(ROAM, "Brota")
-ok(os.path.normcase(server.HOME) == os.path.normcase(DATOS), "la 3.8.1 usa la carpeta de datos de prueba")
+server.HOME = DATOS  # (abierto desde el codigo, server.py usaria su propia carpeta: se fija a la de prueba)
+server.NOTA = os.path.join(BASE, "nota", "Brota.md")  # la nota de Obsidian de verdad no se toca
 subprocess.run([sys.executable, os.path.join(AQUI, "..", "rust", "herramientas", "crear_datos_prueba.py"), DATOS], check=True)
 
 
