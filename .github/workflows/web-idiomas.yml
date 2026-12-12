@@ -1,0 +1,21 @@
+# T28: la web (docs/index.html) tiene los 7 idiomas completos y el script no esta roto.
+name: Web en 7 idiomas
+on:
+  pull_request:
+    paths: ["docs/index.html", "herramientas/comprobar-web-idiomas.py", ".github/workflows/web-idiomas.yml"]
+  push:
+    branches: ["equipo/t28-web-*"]
+permissions:
+  contents: read
+jobs:
+  comprobar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - run: python -X utf8 -I herramientas/comprobar-web-idiomas.py

@@ -34,6 +34,7 @@
 /rust/target/
 /herramientas/*
 !/herramientas/canal.py
+!/herramientas/comprobar-web-idiomas.py
 !/herramientas/medir.py
 !/herramientas/prueba_comunidades_canales.py
 !/herramientas/prueba_robustez.py
