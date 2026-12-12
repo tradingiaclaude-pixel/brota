@@ -40,6 +40,10 @@ buscar-titulo = 搜索
 buscar-campo = 搜索视频
 orden-relevancia = 相关性
 orden-recientes = 最新
+filtro-cualquiera = 任意时长
+filtro-corto = 4分钟以内
+filtro-medio = 4至20分钟
+filtro-largo = 20分钟以上
 sin-resultados = 没有结果。请换个词试试。
 
 ## 观看视频

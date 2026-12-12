@@ -7,7 +7,7 @@ slint::include_modules!();
 use serde_json::{json, Map, Value};
 use slint::{Model, ModelRc, SharedString, VecModel};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicI32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 const VERSION: &str = "1.0.0";
@@ -31,6 +31,8 @@ const TEMAS: [(&str, &str); 12] = [
 
 /// Idioma activo (indice en `nucleo::idiomas::IDIOMAS`). Lo leen tambien los hilos de busqueda, por eso es atomico.
 static IDIOMA: AtomicUsize = AtomicUsize::new(0);
+/// Filtro de duracion de Buscar: 0 cualquiera, 1 menos de 4 min, 2 de 4 a 20, 3 mas de 20.
+static DURACION: AtomicI32 = AtomicI32::new(0);
 
 thread_local! {
     // Fluent no se comparte entre hilos: cada hilo carga el suyo la primera vez que necesita un texto
@@ -365,13 +367,34 @@ fn buscar_combinado(consulta: &str, reciente: bool) -> Result<Vec<Value>, String
     Ok(fuera)
 }
 
+/// Se queda con los videos de la duracion pedida (los de duracion desconocida, como los directos, solo salen con «cualquiera»).
+fn por_duracion(v: Vec<Value>, filtro: i32) -> Vec<Value> {
+    if filtro == 0 {
+        return v;
+    }
+    v.into_iter()
+        .filter(|e| match e["duration"].as_f64() {
+            Some(s) => match filtro {
+                1 => s < 240.0,
+                2 => (240.0..=1200.0).contains(&s),
+                _ => s > 1200.0,
+            },
+            None => false,
+        })
+        .collect()
+}
+
 /// `destino`: 0 resultados de Buscar, 1 Inicio, 2 Explorar.
 fn buscar_en_hilo(ui: &Main, cache: Cache, consulta: String, reciente: bool, destino: u8) {
     ui.set_cargando(true);
     ui.set_aviso(SharedString::new());
     let w = ui.as_weak();
     std::thread::spawn(move || {
-        let r = buscar_combinado(&consulta, reciente);
+        let mut r = buscar_combinado(&consulta, reciente);
+        if destino == 0 {
+            let f = DURACION.load(Ordering::Relaxed);
+            r = r.map(|v| por_duracion(v, f));
+        }
         let _ = w.upgrade_in_event_loop(move |u| {
             u.set_cargando(false);
             match r {
@@ -554,6 +577,8 @@ fn main() {
             }
         }
     });
+
+    ui.on_filtrar(|f| DURACION.store(f.clamp(0, 3), Ordering::Relaxed));
 
     ui.on_buscar({
         let w = ui.as_weak();

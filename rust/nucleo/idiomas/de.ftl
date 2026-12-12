@@ -40,6 +40,10 @@ buscar-titulo = Suche
 buscar-campo = Videos suchen
 orden-relevancia = Relevanz
 orden-recientes = Neueste
+filtro-cualquiera = Beliebige Dauer
+filtro-corto = Unter 4 Min.
+filtro-medio = 4 bis 20 Min.
+filtro-largo = Über 20 Min.
 sin-resultados = Keine Ergebnisse. Probiere ein anderes Wort.
 
 ## Video ansehen

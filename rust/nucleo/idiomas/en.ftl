@@ -40,6 +40,10 @@ buscar-titulo = Search
 buscar-campo = Search videos
 orden-relevancia = Relevance
 orden-recientes = Most recent
+filtro-cualquiera = Any length
+filtro-corto = Under 4 min
+filtro-medio = 4 to 20 min
+filtro-largo = Over 20 min
 sin-resultados = No results. Try another word.
 
 ## Watch video

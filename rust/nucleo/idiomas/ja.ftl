@@ -40,6 +40,10 @@ buscar-titulo = 検索
 buscar-campo = 動画を検索
 orden-relevancia = 関連度
 orden-recientes = 新しい順
+filtro-cualquiera = すべての長さ
+filtro-corto = 4分未満
+filtro-medio = 4〜20分
+filtro-largo = 20分以上
 sin-resultados = 結果がありません。別の言葉で試してください。
 
 ## 動画の視聴

@@ -41,6 +41,10 @@ buscar-titulo = Buscar
 buscar-campo = Buscar vídeos
 orden-relevancia = Relevancia
 orden-recientes = Más recientes
+filtro-cualquiera = Cualquier duración
+filtro-corto = Menos de 4 min
+filtro-medio = 4 a 20 min
+filtro-largo = Más de 20 min
 sin-resultados = No hay resultados. Prueba otra palabra.
 
 ## Ver vídeo

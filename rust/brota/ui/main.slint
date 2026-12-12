@@ -171,12 +171,14 @@ export component Main inherits Window {
     in property <int> n-hist;
     in property <int> n-elegidos;
     in-out property <bool> reciente;
+    in-out property <int> duracion: 0; // filtro de Buscar: 0 cualquiera, 1 menos de 4 min, 2 de 4 a 20, 3 mas de 20
 
     callback idioma-elegir(int);
     callback tema-alternar(int);
     callback empezar();
     callback feed(string); // recibe la clave (nombre en espanol) del tema
     callback buscar(string, bool);
+    callback filtrar(int); // duracion de los resultados de Buscar
     callback explorar(string); // recibe la clave (nombre en espanol) de la categoria
     callback abrir(string);
     callback reproducir();
@@ -274,10 +276,17 @@ export component Main inherits Window {
                 Chip { texto: L.t(L.idioma, "orden-relevancia"); activo: !root.reciente; pulsado => { root.reciente = false; if (campo.text != "") { root.buscar(campo.text, false); } } }
                 Chip { texto: L.t(L.idioma, "orden-recientes"); activo: root.reciente; pulsado => { root.reciente = true; if (campo.text != "") { root.buscar(campo.text, true); } } }
             }
-            Text { x: 0px; y: 172px; visible: root.cargando; text: L.t(L.idioma, "buscando"); font-size: 17px; color: T.apagado; }
-            Text { x: 0px; y: 172px; visible: !root.cargando && root.aviso != "" && root.resultados.length == 0; text: root.aviso; font-size: 17px; color: T.aviso; }
+            HorizontalLayout {
+                y: 168px; height: 40px; spacing: 12px; alignment: start;
+                Chip { texto: L.t(L.idioma, "filtro-cualquiera"); activo: root.duracion == 0; pulsado => { root.duracion = 0; root.filtrar(0); if (campo.text != "") { root.buscar(campo.text, root.reciente); } } }
+                Chip { texto: L.t(L.idioma, "filtro-corto"); activo: root.duracion == 1; pulsado => { root.duracion = 1; root.filtrar(1); if (campo.text != "") { root.buscar(campo.text, root.reciente); } } }
+                Chip { texto: L.t(L.idioma, "filtro-medio"); activo: root.duracion == 2; pulsado => { root.duracion = 2; root.filtrar(2); if (campo.text != "") { root.buscar(campo.text, root.reciente); } } }
+                Chip { texto: L.t(L.idioma, "filtro-largo"); activo: root.duracion == 3; pulsado => { root.duracion = 3; root.filtrar(3); if (campo.text != "") { root.buscar(campo.text, root.reciente); } } }
+            }
+            Text { x: 0px; y: 220px; visible: root.cargando; text: L.t(L.idioma, "buscando"); font-size: 17px; color: T.apagado; }
+            Text { x: 0px; y: 220px; visible: !root.cargando && root.aviso != "" && root.resultados.length == 0; text: root.aviso; font-size: 17px; color: T.aviso; }
             ListaVideos {
-                y: 172px; height: parent.height - 172px;
+                y: 220px; height: parent.height - 220px;
                 items: root.resultados; vacio: "";
                 abrir(id) => { root.abrir(id); }
             }
