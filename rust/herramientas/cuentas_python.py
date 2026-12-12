@@ -6,7 +6,7 @@ import http.cookiejar, json, os, sys, tempfile, threading, urllib.request
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 import server
 
-PUERTO = 8097
+PUERTO = 8097 if "preparar" in sys.argv[1:2] else 8098  # otro puerto al comprobar: en Linux el anterior sigue ocupado un rato
 
 
 def servir(carpeta):
