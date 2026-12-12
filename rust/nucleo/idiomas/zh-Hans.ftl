@@ -1,0 +1,94 @@
+# Brota 4.0 - 简体中文（es.ftl 的译文；键和变量相同）
+# $texto = 原样复制的数据（文件夹、版本、错误）；$n = 数字。
+
+## 侧边菜单
+nav-inicio = 首页
+nav-buscar = 搜索
+nav-biblioteca = 收藏库
+nav-ajustes = 设置
+beta-version = 测试版 { $texto }
+
+## 打开数据时出错
+error-titulo = 无法打开你的数据
+error-sin-cambios = 我没有更改任何内容。你的数据保存在：{ $texto }
+
+## 欢迎
+bienvenida-titulo = 你喜欢看什么？
+bienvenida-sub = 选择 3 个主题开始
+boton-empezar = 开始
+
+## 主题（datos.json 中保存的名称仍是西班牙语；只改变显示的内容）
+tema-musica = 音乐
+tema-tecnologia = 科技
+tema-cocina = 烹饪
+tema-ciencia = 科学
+tema-deportes = 体育
+tema-viajes = 旅行
+tema-noticias = 新闻
+tema-videojuegos = 电子游戏
+tema-cine = 电影
+tema-naturaleza = 自然
+tema-humor = 幽默
+tema-aprender = 学习
+
+## 首页和搜索
+inicio-titulo = 首页
+inicio-vacio = 选择主题，在这里查看视频。
+buscando = 搜索中…
+buscar-titulo = 搜索
+buscar-campo = 搜索视频
+orden-relevancia = 相关性
+orden-recientes = 最新
+sin-resultados = 没有结果。请换个词试试。
+
+## 观看视频
+atras = 返回
+reproductor-proximamente = 自带播放器：即将推出
+ver-navegador = 在浏览器中观看
+me-gusta = 点赞
+ver-mas-tarde = 稍后观看
+comentarios-proximamente = 评论和收听：即将推出
+abierto-navegador = 已在你的浏览器中打开。
+error-navegador = 无法打开浏览器：{ $texto }
+
+## 收藏库
+biblioteca-titulo = 收藏库
+historial = 历史记录
+n-videos = { $n } 个视频
+listas-propias = 我的列表
+lista-vacia = 这里还没有内容。
+
+## 设置
+ajustes-titulo = 设置
+ajustes-tiempo = 时间
+limite-diario = 每日限额
+modo-noche = 夜间模式
+ajustes-datos = 你的数据
+datos-carpeta = Brota 将所有数据保存在你的电脑上，位置：{ $texto }
+descargar-datos = 下载我的数据
+borrar-historial = 清除历史记录
+borrar-confirmar = 要清除所有历史记录吗？此操作无法撤销。
+si-borrar = 是，清除
+cancelar = 取消
+ajustes-mas = 更多设置
+idioma = 语言
+idioma-auto = 自动
+idioma-beta = 测试版
+tu-algoritmo = 你的算法
+iniciar-google = 使用 Google 登录
+explorar-shorts = 探索、Shorts 和订阅
+mensajes-comunidades = 消息、社区和动态墙
+ajustes-pie = Brota { $texto }（测试版）。3.8 仍是主要版本。
+proximamente = 即将推出
+
+## 提示和错误
+copia-guardada = 副本已保存到：{ $texto }
+historial-borrado = 历史记录已清除。“copias”文件夹中有一份今天的副本。
+err-carpeta = 无法打开数据文件夹：{ $texto }
+err-leer = 无法读取 datos.json（{ $texto }）。如果文件已损坏，我已保留一份扩展名为 .roto 的副本。
+err-otra-ventana = 另一个 Brota 窗口同时保存了数据。请再试一次。
+err-guardar = 无法保存：{ $texto }
+err-copiar = 无法复制你的数据：{ $texto }
+err-ytdlp = 在 Brota 旁边找不到 yt-dlp（{ $texto }）。
+err-youtube = YouTube 没有响应。请稍后再试。
+err-respuesta = 我无法理解 yt-dlp 的返回结果。

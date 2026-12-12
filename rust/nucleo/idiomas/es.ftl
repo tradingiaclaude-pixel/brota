@@ -1,0 +1,99 @@
+# Brota 4.0 - textos en español (idioma base). Un archivo por idioma: es, en, fr, de, zh-Hans, zh-Hant, ja.
+# Todas las claves y todas las variables ($n, $texto) deben existir igual en los 7 archivos: lo comprueba el CI.
+# Variables: $texto = un dato que se copia tal cual (carpeta, versión, error); $n = un número.
+
+## Menú lateral
+nav-inicio = Inicio
+nav-buscar = Buscar
+nav-biblioteca = Biblioteca
+nav-ajustes = Ajustes
+beta-version = Beta { $texto }
+
+## Error al abrir los datos
+error-titulo = No puedo abrir tus datos
+error-sin-cambios = No he cambiado nada. Tus datos están en: { $texto }
+
+## Bienvenida
+bienvenida-titulo = ¿Qué te gusta ver?
+bienvenida-sub = Elige 3 temas para empezar
+boton-empezar = Empezar
+
+## Temas (el nombre guardado en datos.json sigue siendo el español; aquí solo cambia lo que se ve)
+tema-musica = Música
+tema-tecnologia = Tecnología
+tema-cocina = Cocina
+tema-ciencia = Ciencia
+tema-deportes = Deportes
+tema-viajes = Viajes
+tema-noticias = Noticias
+tema-videojuegos = Videojuegos
+tema-cine = Cine
+tema-naturaleza = Naturaleza
+tema-humor = Humor
+tema-aprender = Aprender
+
+## Inicio y Buscar
+inicio-titulo = Inicio
+inicio-vacio = Elige temas para ver vídeos aquí.
+buscando = Buscando…
+buscar-titulo = Buscar
+buscar-campo = Buscar vídeos
+orden-relevancia = Relevancia
+orden-recientes = Más recientes
+sin-resultados = No hay resultados. Prueba otra palabra.
+
+## Ver vídeo
+atras = Atrás
+reproductor-proximamente = Reproductor propio: próximamente
+ver-navegador = Ver en el navegador
+me-gusta = Me gusta
+ver-mas-tarde = Ver más tarde
+comentarios-proximamente = Comentarios y Escuchar: próximamente
+abierto-navegador = Abierto en tu navegador.
+error-navegador = No he podido abrir el navegador: { $texto }
+
+## Biblioteca
+biblioteca-titulo = Biblioteca
+historial = Historial
+n-videos =
+    { $n ->
+        [one] { $n } vídeo
+       *[other] { $n } vídeos
+    }
+listas-propias = Listas propias
+lista-vacia = Aquí no hay nada todavía.
+
+## Ajustes
+ajustes-titulo = Ajustes
+ajustes-tiempo = Tiempo
+limite-diario = Límite diario
+modo-noche = Modo noche
+ajustes-datos = Tus datos
+datos-carpeta = Brota guarda todo en tu ordenador, en: { $texto }
+descargar-datos = Descargar mis datos
+borrar-historial = Borrar historial
+borrar-confirmar = ¿Borrar todo el historial? No se puede deshacer.
+si-borrar = Sí, borrar
+cancelar = Cancelar
+ajustes-mas = Más ajustes
+idioma = Idioma
+idioma-auto = Automático
+idioma-beta = Beta
+tu-algoritmo = Tu algoritmo
+iniciar-google = Iniciar sesión con Google
+explorar-shorts = Explorar, Shorts y Suscripciones
+mensajes-comunidades = Mensajes, Comunidades y Muro
+ajustes-pie = Brota { $texto } (beta). La 3.8 sigue siendo la versión principal.
+proximamente = Próximamente
+
+## Avisos y errores
+copia-guardada = Copia guardada en: { $texto }
+historial-borrado = Historial borrado. Hay una copia de hoy en la carpeta «copias».
+err-carpeta = No puedo abrir la carpeta de datos: { $texto }
+err-leer = No he podido leer datos.json ({ $texto }). Si estaba roto, he dejado una copia con la extensión .roto.
+err-otra-ventana = Otra ventana de Brota guardó a la vez. Inténtalo otra vez.
+err-guardar = No he podido guardar: { $texto }
+err-copiar = No he podido copiar tus datos: { $texto }
+err-ytdlp = No encuentro yt-dlp junto a Brota ({ $texto }).
+err-youtube = YouTube no ha respondido. Prueba otra vez en un momento.
+err-respuesta = No he entendido la respuesta de yt-dlp.

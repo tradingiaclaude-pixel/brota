@@ -1,0 +1,98 @@
+# Brota 4.0 - English (translation of es.ftl; same keys and variables)
+# $texto = data copied as is (folder, version, error); $n = number.
+
+## Side menu
+nav-inicio = Home
+nav-buscar = Search
+nav-biblioteca = Library
+nav-ajustes = Settings
+beta-version = Beta { $texto }
+
+## Error opening data
+error-titulo = I can't open your data
+error-sin-cambios = I haven't changed anything. Your data is in: { $texto }
+
+## Welcome
+bienvenida-titulo = What do you like to watch?
+bienvenida-sub = Pick 3 topics to start
+boton-empezar = Start
+
+## Topics (the name saved in datos.json stays in Spanish; only what is shown changes)
+tema-musica = Music
+tema-tecnologia = Technology
+tema-cocina = Cooking
+tema-ciencia = Science
+tema-deportes = Sports
+tema-viajes = Travel
+tema-noticias = News
+tema-videojuegos = Video games
+tema-cine = Movies
+tema-naturaleza = Nature
+tema-humor = Comedy
+tema-aprender = Learn
+
+## Home and Search
+inicio-titulo = Home
+inicio-vacio = Pick topics to see videos here.
+buscando = Searching…
+buscar-titulo = Search
+buscar-campo = Search videos
+orden-relevancia = Relevance
+orden-recientes = Most recent
+sin-resultados = No results. Try another word.
+
+## Watch video
+atras = Back
+reproductor-proximamente = Own player: coming soon
+ver-navegador = Watch in browser
+me-gusta = Like
+ver-mas-tarde = Watch later
+comentarios-proximamente = Comments and Listen: coming soon
+abierto-navegador = Opened in your browser.
+error-navegador = I couldn't open the browser: { $texto }
+
+## Library
+biblioteca-titulo = Library
+historial = History
+n-videos =
+    { $n ->
+        [one] { $n } video
+       *[other] { $n } videos
+    }
+listas-propias = My lists
+lista-vacia = Nothing here yet.
+
+## Settings
+ajustes-titulo = Settings
+ajustes-tiempo = Time
+limite-diario = Daily limit
+modo-noche = Night mode
+ajustes-datos = Your data
+datos-carpeta = Brota keeps everything on your computer, in: { $texto }
+descargar-datos = Download my data
+borrar-historial = Clear history
+borrar-confirmar = Delete all history? This cannot be undone.
+si-borrar = Yes, delete
+cancelar = Cancel
+ajustes-mas = More settings
+idioma = Language
+idioma-auto = Automatic
+idioma-beta = Beta
+tu-algoritmo = Your algorithm
+iniciar-google = Sign in with Google
+explorar-shorts = Explore, Shorts and Subscriptions
+mensajes-comunidades = Messages, Communities and Wall
+ajustes-pie = Brota { $texto } (beta). Version 3.8 is still the main version.
+proximamente = Coming soon
+
+## Notices and errors
+copia-guardada = Copy saved in: { $texto }
+historial-borrado = History deleted. There is a copy from today in the "copias" folder.
+err-carpeta = I can't open the data folder: { $texto }
+err-leer = I couldn't read datos.json ({ $texto }). If it was broken, I have kept a copy with the extension .roto.
+err-otra-ventana = Another Brota window saved at the same time. Please try again.
+err-guardar = I couldn't save: { $texto }
+err-copiar = I couldn't copy your data: { $texto }
+err-ytdlp = I can't find yt-dlp next to Brota ({ $texto }).
+err-youtube = YouTube did not respond. Please try again in a moment.
+err-respuesta = I didn't understand the yt-dlp response.

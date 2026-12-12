@@ -1,0 +1,98 @@
+# Brota 4.0 - Deutsch (Übersetzung von es.ftl; gleiche Schlüssel und Variablen)
+# $texto = Daten, die unverändert kopiert werden (Ordner, Version, Fehler); $n = Zahl.
+
+## Seitenmenü
+nav-inicio = Start
+nav-buscar = Suche
+nav-biblioteca = Bibliothek
+nav-ajustes = Einstellungen
+beta-version = Beta { $texto }
+
+## Fehler beim Öffnen der Daten
+error-titulo = Ich kann deine Daten nicht öffnen
+error-sin-cambios = Ich habe nichts verändert. Deine Daten liegen in: { $texto }
+
+## Willkommen
+bienvenida-titulo = Was schaust du gern?
+bienvenida-sub = Wähle 3 Themen zum Starten
+boton-empezar = Loslegen
+
+## Themen (der in datos.json gespeicherte Name bleibt Spanisch; nur die Anzeige ändert sich)
+tema-musica = Musik
+tema-tecnologia = Technik
+tema-cocina = Kochen
+tema-ciencia = Wissenschaft
+tema-deportes = Sport
+tema-viajes = Reisen
+tema-noticias = Nachrichten
+tema-videojuegos = Videospiele
+tema-cine = Film
+tema-naturaleza = Natur
+tema-humor = Humor
+tema-aprender = Lernen
+
+## Start und Suche
+inicio-titulo = Start
+inicio-vacio = Wähle Themen, um hier Videos zu sehen.
+buscando = Suche läuft…
+buscar-titulo = Suche
+buscar-campo = Videos suchen
+orden-relevancia = Relevanz
+orden-recientes = Neueste
+sin-resultados = Keine Ergebnisse. Probiere ein anderes Wort.
+
+## Video ansehen
+atras = Zurück
+reproductor-proximamente = Eigener Player: demnächst
+ver-navegador = Im Browser ansehen
+me-gusta = Gefällt mir
+ver-mas-tarde = Später ansehen
+comentarios-proximamente = Kommentare und Anhören: demnächst
+abierto-navegador = Im Browser geöffnet.
+error-navegador = Ich konnte den Browser nicht öffnen: { $texto }
+
+## Bibliothek
+biblioteca-titulo = Bibliothek
+historial = Verlauf
+n-videos =
+    { $n ->
+        [one] { $n } Video
+       *[other] { $n } Videos
+    }
+listas-propias = Meine Listen
+lista-vacia = Hier ist noch nichts.
+
+## Einstellungen
+ajustes-titulo = Einstellungen
+ajustes-tiempo = Zeit
+limite-diario = Tageslimit
+modo-noche = Nachtmodus
+ajustes-datos = Deine Daten
+datos-carpeta = Brota speichert alles auf deinem Computer, in: { $texto }
+descargar-datos = Meine Daten herunterladen
+borrar-historial = Verlauf löschen
+borrar-confirmar = Gesamten Verlauf löschen? Das lässt sich nicht rückgängig machen.
+si-borrar = Ja, löschen
+cancelar = Abbrechen
+ajustes-mas = Weitere Einstellungen
+idioma = Sprache
+idioma-auto = Automatisch
+idioma-beta = Beta
+tu-algoritmo = Dein Algorithmus
+iniciar-google = Mit Google anmelden
+explorar-shorts = Entdecken, Shorts und Abos
+mensajes-comunidades = Nachrichten, Communitys und Pinnwand
+ajustes-pie = Brota { $texto } (Beta). Die 3.8 bleibt die Hauptversion.
+proximamente = Demnächst
+
+## Hinweise und Fehler
+copia-guardada = Kopie gespeichert in: { $texto }
+historial-borrado = Verlauf gelöscht. Im Ordner „copias“ liegt eine Kopie von heute.
+err-carpeta = Ich kann den Datenordner nicht öffnen: { $texto }
+err-leer = Ich konnte datos.json nicht lesen ({ $texto }). War die Datei kaputt, habe ich eine Kopie mit der Endung .roto aufbewahrt.
+err-otra-ventana = Ein anderes Brota-Fenster hat gleichzeitig gespeichert. Bitte versuch es noch einmal.
+err-guardar = Ich konnte nicht speichern: { $texto }
+err-copiar = Ich konnte deine Daten nicht kopieren: { $texto }
+err-ytdlp = Ich finde yt-dlp nicht neben Brota ({ $texto }).
+err-youtube = YouTube hat nicht geantwortet. Bitte versuch es gleich noch einmal.
+err-respuesta = Ich habe die Antwort von yt-dlp nicht verstanden.

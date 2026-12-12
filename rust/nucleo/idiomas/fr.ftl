@@ -1,0 +1,98 @@
+# Brota 4.0 - français (traduction de es.ftl ; mêmes clés et variables)
+# $texto = donnée copiée telle quelle (dossier, version, erreur) ; $n = nombre.
+
+## Menu latéral
+nav-inicio = Accueil
+nav-buscar = Rechercher
+nav-biblioteca = Bibliothèque
+nav-ajustes = Réglages
+beta-version = Bêta { $texto }
+
+## Erreur à l'ouverture des données
+error-titulo = Impossible d'ouvrir tes données
+error-sin-cambios = Je n'ai rien modifié. Tes données se trouvent dans : { $texto }
+
+## Bienvenue
+bienvenida-titulo = Qu'est-ce que tu aimes regarder ?
+bienvenida-sub = Choisis 3 thèmes pour commencer
+boton-empezar = Commencer
+
+## Thèmes (le nom enregistré dans datos.json reste en espagnol ; seul ce qui s'affiche change)
+tema-musica = Musique
+tema-tecnologia = Technologie
+tema-cocina = Cuisine
+tema-ciencia = Sciences
+tema-deportes = Sport
+tema-viajes = Voyages
+tema-noticias = Actualités
+tema-videojuegos = Jeux vidéo
+tema-cine = Cinéma
+tema-naturaleza = Nature
+tema-humor = Humour
+tema-aprender = Apprendre
+
+## Accueil et Rechercher
+inicio-titulo = Accueil
+inicio-vacio = Choisis des thèmes pour voir des vidéos ici.
+buscando = Recherche…
+buscar-titulo = Rechercher
+buscar-campo = Rechercher des vidéos
+orden-relevancia = Pertinence
+orden-recientes = Plus récentes
+sin-resultados = Aucun résultat. Essaie un autre mot.
+
+## Voir la vidéo
+atras = Retour
+reproductor-proximamente = Lecteur propre : bientôt disponible
+ver-navegador = Voir dans le navigateur
+me-gusta = J'aime
+ver-mas-tarde = À voir plus tard
+comentarios-proximamente = Commentaires et Écoute : bientôt disponible
+abierto-navegador = Ouvert dans ton navigateur.
+error-navegador = Impossible d'ouvrir le navigateur : { $texto }
+
+## Bibliothèque
+biblioteca-titulo = Bibliothèque
+historial = Historique
+n-videos =
+    { $n ->
+        [one] { $n } vidéo
+       *[other] { $n } vidéos
+    }
+listas-propias = Mes listes
+lista-vacia = Rien ici pour l'instant.
+
+## Réglages
+ajustes-titulo = Réglages
+ajustes-tiempo = Temps
+limite-diario = Limite quotidienne
+modo-noche = Mode nuit
+ajustes-datos = Tes données
+datos-carpeta = Brota garde tout sur ton ordinateur, dans : { $texto }
+descargar-datos = Télécharger mes données
+borrar-historial = Vider l'historique
+borrar-confirmar = Effacer tout l'historique ? C'est irréversible.
+si-borrar = Oui, effacer
+cancelar = Annuler
+ajustes-mas = Plus de réglages
+idioma = Langue
+idioma-auto = Automatique
+idioma-beta = Bêta
+tu-algoritmo = Ton algorithme
+iniciar-google = Se connecter avec Google
+explorar-shorts = Explorer, Shorts et Abonnements
+mensajes-comunidades = Messages, Communautés et Mur
+ajustes-pie = Brota { $texto } (bêta). La 3.8 reste la version principale.
+proximamente = Bientôt
+
+## Avis et erreurs
+copia-guardada = Copie enregistrée dans : { $texto }
+historial-borrado = Historique effacé. Une copie d'aujourd'hui se trouve dans le dossier « copias ».
+err-carpeta = Impossible d'ouvrir le dossier des données : { $texto }
+err-leer = Impossible de lire datos.json ({ $texto }). S'il était cassé, j'ai gardé une copie avec l'extension .roto.
+err-otra-ventana = Une autre fenêtre de Brota a enregistré en même temps. Réessaie.
+err-guardar = Impossible d'enregistrer : { $texto }
+err-copiar = Impossible de copier tes données : { $texto }
+err-ytdlp = Je ne trouve pas yt-dlp à côté de Brota ({ $texto }).
+err-youtube = YouTube n'a pas répondu. Réessaie dans un instant.
+err-respuesta = Je n'ai pas compris la réponse de yt-dlp.
