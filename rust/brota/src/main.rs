@@ -182,6 +182,24 @@ fn ytdlp_ruta() -> std::path::PathBuf {
     (if cfg!(windows) { "yt-dlp.exe" } else { "yt-dlp" }).into()
 }
 
+/// La ruta de yt-dlp; si no esta en ningun sitio, lo baja ahora (con huella comprobada) y espera: asi la primera busqueda no falla.
+static DESCARGA: Mutex<()> = Mutex::new(());
+fn ytdlp_asegurado() -> std::path::PathBuf {
+    let r = ytdlp_ruta();
+    if r.is_absolute() {
+        return r;
+    }
+    let _g = DESCARGA.lock().unwrap_or_else(|e| e.into_inner());
+    let r = ytdlp_ruta(); // otro hilo pudo bajarlo mientras esperaba
+    if r.is_absolute() {
+        return r;
+    }
+    match datos().and_then(|d| nucleo::ytdlp::bajar(&d.raiz, cfg!(windows), nucleo::ytdlp::descargar_http)) {
+        Ok(p) => p,
+        Err(_) => r,
+    }
+}
+
 /// Si no hay yt-dlp, baja la version fijada (con comprobacion de huella) en segundo plano; un fallo no impide abrir Brota.
 fn asegurar_ytdlp() {
     std::thread::spawn(|| {
@@ -195,7 +213,7 @@ fn asegurar_ytdlp() {
 
 fn buscar_yt(consulta: &str, reciente: bool) -> Result<Vec<Value>, String> {
     let pre = if reciente { "ytsearchdate12:" } else { "ytsearch12:" };
-    let mut c = std::process::Command::new(ytdlp_ruta());
+    let mut c = std::process::Command::new(ytdlp_asegurado());
     c.args(["--flat-playlist", "-J", "--no-warnings", "--ignore-errors", "--socket-timeout", "15"]).arg(format!("{pre}{consulta}"));
     #[cfg(windows)]
     {
@@ -338,7 +356,7 @@ fn main() {
     // Windows: se instala sola en %LOCALAPPDATA%\Programs\Brota (como la 3.8); `--desinstalar` la quita. Un fallo nunca impide abrir Brota.
     {
         let args: Vec<String> = std::env::args().skip(1).collect();
-        let desactivado = ["BROTA_SIN_INSTALAR", "BROTA_HOME", "BROTA_AUTOPRUEBA"].iter().any(|v| std::env::var_os(v).is_some());
+        let desactivado = ["BROTA_SIN_INSTALAR", "BROTA_HOME", "BROTA_AUTOPRUEBA"].iter().any(|v| std::env::var_os(v).is_some()) || args.first().map(|a| a == "--preparar-ytdlp").unwrap_or(false);
         if let (Ok(exe), Ok(local)) = (std::env::current_exe(), std::env::var("LOCALAPPDATA")) {
             let dest = nucleo::instalar::exe_destino(&local);
             match nucleo::instalar::decidir(cfg!(windows), &args, &exe, &dest, desactivado) {
