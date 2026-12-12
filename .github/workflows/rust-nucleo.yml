@@ -29,10 +29,16 @@ jobs:
         run: cargo build -p nucleo
       - name: Crear datos de prueba con Python (como los guarda server.py)
         run: python herramientas/crear_datos_prueba.py "$RUNNER_TEMP/entrada"
+      - name: "Cuentas: el servidor Python real crea perfiles y sesiones (datos de prueba)"
+        run: python herramientas/cuentas_python.py preparar "$RUNNER_TEMP/cuentas-entrada"
       - name: "Probar (cargo test), lee, guarda y compara byte a byte"
         env:
           BROTA_PRUEBA_ENTRADA: ${{ runner.temp }}/entrada
           BROTA_PRUEBA_SALIDA: ${{ runner.temp }}/salida
+          BROTA_CUENTAS_ENTRADA: ${{ runner.temp }}/cuentas-entrada
+          BROTA_CUENTAS_SALIDA: ${{ runner.temp }}/cuentas-salida
         run: cargo test -p nucleo
       - name: Python lee lo que escribió Rust (mismo contenido y mismos bytes)
         run: python herramientas/comparar_json.py "$RUNNER_TEMP/entrada" "$RUNNER_TEMP/salida" --bytes
+      - name: "Cuentas: Python comprueba lo que Rust continuo (auditoria firmada, sesiones, clave intacta)"
+        run: python herramientas/cuentas_python.py comprobar "$RUNNER_TEMP/cuentas-entrada" "$RUNNER_TEMP/cuentas-salida"
