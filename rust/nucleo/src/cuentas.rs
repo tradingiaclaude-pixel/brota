@@ -106,7 +106,7 @@ pub fn limpiar_texto(s: &str, max: usize) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(max).collect()
 }
 
-fn ordenado(v: &Value) -> Value {
+pub(crate) fn ordenado(v: &Value) -> Value {
     match v {
         Value::Object(m) => {
             let mut claves: Vec<&String> = m.keys().collect();
@@ -122,7 +122,7 @@ fn ordenado(v: &Value) -> Value {
     }
 }
 
-fn hmac_hex(clave: &str, texto: &str) -> String {
+pub(crate) fn hmac_hex(clave: &str, texto: &str) -> String {
     let mut m = Hmac::<Sha256>::new_from_slice(clave.as_bytes()).expect("HMAC acepta cualquier largo de clave");
     m.update(texto.as_bytes());
     hex(&m.finalize().into_bytes())

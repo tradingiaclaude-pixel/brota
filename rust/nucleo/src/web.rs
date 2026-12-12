@@ -1,0 +1,276 @@
+//! Piezas comunes de las rutas de lectura y utilidades (T23 F1, paso 3b, bloque 1): enlaces, validadores,
+//! la red y yt-dlp (los dos se inyectan en `Estado`, asi las pruebas no usan red ni yt-dlp) y la cache de 10 minutos.
+//! Mismas reglas que `server.py`: `VID`, `CHAN`, `CANAL`, `XID`, `ID_CANAL`, `quote`, `parse_qs`, `cached`.
+use crate::servidor::Estado;
+use crate::ytdlp;
+use serde_json::{json, Map, Value};
+use std::collections::HashMap;
+use std::io::Read;
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+/// Pide una direccion: (url, User-Agent, tope de bytes, segundos). `Err(Some(codigo))` = la web contesto con un error;
+/// `Err(None)` = sin conexion o tiempo agotado.
+pub type Obtener = Box<dyn Fn(&str, &str, usize, u64) -> Result<Vec<u8>, Option<u16>> + Send + Sync>;
+/// Ejecuta yt-dlp con estos argumentos y devuelve lo que escribe (vacio si falla o no esta).
+pub type EjecutarYtdlp = Box<dyn Fn(&[String]) -> String + Send + Sync>;
+
+pub fn obtener_real(url: &str, ua: &str, tope: usize, segundos: u64) -> Result<Vec<u8>, Option<u16>> {
+    match ureq::get(url).set("User-Agent", ua).timeout(Duration::from_secs(segundos)).call() {
+        Ok(r) => {
+            let mut v = Vec::new();
+            r.into_reader().take(tope as u64).read_to_end(&mut v).map_err(|_| None::<u16>)?;
+            Ok(v)
+        }
+        Err(ureq::Error::Status(c, _)) => Err(Some(c)),
+        Err(_) => Err(None),
+    }
+}
+
+/// yt-dlp de verdad: el que hay junto a Brota o en la carpeta de datos; 90 segundos como mucho.
+pub fn ejecutar_ytdlp(datos: &Path, args: &[String]) -> String {
+    let junto = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf()));
+    let Some(bin) = ytdlp::buscar(junto.as_deref(), datos, cfg!(windows), |p| p.exists()) else { return String::new() };
+    let mut c = Command::new(bin);
+    c.arg("--no-update").arg("--no-warnings").args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        c.creation_flags(0x0800_0000); // sin ventana de consola
+    }
+    let Ok(mut hijo) = c.spawn() else { return String::new() };
+    let salida = hijo.stdout.take();
+    let lector = std::thread::spawn(move || {
+        let mut v = Vec::new();
+        if let Some(mut s) = salida {
+            let _ = s.read_to_end(&mut v);
+        }
+        v
+    });
+    let limite = Instant::now() + Duration::from_secs(90);
+    loop {
+        match hijo.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) => {
+                if Instant::now() > limite {
+                    let _ = hijo.kill();
+                    let _ = hijo.wait();
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            Err(_) => break,
+        }
+    }
+    String::from_utf8_lossy(&lector.join().unwrap_or_default()).into_owned()
+}
+
+// ---------- texto y enlaces ----------
+
+fn hexv(c: u8) -> Option<u8> {
+    match c {
+        b'0'..=b'9' => Some(c - b'0'),
+        b'a'..=b'f' => Some(c - b'a' + 10),
+        b'A'..=b'F' => Some(c - b'A' + 10),
+        _ => None,
+    }
+}
+
+/// `%XX` y `+` de una consulta, como `parse_qs` (texto invalido = caracter de reemplazo).
+pub fn decodificar_url(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut o: Vec<u8> = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'+' => {
+                o.push(b' ');
+                i += 1;
+            }
+            b'%' if i + 2 < b.len() => {
+                if let (Some(h), Some(l)) = (hexv(b[i + 1]), hexv(b[i + 2])) {
+                    o.push(h * 16 + l);
+                    i += 3;
+                } else {
+                    o.push(b'%');
+                    i += 1;
+                }
+            }
+            x => {
+                o.push(x);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&o).into_owned()
+}
+
+/// Como `urllib.parse.quote` (deja pasar letras, cifras, `_.-~` y `/`).
+pub fn quote(s: &str) -> String {
+    let mut o = String::new();
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-' | b'~' | b'/') {
+            o.push(b as char);
+        } else {
+            o.push_str(&format!("%{b:02X}"));
+        }
+    }
+    o
+}
+
+/// Los parametros de `?a=1&b=2`: el primer valor de cada nombre; los vacios no cuentan (como `parse_qs`).
+pub fn consulta(ruta: &str) -> HashMap<String, String> {
+    let mut m = HashMap::new();
+    let Some((_, q)) = ruta.split_once('?') else { return m };
+    for par in q.split('&') {
+        let Some((k, v)) = par.split_once('=') else { continue };
+        if v.is_empty() {
+            continue;
+        }
+        m.entry(decodificar_url(k)).or_insert_with(|| decodificar_url(v));
+    }
+    m
+}
+
+/// Los primeros `n` caracteres (como `s[:n]` de Python).
+pub fn recortar(s: &str, n: usize) -> String {
+    s.chars().take(n).collect()
+}
+
+/// Como `bool(x)` de Python sobre un valor JSON.
+pub fn verdad(v: Option<&Value>) -> bool {
+    match v {
+        None | Some(Value::Null) | Some(Value::Bool(false)) => false,
+        Some(Value::Bool(true)) => true,
+        Some(Value::Number(n)) => n.as_f64().map_or(true, |f| f != 0.0),
+        Some(Value::String(t)) => !t.is_empty(),
+        Some(Value::Array(a)) => !a.is_empty(),
+        Some(Value::Object(o)) => !o.is_empty(),
+    }
+}
+
+/// `\w` de Python (letras, cifras y `_`).
+pub fn es_pal(c: char) -> bool {
+    c.is_alphanumeric() || c == '_'
+}
+
+fn solo(s: &str, min: usize, max: usize, vale: impl Fn(char) -> bool) -> bool {
+    let n = s.chars().count();
+    n >= min && n <= max && s.chars().all(vale)
+}
+
+/// `VID`: `^[\w-]{11}$`
+pub fn es_vid(s: &str) -> bool {
+    solo(s, 11, 11, |c| es_pal(c) || c == '-')
+}
+
+/// `ID_CANAL`: `^UC[\w-]{22}$`
+pub fn es_id_canal(s: &str) -> bool {
+    s.strip_prefix("UC").is_some_and(|r| solo(r, 22, 22, |c| es_pal(c) || c == '-'))
+}
+
+/// `CHAN`: `^(UC[\w-]{22}|@[\w.\-]{1,100})$`
+pub fn es_chan(s: &str) -> bool {
+    es_id_canal(s) || s.strip_prefix('@').is_some_and(|r| solo(r, 1, 100, |c| es_pal(c) || c == '.' || c == '-'))
+}
+
+/// `CANAL`: `^(UC[\w-]{22}|@[\w.-]{1,60})$`
+pub fn es_canal(s: &str) -> bool {
+    es_id_canal(s) || s.strip_prefix('@').is_some_and(|r| solo(r, 1, 60, |c| es_pal(c) || c == '.' || c == '-'))
+}
+
+/// `XID`: el ID de un video de PeerTube (`pt~instancia~uuid`) o de Internet Archive (`ia~nombre`).
+pub fn es_xid(s: &str) -> bool {
+    let p: Vec<&str> = s.split('~').collect();
+    match p.as_slice() {
+        ["pt", host, uuid] => solo(host, 4, 100, |c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '.' || c == '-') && solo(uuid, 36, 36, |c| matches!(c, '0'..='9' | 'a'..='f' | '-')),
+        ["ia", id] => solo(id, 1, 100, |c| es_pal(c) || c == '.' || c == '-'),
+        _ => false,
+    }
+}
+
+// ---------- cache y yt-dlp ----------
+
+/// `cached` de Python: 10 minutos; lo vacio (un fallo pasajero de YouTube) no se guarda.
+pub fn con_cache(e: &Estado, clave: &str, ahora_ms: i64, f: impl FnOnce() -> Value) -> Value {
+    {
+        let c = e.cache.lock().unwrap_or_else(|x| x.into_inner());
+        if let Some((t, v)) = c.get(clave) {
+            if ahora_ms - *t < 600_000 {
+                return v.clone();
+            }
+        }
+    }
+    let v = f();
+    let titulo_vacio = v.as_object().is_some_and(|o| o.contains_key("title") && !verdad(o.get("title")));
+    if verdad(Some(&v)) && !titulo_vacio {
+        let mut c = e.cache.lock().unwrap_or_else(|x| x.into_inner());
+        if c.len() > 2000 {
+            c.clear(); // no crece sin fin
+        }
+        c.insert(clave.to_string(), (ahora_ms, v.clone()));
+    }
+    v
+}
+
+/// yt-dlp en JSON; lo que llega vacio es `{}` y no rompe nada (`jget`).
+pub fn jget(e: &Estado, args: &[String]) -> Value {
+    let t = (e.ytdlp)(args);
+    match serde_json::from_str::<Value>(t.trim()) {
+        Ok(v) if v.as_object().is_some_and(|o| !o.is_empty()) => v,
+        _ => json!({}),
+    }
+}
+
+pub fn txt(x: &str) -> String {
+    x.to_string()
+}
+
+/// Solo estas claves de un objeto (las que falten, `null`), en este orden.
+pub fn elegir(o: &Value, claves: &[&str]) -> Value {
+    let mut m = Map::new();
+    for k in claves {
+        m.insert((*k).to_string(), o.get(*k).cloned().unwrap_or(Value::Null));
+    }
+    Value::Object(m)
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn consulta_como_parse_qs() {
+        let c = consulta("/api/x?q=hola+mundo%21&id=abc&vacio=&q=otro&n");
+        assert_eq!(c["q"], "hola mundo!");
+        assert_eq!(c["id"], "abc");
+        assert!(!c.contains_key("vacio") && !c.contains_key("n"));
+        assert!(consulta("/api/x").is_empty());
+        assert_eq!(consulta("/a?q=%C3%B1%zz")["q"], "ñ%zz");
+    }
+
+    #[test]
+    fn quote_como_python() {
+        assert_eq!(quote("a b/ñ&=~"), "a%20b/%C3%B1%26%3D~");
+    }
+
+    #[test]
+    fn validadores() {
+        assert!(es_vid("dQw4w9WgXcQ") && es_vid("abc_def-123"));
+        assert!(!es_vid("corto") && !es_vid("dQw4w9WgXcQ1") && !es_vid("dQw4w9 gXcQ"));
+        let uc = format!("UC{}", "a".repeat(22));
+        assert!(es_chan(&uc) && es_canal(&uc) && es_id_canal(&uc));
+        assert!(es_chan("@nombre.x-y") && es_canal("@nombre"));
+        assert!(!es_chan("@") && !es_chan("UCcorto") && !es_canal(&format!("@{}", "a".repeat(61))) && es_chan(&format!("@{}", "a".repeat(61))));
+        assert!(es_xid("pt~peertube.example.org~123e4567-e89b-12d3-a456-426614174000"));
+        assert!(es_xid("ia~mi_video-1.mp4"));
+        assert!(!es_xid("pt~PEER~123e4567") && !es_xid("ia~") && !es_xid("xx~a"));
+    }
+
+    #[test]
+    fn verdad_de_python() {
+        assert!(!verdad(None) && !verdad(Some(&json!(0))) && !verdad(Some(&json!(""))) && !verdad(Some(&json!([]))) && !verdad(Some(&json!({}))));
+        assert!(verdad(Some(&json!(1))) && verdad(Some(&json!("a"))) && verdad(Some(&json!([0]))) && verdad(Some(&json!(0.5))));
+    }
+}

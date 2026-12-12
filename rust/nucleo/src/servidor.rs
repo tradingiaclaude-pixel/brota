@@ -3,7 +3,8 @@
 //! Mismas rutas, cabeceras y respuestas que `server.py`: la pagina no nota la diferencia.
 use crate::cuentas::{self, Error, LimiteNuevos};
 use crate::datos::Datos;
-use crate::{google, medios};
+use crate::web::{self, EjecutarYtdlp, Obtener};
+use crate::{google, lectura, medios, utiles, ytdlp};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -30,9 +31,14 @@ impl Peticion {
     fn clone_para_prueba(&self) -> Peticion {
         Peticion { metodo: self.metodo.clone(), ruta: self.ruta.clone(), cabeceras: self.cabeceras.clone(), cuerpo: self.cuerpo.clone(), ip: self.ip.clone(), puerto: self.puerto }
     }
-    fn cab(&self, nombre: &str) -> Option<&str> {
+    pub(crate) fn cab(&self, nombre: &str) -> Option<&str> {
         self.cabeceras.iter().find(|(k, _)| k.eq_ignore_ascii_case(nombre)).map(|(_, v)| v.as_str())
     }
+}
+
+/// Los navegadores marcan de donde viene la peticion; las herramientas locales no mandan la cabecera (`same_site`).
+pub(crate) fn same_site(p: &Peticion) -> bool {
+    matches!(p.cab("sec-fetch-site").unwrap_or("none"), "same-origin" | "none")
 }
 
 pub struct Respuesta {
@@ -44,11 +50,11 @@ pub struct Respuesta {
     pub extra: Vec<(&'static str, String)>,
 }
 
-fn vacio(codigo: u16) -> Respuesta {
+pub(crate) fn vacio(codigo: u16) -> Respuesta {
     Respuesta { codigo, tipo: "text/plain; charset=utf-8", cuerpo: Vec::new(), cookie: None, extra: Vec::new() }
 }
 
-fn json_con(codigo: u16, v: &Value, cookie: Option<String>) -> Respuesta {
+pub(crate) fn json_con(codigo: u16, v: &Value, cookie: Option<String>) -> Respuesta {
     Respuesta { codigo, tipo: "application/json", cuerpo: serde_json::to_vec(v).unwrap_or_default(), cookie, extra: Vec::new() }
 }
 
@@ -73,6 +79,20 @@ pub struct Estado {
     pub consultar: ConsultaGoogle,
     /// Carpeta con `index.html`, `hoja.png`, `logo.svg`, `manifest.json` e `inter.woff2` (lo unico que se sirve como archivo).
     pub carpeta_web: Option<PathBuf>,
+    /// Pide una direccion de internet (se cambia en las pruebas: nada sale a la red).
+    pub obtener: Obtener,
+    /// Ejecuta yt-dlp (se cambia en las pruebas).
+    pub ytdlp: EjecutarYtdlp,
+    /// Abre (`true`) o cierra (`false`) Brota a la red de casa y devuelve su direccion (vacia si esta cerrado). Lo conecta quien arranca el servidor.
+    pub poner_red: Box<dyn Fn(bool) -> String + Send + Sync>,
+    /// Baja la yt-dlp fijada en segundo plano (sin esperar).
+    pub bajar_ytdlp: Box<dyn Fn() + Send + Sync>,
+    /// `windows`, `linux` u otro: decide que archivo de la version nueva toca (`exe` o `targz`).
+    pub sistema: &'static str,
+    pub(crate) cache: Mutex<HashMap<String, (i64, Value)>>,
+    pub(crate) trabajos: Mutex<HashMap<String, Value>>,
+    pub(crate) resumenes: Mutex<HashMap<String, (std::time::SystemTime, Value)>>,
+    pub(crate) act_cache: Mutex<Option<(i64, Value)>>,
     golpes: Mutex<HashMap<String, Vec<i64>>>,
     pagina: Mutex<Option<Pagina>>,
 }
@@ -105,8 +125,23 @@ pub fn ip_de_red() -> Option<String> {
 
 impl Estado {
     pub fn nuevo(datos: Datos, version: &str) -> Estado {
-        Estado { datos, version: version.to_string(), lan_ip: None, limite: Mutex::new(LimiteNuevos::default()), consultar: Box::new(consultar_google_real),
-                 carpeta_web: None, golpes: Mutex::new(HashMap::new()), pagina: Mutex::new(None) }
+        let (r1, r2) = (datos.raiz.clone(), datos.raiz.clone());
+        Estado {
+            datos, version: version.to_string(), lan_ip: None, limite: Mutex::new(LimiteNuevos::default()), consultar: Box::new(consultar_google_real),
+            carpeta_web: None,
+            obtener: Box::new(web::obtener_real),
+            ytdlp: Box::new(move |a| web::ejecutar_ytdlp(&r1, a)),
+            poner_red: Box::new(|_| String::new()),
+            bajar_ytdlp: Box::new(move || {
+                let raiz = r2.clone();
+                std::thread::spawn(move || {
+                    let _ = ytdlp::bajar(&raiz, cfg!(windows), |u, t| ytdlp::descargar_http(u, t)); // sin red: se prueba otro dia
+                });
+            }),
+            sistema: if cfg!(windows) { "windows" } else if cfg!(target_os = "linux") { "linux" } else { "otro" },
+            cache: Mutex::new(HashMap::new()), trabajos: Mutex::new(HashMap::new()), resumenes: Mutex::new(HashMap::new()), act_cache: Mutex::new(None),
+            golpes: Mutex::new(HashMap::new()), pagina: Mutex::new(None),
+        }
     }
 
     /// Dice dónde están los archivos de la web.
@@ -153,12 +188,12 @@ impl Estado {
         c.as_ref().map(|p| (p.crudo.clone(), p.gz.clone(), p.etag.clone()))
     }
 
-    fn cfg(&self) -> Value {
+    pub(crate) fn cfg(&self) -> Value {
         self.datos.leer("config.json", json!({})).unwrap_or_else(|_| json!({}))
     }
 
     /// Contra el «DNS rebinding»: solo se contesta a quien llama a Brota por su nombre.
-    fn host_ok(&self, p: &Peticion) -> bool {
+    pub(crate) fn host_ok(&self, p: &Peticion) -> bool {
         let h = p.cab("host").unwrap_or("").to_lowercase();
         let port = p.puerto;
         if h == format!("localhost:{port}") || h == format!("127.0.0.1:{port}") || h == format!("[::1]:{port}") {
@@ -183,13 +218,13 @@ impl Estado {
     }
 
     /// Invitado = cualquiera que no este en este ordenador (o la web publica).
-    fn invitado(&self, p: &Peticion) -> bool {
+    pub(crate) fn invitado(&self, p: &Peticion) -> bool {
         self.web() || !(p.ip == "127.0.0.1" || p.ip == "::1")
     }
 }
 
 /// La cookie `brota=<token>` (20 o mas letras, cifras, `-` o `_`), como en Python.
-fn token(p: &Peticion) -> Option<String> {
+pub(crate) fn token(p: &Peticion) -> Option<String> {
     cuentas::token_de_cookie(p.cab("cookie").unwrap_or(""))
 }
 
@@ -219,7 +254,18 @@ pub fn responder(e: &Estado, p: &Peticion, ahora_ms: i64) -> Respuesta {
     }
     match (p.metodo.as_str(), ruta) {
         ("GET", "/api/config") => config(e, p),
-        ("POST", "/api/login" | "/api/perfil" | "/api/logout") => post(e, p, ruta, ahora_ms),
+        ("GET", "/api/suggest" | "/api/sponsor" | "/api/comments" | "/api/img" | "/api/channel" | "/api/canal") => {
+            let r = match ruta {
+                "/api/suggest" => lectura::r_suggest(e, p, ahora_ms),
+                "/api/sponsor" => lectura::r_sponsor(e, p, ahora_ms),
+                "/api/comments" => lectura::r_comments(e, p, ahora_ms),
+                "/api/img" => lectura::r_img(e, p),
+                "/api/channel" => lectura::r_channel(e, p, ahora_ms),
+                _ => lectura::r_canal(e, p),
+            };
+            r.unwrap_or_else(|err| fallo(e, p, &err))
+        }
+        ("POST", "/api/login" | "/api/perfil" | "/api/logout" | "/api/algoritmo" | "/api/red" | "/api/actualizar" | "/api/importar-subs" | "/api/ytdlp" | "/api/espera") => post(e, p, ruta, ahora_ms),
         ("GET" | "POST", _) => vacio(404),
         _ => vacio(405),
     }
@@ -260,7 +306,7 @@ fn config(e: &Estado, p: &Peticion) -> Respuesta {
     json_con(
         200,
         &json!({"google": google_id, "me": me, "admin": admin, "guest": invitado, "ffmpeg": false, "version": e.version,
-                "ytdlp": null, "nota": null, "red": ""}),
+                "ytdlp": if invitado { Value::Null } else { utiles::ytdlp_info(e) }, "nota": null, "red": ""}),
         None,
     )
 }
@@ -304,7 +350,14 @@ fn post(e: &Estado, p: &Peticion, ruta: &str, ahora_ms: i64) -> Respuesta {
     let r = match ruta {
         "/api/login" => login(e, p, &s, ahora_ms, https),
         "/api/perfil" => perfil(e, p, &s, tk.as_deref(), ahora_ms, https),
-        _ => cerrar(e, p, tk.as_deref()),
+        "/api/logout" => cerrar(e, p, tk.as_deref()),
+        "/api/algoritmo" => utiles::r_algoritmo(e, p, &s, ahora_ms),
+        "/api/red" => utiles::r_red(e, p, &s),
+        "/api/actualizar" => utiles::r_actualizar(e, p, &s, ahora_ms),
+        "/api/importar-subs" => utiles::r_importar_subs(e, p, &s),
+        "/api/ytdlp" => utiles::r_ytdlp(e, p, &s),
+        "/api/espera" => utiles::r_espera(e, p, &s, ahora_ms),
+        _ => Ok(vacio(404)),
     };
     r.unwrap_or_else(|err| fallo(e, p, &err))
 }
