@@ -137,7 +137,7 @@ jobs:
           cat > notas.md <<'MD'
           **Beta 2 de prueba de Brota 4.0, escrita entera en Rust.** La versión principal sigue siendo la 3.8: esta no la sustituye ni la actualiza.
 
-          **Novedad: 7 idiomas.** Español, inglés, francés, alemán, chino simplificado, chino tradicional y japonés, con selector en Ajustes. Al abrir usa el idioma de tu sistema (si no es uno de los siete, español). Chino y japonés van marcados como «beta»: todavía no los ha revisado nadie de lengua nativa, así que pueden tener frases mejorables. Tus datos no cambian.
+          **Novedad: 7 idiomas.** Español, inglés, francés, alemán, chino simplificado, chino tradicional y japonés, con selector en Ajustes. Al abrir usa el que elegiste en Ajustes o, si no has elegido, el de tu sistema (si no es uno de los siete, español). Chino y japonés van marcados como «beta»: todavía no los ha revisado nadie de lengua nativa, así que pueden tener frases mejorables. Tus datos no cambian.
 
           **Qué funciona:** Bienvenida con temas, Inicio, Buscar (Relevancia y Más recientes), ver un vídeo (se abre en tu navegador), Biblioteca (Ver más tarde, Me gusta, Historial) y Ajustes (idioma, descargar tus datos, borrar el historial). Usa los mismos datos y la misma carpeta que la 3.8.
 
