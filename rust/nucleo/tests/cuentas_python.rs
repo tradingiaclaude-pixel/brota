@@ -56,6 +56,15 @@ fn rust_continua_lo_que_empezo_python() {
     let mut lim = LimiteNuevos::default();
     let p = guardar_perfil(&d, None, " Beto   Ñandú ", "198.51.100.23", 1_800_000_000_500, &mut lim, false).unwrap();
     fs::write(salida.join("token_rust.txt"), token_de_cookie(&p.cookie.unwrap()).unwrap()).unwrap();
+    // Rust entra con Google (la respuesta de Google es de mentira) y Python reconoce la sesion y al administrador
+    d.guardar("config.json", &json!({"google_client_id": "cliente-123", "admins": ["gina@example.com"]})).unwrap();
+    let exp = (ahora / 1000 + 3600).to_string();
+    let (_, admin, cookie) = nucleo::google::entrar(&d, "tok", "198.51.100.23", ahora, false, |_| {
+        Ok(json!({"aud": "cliente-123", "iss": "accounts.google.com", "email_verified": "true", "exp": exp, "sub": "g-1010", "email": "Gina@Example.com", "name": "Gina", "picture": ""}))
+    })
+    .unwrap();
+    assert!(admin);
+    fs::write(salida.join("token_google.txt"), token_de_cookie(&cookie).unwrap()).unwrap();
     cerrar_sesion(&d, Some(&cierra), "198.51.100.23").unwrap();
     assert!(quien(&d, Some(&cierra)).unwrap().is_none());
     assert_eq!(quien(&d, Some(&ana)).unwrap().unwrap()["nota"], json!({"x": "con nota de Rust", "t": 1_800_000_000_000i64}));

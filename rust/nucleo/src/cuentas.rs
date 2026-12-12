@@ -378,6 +378,23 @@ pub(crate) fn cambiar_usuario(d: &Datos, token: Option<&str>, f: impl FnOnce(&mu
     Ok(us[&sub].clone())
 }
 
+/// `/api/login`, parte del perfil: `users[sub] = {**users.get(sub, {"desde": ahora}), **u, "t": ahora}`.
+pub(crate) fn guardar_cuenta_google(d: &Datos, u: &Value, ahora_ms: i64) -> io::Result<()> {
+    let sub = u["sub"].as_str().unwrap_or("").to_string();
+    let _c = CERROJO.lock().unwrap_or_else(|e| e.into_inner());
+    let mut us = objeto(d.leer("usuarios.json", json!({}))?, "usuarios.json")?;
+    let mut fila = match us.get(&sub) {
+        Some(f) if f.is_object() => f.clone(),
+        _ => json!({"desde": ahora_ms}),
+    };
+    for (k, v) in u.as_object().into_iter().flatten() {
+        fila[k] = v.clone();
+    }
+    fila["t"] = json!(ahora_ms);
+    us[&sub] = fila;
+    d.guardar("usuarios.json", &us)
+}
+
 /// `/api/perfil` con `nota`: la frase de 24 horas junto a tu nombre; vacia la quita.
 pub fn poner_nota(d: &Datos, token: Option<&str>, nota: &str, ahora_ms: i64) -> Result<Value, Error> {
     let nota = limpiar_texto(nota, 60);

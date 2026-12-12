@@ -5,6 +5,7 @@
 pub mod cuentas;
 pub mod datos;
 pub mod estado;
+pub mod google;
 pub mod idiomas;
 pub mod jsonpy;
 pub mod medios;
