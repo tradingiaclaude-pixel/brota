@@ -170,16 +170,25 @@ fn temas_de(s: &Map<String, Value>) -> Vec<String> {
 // ---------- yt-dlp (aparte, junto a Brota) ----------
 
 fn ytdlp_ruta() -> std::path::PathBuf {
-    let n = if cfg!(windows) { "yt-dlp.exe" } else { "yt-dlp" };
-    if let Ok(e) = std::env::current_exe() {
-        if let Some(d) = e.parent() {
-            let p = d.join(n);
-            if p.exists() {
-                return p;
-            }
+    // Primero junto a Brota, luego en la carpeta de datos (`ytdlp-bin/<version>/`); si no hay, el nombre suelto (por si esta en el PATH).
+    let junto = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.to_path_buf()));
+    if let Ok(d) = datos() {
+        if let Some(p) = nucleo::ytdlp::buscar(junto.as_deref(), &d.raiz, cfg!(windows), |p| p.exists()) {
+            return p;
         }
     }
-    n.into()
+    (if cfg!(windows) { "yt-dlp.exe" } else { "yt-dlp" }).into()
+}
+
+/// Si no hay yt-dlp, baja la version fijada (con comprobacion de huella) en segundo plano; un fallo no impide abrir Brota.
+fn asegurar_ytdlp() {
+    std::thread::spawn(|| {
+        let Ok(d) = datos() else { return };
+        let junto = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.to_path_buf()));
+        if nucleo::ytdlp::buscar(junto.as_deref(), &d.raiz, cfg!(windows), |p| p.exists()).is_none() {
+            let _ = nucleo::ytdlp::bajar(&d.raiz, cfg!(windows), nucleo::ytdlp::descargar_http);
+        }
+    });
 }
 
 fn buscar_yt(consulta: &str, reciente: bool) -> Result<Vec<Value>, String> {
@@ -333,6 +342,7 @@ fn main() {
         }
         return;
     }
+    asegurar_ytdlp();
     // Cada arranque borra la auditoria de hace mas de 90 dias (si la hay); un fallo aqui nunca impide abrir Brota.
     if let Ok(d) = datos() {
         nucleo::cuentas::al_arrancar(&d);
