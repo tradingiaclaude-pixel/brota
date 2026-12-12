@@ -81,23 +81,36 @@ pub fn algoritmo(a: &Value, de: &str, ahora_ms: i64) -> Result<Value, Error> {
     Ok(json!({"v": 1, "de": de, "t": ahora_ms, "w": w, "knobs": knobs, "temas": recortar(&temas, 300), "reglas": reglas}))
 }
 
-/// Los numeros enteros se escriben igual venga como venga (`1.0` y `1`): el navegador devuelve `1` donde se firmo `1.0`.
-fn canonico(v: &Value) -> Value {
-    match v {
-        Value::Number(n) => match n.as_f64() {
-            Some(f) if f.fract() == 0.0 && f.abs() < 1e15 => json!(f as i64),
-            _ => v.clone(),
-        },
-        Value::Array(a) => Value::Array(a.iter().map(canonico).collect()),
-        Value::Object(o) => Value::Object(o.iter().map(|(k, x)| (k.clone(), canonico(x))).collect()),
-        _ => v.clone(),
-    }
-}
-
-/// HMAC-SHA256 del algoritmo con la clave de este Brota (JSON con claves ordenadas y sin espacios).
+/// HMAC-SHA256 del algoritmo con la clave de este Brota (JSON con claves ordenadas y sin espacios), igual que `firma` de Python.
 pub fn firma(d: &Datos, alg: &Value) -> std::io::Result<String> {
     let k = cuentas::clave(d)?;
-    Ok(cuentas::hmac_hex(&k, &serde_json::to_string(&cuentas::ordenado(&canonico(alg))).unwrap_or_default()))
+    Ok(cuentas::hmac_hex(&k, &serde_json::to_string(&cuentas::ordenado(alg)).unwrap_or_default()))
+}
+
+/// Los pesos (`w`) y los mandos (`knobs`) se firmaron como decimales (`1.0`), pero el navegador los devuelve como `1`:
+/// aqui se vuelven a escribir como decimales, que es como los firmo `algoritmo` (y la 3.8 de Python).
+fn con_decimales(alg: &Value) -> Value {
+    let dec = |v: &Value| match v {
+        Value::Number(n) => n.as_f64().map_or_else(|| v.clone(), |f| json!(f)),
+        _ => v.clone(),
+    };
+    let mut a = alg.clone();
+    if let Some(w) = a.get_mut("w").and_then(|w| w.as_array_mut()) {
+        for x in w.iter_mut() {
+            *x = dec(x);
+        }
+    }
+    if let Some(k) = a.get_mut("knobs").and_then(|k| k.as_object_mut()) {
+        for x in k.values_mut() {
+            *x = dec(x);
+        }
+    }
+    a
+}
+
+/// La firma de lo que vuelve del navegador, con los numeros enteros como los dejo `JSON.stringify`.
+fn firma_de_viaje(d: &Datos, alg: &Value) -> std::io::Result<String> {
+    firma(d, &con_decimales(alg))
 }
 
 fn iguales(a: &str, b: &str) -> bool {
@@ -121,7 +134,10 @@ pub(crate) fn r_algoritmo(e: &Estado, p: &Peticion, s: &Value, ahora_ms: i64) ->
         return Ok(json_con(200, &json!({"alg": alg, "sig": sig}), None));
     }
     let ok = match s.get("comprobar").filter(|c| c.is_object()) {
-        Some(c) => iguales(&firma(&e.datos, c)?, &s.get("sig").map(py_str).unwrap_or_default()),
+        Some(c) => {
+            let sig = s.get("sig").map(py_str).unwrap_or_default();
+            iguales(&firma(&e.datos, c)?, &sig) || iguales(&firma_de_viaje(&e.datos, c)?, &sig)
+        }
         None => false,
     };
     Ok(json_con(200, &json!({"ok": ok}), None))
@@ -409,6 +425,7 @@ pub fn act_buscar(e: &Estado, ahora_ms: i64) -> Result<Value, ()> {
             if !digest_ok(&dg) || tam.is_none() {
                 return Err(()); // sin sha256 publicado no se instala nada
             }
+            out["tipo"] = json!("manual"); // instalar desde aqui aun no esta hecho: se ofrece la descarga a mano
         }
     }
     *e.act_cache.lock().unwrap_or_else(|x| x.into_inner()) = Some((ahora_ms, out.clone()));
@@ -519,17 +536,24 @@ mod pruebas {
     }
 
     #[test]
-    fn la_firma_sobrevive_a_la_ida_y_vuelta_del_navegador() {
+    fn la_firma_de_python_vale_tal_cual_y_tras_el_viaje_por_el_navegador() {
         let t = tempfile::tempdir().unwrap();
         let d = Datos::en(t.path()).unwrap();
-        let firmado = algoritmo(&json!({"w": [1, 0.5, 2.0], "reglas": ["a"]}), "Ana", 5).unwrap();
-        let sig = firma(&d, &firmado).unwrap();
-        // el navegador devuelve 1 y 2 donde se firmo 1.0 y 2.0
-        let vuelta: Value = serde_json::from_str(&serde_json::to_string(&firmado).unwrap().replace("1.0", "1").replace("2.0", "2")).unwrap();
-        assert_ne!(serde_json::to_string(&firmado).unwrap(), serde_json::to_string(&vuelta).unwrap());
-        assert_eq!(firma(&d, &vuelta).unwrap(), sig);
-        let cambiado: Value = serde_json::from_str(&serde_json::to_string(&firmado).unwrap().replace("0.5", "0.6")).unwrap();
-        assert_ne!(firma(&d, &cambiado).unwrap(), sig);
+        d.guardar("clave.json", &json!({"k": "clave-de-prueba"})).unwrap();
+        // calculado con el codigo de server.py (json.dumps con sort_keys y separadores), con numeros como 1.0
+        let de_python = r#"{"de":"Ana","knobs":{"explore":0.3,"fresh":1.0},"reglas":["a"],"t":5,"temas":"rust","v":1,"w":[1.0,0.5,3.0]}"#;
+        let vector = "298a4ad88f569d028c58a4aa77dc8d44859119b72438a702e4374a5157de92cf";
+        let alg: Value = serde_json::from_str(de_python).unwrap();
+        assert_eq!(firma(&d, &alg).unwrap(), vector);
+        // el navegador devuelve 1 y 3 donde se firmo 1.0 y 3.0
+        let vuelta: Value = serde_json::from_str(r#"{"de":"Ana","knobs":{"explore":0.3,"fresh":1},"reglas":["a"],"t":5,"temas":"rust","v":1,"w":[1,0.5,3]}"#).unwrap();
+        assert_ne!(firma(&d, &vuelta).unwrap(), vector);
+        assert_eq!(firma_de_viaje(&d, &vuelta).unwrap(), vector);
+        assert_eq!(firma_de_viaje(&d, &alg).unwrap(), vector);
+        // un peso cambiado no vale de ninguna manera
+        let otro: Value = serde_json::from_str(r#"{"de":"Ana","knobs":{"explore":0.3,"fresh":1},"reglas":["a"],"t":5,"temas":"rust","v":1,"w":[2,0.5,3]}"#).unwrap();
+        assert_ne!(firma(&d, &otro).unwrap(), vector);
+        assert_ne!(firma_de_viaje(&d, &otro).unwrap(), vector);
     }
 
     #[test]

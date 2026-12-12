@@ -417,7 +417,7 @@ fn actualizar_hay_version_nueva() {
     let r = release("v3.9.0", json!([asset("Brota.exe"), asset("Brota-Linux.tar.gz")]));
     let vistas = con_obtener(&mut e, move |_| Ok(r.clone()));
     let v = buscar(&e);
-    assert_eq!(v, json!({"actual": "3.8.1", "ultima": "3.9.0", "hay": true, "enlace": "https://github.com/tradingiaclaude-pixel/brota/releases/latest", "tipo": "exe", "reinstalar": false}));
+    assert_eq!(v, json!({"actual": "3.8.1", "ultima": "3.9.0", "hay": true, "enlace": "https://github.com/tradingiaclaude-pixel/brota/releases/latest", "tipo": "manual", "reinstalar": false}));
     buscar(&e);
     assert_eq!(vistas.lock().unwrap().len(), 1); // en un minuto no vuelve a preguntar
     assert!(vistas.lock().unwrap()[0].starts_with("https://api.github.com/repos/tradingiaclaude-pixel/brota/"));

@@ -41,29 +41,38 @@ pub fn ejecutar_ytdlp(datos: &Path, args: &[String]) -> String {
     }
     let Ok(mut hijo) = c.spawn() else { return String::new() };
     let salida = hijo.stdout.take();
-    let lector = std::thread::spawn(move || {
+    let (tx, rx) = std::sync::mpsc::channel::<Vec<u8>>();
+    std::thread::spawn(move || {
         let mut v = Vec::new();
         if let Some(mut s) = salida {
             let _ = s.read_to_end(&mut v);
         }
-        v
+        let _ = tx.send(v);
     });
     let limite = Instant::now() + Duration::from_secs(90);
-    loop {
+    // solo cuenta lo que sale de un yt-dlp que termina bien a tiempo (como en Python, donde un fallo da el texto vacio)
+    let bien = loop {
         match hijo.try_wait() {
-            Ok(Some(_)) => break,
+            Ok(Some(estado)) => break estado.success(),
             Ok(None) => {
                 if Instant::now() > limite {
                     let _ = hijo.kill();
                     let _ = hijo.wait();
-                    break;
+                    break false;
                 }
                 std::thread::sleep(Duration::from_millis(50));
             }
-            Err(_) => break,
+            Err(_) => break false,
         }
+    };
+    if !bien {
+        return String::new();
     }
-    String::from_utf8_lossy(&lector.join().unwrap_or_default()).into_owned()
+    // un proceso hijo que siga con la salida abierta no deja esperando a Brota: unos segundos mas y se sigue sin nada
+    match rx.recv_timeout(Duration::from_secs(5)) {
+        Ok(v) => String::from_utf8_lossy(&v).into_owned(),
+        Err(_) => String::new(),
+    }
 }
 
 // ---------- texto y enlaces ----------
