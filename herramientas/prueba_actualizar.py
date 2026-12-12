@@ -118,6 +118,20 @@ with mock.patch.object(server, "ANDROID", {"abi": "arm64-v8a", "instalar": lambd
     with mock.patch.object(server, "VERSION", "3.7.2"):
         falso.api = release(tag="v3.7.3"); r = buscar(); ok(r["hay"] and not r["reinstalar"], "Android 3.7.2 → 3.7.3: no cruza la clave fija, sin aviso")
 
+# Puente a la serie nueva (v1.x.y, la app en Rust): va POR DELANTE de cualquier 3.x, y nunca se ofrece bajar
+for cual, tag, esperado, texto in [("3.8.1", "v1.0.0", True, "3.8.1 ve la v1.0.0 como nueva"),
+                                   ("3.8.0", "v1.0.0", True, "3.8.0 también la vería como nueva"),
+                                   ("3.8.1", "v1.2.3", True, "3.8.1 ve la v1.2.3 como nueva"),
+                                   ("3.8.1", "v3.8.2", True, "dentro de la serie 3.x se sigue subiendo"),
+                                   ("3.8.1", "v3.8.1", False, "la misma versión no es nueva"),
+                                   ("3.8.1", "v3.8.0", False, "3.8.1 no baja a la 3.8.0"),
+                                   ("3.8.1", "v2.0.0", False, "3.8.1 no baja a la 2.0.0 (serie vieja)"),
+                                   ("3.8.1", "v3.0.0", False, "3.8.1 no baja a la 3.0.0")]:
+    with mock.patch.object(server, "VERSION", cual):
+        falso.api = release(tag=tag); r = buscar(); ok("error" not in r and r["hay"] is esperado, texto)
+ok(server.act_orden(server.act_version("v1.0.0")) > server.act_orden(server.act_version("v3.99.99")) > server.act_orden(server.act_version("v2.0.0")), "orden: 1.x (nueva) > 3.x > 2.x")
+ok(server.act_orden(None) is None, "una versión rara sigue sin valer")
+
 # --- descarga ---
 nuevo = lambda nombre="Brota.exe": {"nombre": nombre, "sha": sha(CONTENIDO[nombre]), "tam": len(CONTENIDO[nombre]), "url": server.ACT_BAJADAS + "v9.9.9/" + nombre}
 carpeta = tempfile.mkdtemp()
