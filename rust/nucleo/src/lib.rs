@@ -14,6 +14,7 @@ pub mod lectura;
 pub mod medios;
 pub mod motor;
 pub mod servidor;
+pub mod social;
 pub mod suscripciones;
 pub mod utiles;
 pub mod web;
