@@ -39,9 +39,20 @@ fn rust_continua_lo_que_empezo_python() {
     assert_eq!(u["name"], "Ana Pérez 😀");
     assert_eq!(u["nota"]["x"], "de viaje");
     assert!(quien(&d, Some(&cierra)).unwrap().is_some());
+    // la foto y las 2 claves que puso Python
+    let pic = u["picture"].as_str().unwrap().to_string();
+    let vieja = pic.rsplit("id=").next().unwrap().to_string();
+    assert!(nucleo::medios::es_nombre_de_media(&vieja) && salida.join("media").join(&vieja).is_file(), "Rust no ve la foto de Python");
+    assert_eq!(u["claves"].as_object().unwrap().keys().collect::<Vec<_>>(), ["00000000000000a2", "00000000000000a1"]);
 
     // Rust escribe: nota de Ana, perfil nuevo (con su sesion), cierre de otra sesion
     poner_nota(&d, Some(&ana), "con nota de Rust", 1_800_000_000_000).unwrap();
+    // Rust cambia la foto (la de Python se borra) y anade una tercera clave
+    let webp = format!("data:image/webp;base64,{}", base64::Engine::encode(&base64::engine::general_purpose::STANDARD, b"RIFF\x10\0\0\0WEBPfoto de Rust"));
+    nucleo::medios::poner_foto(&d, Some(&ana), &webp).unwrap();
+    assert!(!salida.join("media").join(&vieja).exists(), "la foto de Python debia borrarse");
+    let ahora = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
+    nucleo::medios::poner_clave(&d, Some(&ana), &json!({"id": "00000000000000a3", "x": "E".repeat(43), "y": "F".repeat(43)}), ahora).unwrap();
     let mut lim = LimiteNuevos::default();
     let p = guardar_perfil(&d, None, " Beto   Ñandú ", "198.51.100.23", 1_800_000_000_500, &mut lim, false).unwrap();
     fs::write(salida.join("token_rust.txt"), token_de_cookie(&p.cookie.unwrap()).unwrap()).unwrap();

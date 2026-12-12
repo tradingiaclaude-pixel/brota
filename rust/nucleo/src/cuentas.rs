@@ -151,7 +151,7 @@ pub fn clave(d: &Datos) -> io::Result<String> {
     Ok(k)
 }
 
-fn objeto(v: Value, nombre: &str) -> io::Result<Value> {
+pub(crate) fn objeto(v: Value, nombre: &str) -> io::Result<Value> {
     if v.is_object() {
         Ok(v)
     } else {
@@ -365,7 +365,7 @@ pub fn guardar_perfil(d: &Datos, token: Option<&str>, nombre: &str, ip: &str, ah
     Ok(Perfil { usuario, cookie })
 }
 
-fn cambiar_usuario(d: &Datos, token: Option<&str>, f: impl FnOnce(&mut Value)) -> Result<Value, Error> {
+pub(crate) fn cambiar_usuario(d: &Datos, token: Option<&str>, f: impl FnOnce(&mut Value)) -> Result<Value, Error> {
     let Some(u) = quien(d, token)? else { return Err(Error::Aviso("Elige antes tu nombre".into())) };
     let sub = u["sub"].as_str().unwrap_or("").to_string();
     let _c = CERROJO.lock().unwrap_or_else(|e| e.into_inner());

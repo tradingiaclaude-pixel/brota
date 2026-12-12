@@ -7,3 +7,4 @@ pub mod datos;
 pub mod estado;
 pub mod idiomas;
 pub mod jsonpy;
+pub mod medios;
