@@ -3,6 +3,7 @@
 
 ## 侧边菜单
 nav-inicio = 首页
+nav-explorar = 探索
 nav-buscar = 搜索
 nav-biblioteca = 收藏库
 nav-ajustes = 设置
@@ -98,3 +99,19 @@ subs-ninguna = 你还没有订阅。
 ajustes-acerca = 关于
 acerca-slint = Brota 使用 Slint 构建界面。
 cerrar = 关闭
+
+## Explorar
+explorar-titulo = 探索
+cat-tendencias = 热门
+cat-musica = 音乐
+cat-videojuegos = 游戏
+cat-noticias = 新闻
+cat-deportes = 体育
+cat-aprendizaje = 学习
+cat-ciencia = 科学
+cat-tecnologia = 科技
+cat-podcasts = 播客
+cat-peliculas = 电影
+cat-comedia = 喜剧
+cat-cocina = 烹饪
+cat-canarias = 加那利群岛

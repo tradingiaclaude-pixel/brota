@@ -3,6 +3,7 @@
 
 ## 側邊選單
 nav-inicio = 首頁
+nav-explorar = 探索
 nav-buscar = 搜尋
 nav-biblioteca = 收藏庫
 nav-ajustes = 設定
@@ -98,3 +99,19 @@ subs-ninguna = 你還沒有訂閱。
 ajustes-acerca = 關於
 acerca-slint = Brota 使用 Slint 建構介面。
 cerrar = 關閉
+
+## Explorar
+explorar-titulo = 探索
+cat-tendencias = 熱門
+cat-musica = 音樂
+cat-videojuegos = 遊戲
+cat-noticias = 新聞
+cat-deportes = 體育
+cat-aprendizaje = 學習
+cat-ciencia = 科學
+cat-tecnologia = 科技
+cat-podcasts = Podcast
+cat-peliculas = 電影
+cat-comedia = 喜劇
+cat-cocina = 烹飪
+cat-canarias = 加那利群島

@@ -144,7 +144,7 @@ export component Main inherits Window {
     preferred-height: 700px;
     background: T.fondo;
 
-    // 0 Bienvenida, 1 Inicio, 2 Buscar, 3 Ver video, 4 Biblioteca, 5 Ajustes
+    // 0 Bienvenida, 1 Inicio, 2 Buscar, 3 Ver video, 4 Biblioteca, 5 Ajustes, 6 Explorar
     in-out property <int> pantalla: 1;
     in-out property <int> previa: 1;
     in-out property <int> bsub: -1; // Biblioteca: -1 las tres filas, 0 mas tarde, 1 me gusta, 2 historial
@@ -161,6 +161,8 @@ export component Main inherits Window {
     in property <[Item]> inicio;
     in property <[Item]> resultados;
     in property <[Item]> biblio;
+    in property <[Tema]> categorias;
+    in property <[Item]> explorados;
     in property <Item> actual;
     in property <bool> me-gusta;
     in property <bool> mas-tarde;
@@ -175,6 +177,7 @@ export component Main inherits Window {
     callback empezar();
     callback feed(string); // recibe la clave (nombre en espanol) del tema
     callback buscar(string, bool);
+    callback explorar(string); // recibe la clave (nombre en espanol) de la categoria
     callback abrir(string);
     callback reproducir();
     callback me-gusta-alternar();
@@ -196,6 +199,7 @@ export component Main inherits Window {
         VerticalLayout {
             x: 12px; y: 84px; width: 216px; spacing: 4px; alignment: start;
             Nav { texto: L.t(L.idioma, "nav-inicio"); activo: root.pantalla == 1; pulsado => { root.pantalla = 1; } }
+            Nav { texto: L.t(L.idioma, "nav-explorar"); activo: root.pantalla == 6; pulsado => { root.pantalla = 6; if (root.explorados.length == 0) { root.explorar("Tendencias"); } } }
             Nav { texto: L.t(L.idioma, "nav-buscar"); activo: root.pantalla == 2; pulsado => { root.pantalla = 2; } }
             Nav { texto: L.t(L.idioma, "nav-biblioteca"); activo: root.pantalla == 4; pulsado => { root.bsub = -1; root.entrar-biblioteca(); root.pantalla = 4; } }
             Nav { texto: L.t(L.idioma, "nav-ajustes"); activo: root.pantalla == 5; pulsado => { root.confirmar-borrar = false; root.acerca = false; root.pantalla = 5; } }
@@ -275,6 +279,22 @@ export component Main inherits Window {
             ListaVideos {
                 y: 172px; height: parent.height - 172px;
                 items: root.resultados; vacio: "";
+                abrir(id) => { root.abrir(id); }
+            }
+        }
+
+        // 6 Explorar
+        if root.error == "" && root.pantalla == 6 : Rectangle {
+            Titulo { text: L.t(L.idioma, "explorar-titulo"); }
+            Flickable {
+                y: 56px; height: 40px; viewport-width: root.categorias.length * 162px;
+                for c[i] in root.categorias : Chip { x: i * 162px; texto: c.nombre; activo: c.activo; pulsado => { root.explorar(c.clave); } }
+            }
+            Text { x: 0px; y: 108px; visible: root.cargando; text: L.t(L.idioma, "buscando"); font-size: 17px; color: T.apagado; }
+            Text { x: 0px; y: 108px; visible: !root.cargando && root.aviso != "" && root.explorados.length == 0; text: root.aviso; font-size: 17px; color: T.aviso; }
+            ListaVideos {
+                y: 108px; height: parent.height - 108px;
+                items: root.explorados; vacio: "";
                 abrir(id) => { root.abrir(id); }
             }
         }

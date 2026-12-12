@@ -3,6 +3,7 @@
 
 ## サイドメニュー
 nav-inicio = ホーム
+nav-explorar = 探索
 nav-buscar = 検索
 nav-biblioteca = ライブラリ
 nav-ajustes = 設定
@@ -98,3 +99,19 @@ subs-ninguna = 登録チャンネルはまだありません。
 ajustes-acerca = このアプリについて
 acerca-slint = Brota は画面の表示に Slint を使っています。
 cerrar = 閉じる
+
+## Explorar
+explorar-titulo = 探索
+cat-tendencias = トレンド
+cat-musica = 音楽
+cat-videojuegos = ゲーム
+cat-noticias = ニュース
+cat-deportes = スポーツ
+cat-aprendizaje = 学習
+cat-ciencia = 科学
+cat-tecnologia = テクノロジー
+cat-podcasts = ポッドキャスト
+cat-peliculas = 映画
+cat-comedia = コメディ
+cat-cocina = 料理
+cat-canarias = カナリア諸島

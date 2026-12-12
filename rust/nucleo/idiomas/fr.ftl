@@ -3,6 +3,7 @@
 
 ## Menu latéral
 nav-inicio = Accueil
+nav-explorar = Explorer
 nav-buscar = Rechercher
 nav-biblioteca = Bibliothèque
 nav-ajustes = Réglages
@@ -102,3 +103,19 @@ subs-ninguna = Tu n'as pas encore d'abonnements.
 ajustes-acerca = À propos
 acerca-slint = Brota utilise Slint pour son interface.
 cerrar = Fermer
+
+## Explorar
+explorar-titulo = Explorer
+cat-tendencias = Tendances
+cat-musica = Musique
+cat-videojuegos = Jeux vidéo
+cat-noticias = Actualités
+cat-deportes = Sport
+cat-aprendizaje = Apprentissage
+cat-ciencia = Science
+cat-tecnologia = Technologie
+cat-podcasts = Podcasts
+cat-peliculas = Films
+cat-comedia = Comédie
+cat-cocina = Cuisine
+cat-canarias = Canaries

@@ -77,14 +77,14 @@ jobs:
           EXE=paquete/Brota; [ "$RUNNER_OS" = "Windows" ] && EXE=paquete/Brota.exe
           RUN="$EXE"; [ "$RUNNER_OS" = "Linux" ] && RUN="xvfb-run -a -s '-screen 0 1100x700x24' $EXE"
           for L in es en fr de zh-Hans zh-Hant ja; do
-            for P in 0 4 5; do
+            for P in 0 4 5 6; do
               rm -rf "$RUNNER_TEMP/cap"; mkdir -p "$RUNNER_TEMP/cap"
               [ "$P" != "0" ] && cp -r "$RUNNER_TEMP/datos-antes/." "$RUNNER_TEMP/cap/"
               BROTA_HOME="$RUNNER_TEMP/cap" BROTA_IDIOMA="$L" BROTA_PANTALLA="$P" BROTA_CAPTURA="capturas/$L-pantalla$P.ppm" timeout 60 bash -c "$RUN" || echo "falló $L $P"
             done
           done
           python rust/herramientas/ppm_a_png.py capturas
-          test "$(ls capturas/*.png | wc -l)" = 21
+          test "$(ls capturas/*.png | wc -l)" = 28
       - uses: actions/upload-artifact@v4
         with:
           name: capturas-${{ runner.os }}

@@ -3,6 +3,7 @@
 
 ## Side menu
 nav-inicio = Home
+nav-explorar = Explore
 nav-buscar = Search
 nav-biblioteca = Library
 nav-ajustes = Settings
@@ -102,3 +103,19 @@ subs-ninguna = You have no subscriptions yet.
 ajustes-acerca = About
 acerca-slint = Brota uses Slint for its interface.
 cerrar = Close
+
+## Explorar
+explorar-titulo = Explore
+cat-tendencias = Trending
+cat-musica = Music
+cat-videojuegos = Gaming
+cat-noticias = News
+cat-deportes = Sports
+cat-aprendizaje = Learning
+cat-ciencia = Science
+cat-tecnologia = Technology
+cat-podcasts = Podcasts
+cat-peliculas = Movies
+cat-comedia = Comedy
+cat-cocina = Cooking
+cat-canarias = Canary Islands
