@@ -11,6 +11,7 @@ pub mod idiomas;
 pub mod instalar;
 pub mod jsonpy;
 pub mod medios;
+pub mod motor;
 pub mod servidor;
 pub mod suscripciones;
 pub mod ytdlp;

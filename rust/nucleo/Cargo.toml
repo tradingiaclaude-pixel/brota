@@ -23,6 +23,8 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 fluent-bundle = "0.15"
 unic-langid = "0.9"
 sys-locale = "0.3"
+# Reproductor (T33): libmpv se carga en ejecucion (nunca va enlazada): sin ella Brota arranca igual
+libloading = "0.8"
 
 [dev-dependencies]
 tempfile = "3"
