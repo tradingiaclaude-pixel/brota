@@ -636,4 +636,19 @@ mod pruebas {
             assert_ne!(responder(&e, &propio, i).codigo, 429);
         }
     }
+
+    #[test]
+    fn host_de_la_red_de_casa() {
+        let (_t, mut e) = estado(sin_google());
+        let mut p = pet("GET", "/api/config", "", None);
+        p.ip = "192.168.1.50".into();
+        p.cabeceras[0].1 = "192.168.1.20:8092".into();
+        assert_eq!(responder(&e, &p, 0).codigo, 403); // sin conocer la direccion de red, se rechaza
+        e.lan_ip = Some("192.168.1.20".into());
+        let r = responder(&e, &p, 0);
+        assert_eq!(r.codigo, 200);
+        assert_eq!(cuerpo(&r)["guest"], true); // y entra como invitado
+        p.cabeceras[0].1 = "192.168.1.99:8092".into(); // otra direccion distinta: no
+        assert_eq!(responder(&e, &p, 0).codigo, 403);
+    }
 }
