@@ -185,34 +185,42 @@ fn mejor_audio(info: &Value) -> Option<Pista> {
 /// - `Auto`: la mayor que no pase de `max_altura` (la pantalla) y cuyo peso x 1,4 quepa en `ancho_kbps`;
 ///   sin medida, hasta 1080.
 pub fn elegir(info: &Value, calidad: Calidad, cap: Capacidad, ancho_kbps: Option<f64>, max_altura: u32) -> Option<Eleccion> {
-    let separadas = pistas_video(info);
     let audio = mejor_audio(info);
-    if separadas.is_empty() || audio.is_none() {
-        // sin pistas separadas: el archivo unico (el de mas altura)
-        let mut c = pistas_combinadas(info);
-        c.sort_by_key(|p| p.altura);
-        return c.pop().map(|video| Eleccion { video, audio: None });
-    }
-    let mut hs: Vec<u32> = separadas.iter().map(|p| p.altura).collect();
+    // imagen y sonido por separado solo sirven si hay una pista de sonido que ponerles
+    let separadas = if audio.is_some() { pistas_video(info) } else { Vec::new() };
+    let combinadas = pistas_combinadas(info);
+    let mut hs: Vec<u32> = separadas.iter().chain(combinadas.iter()).map(|p| p.altura).collect();
     hs.sort_unstable();
     hs.dedup();
     // solo las alturas que ofrece el menu (si el video no trae ninguna de ellas, se dejan todas)
     if hs.iter().any(|h| ALTURAS.contains(h)) {
         hs.retain(|h| ALTURAS.contains(h));
     }
+    if hs.is_empty() {
+        return None;
+    }
     let h = match calidad {
         Calidad::Altura(q) => hs.iter().rev().find(|h| **h <= q).or_else(|| hs.first()).copied()?,
         Calidad::Auto => {
             let tope = if ancho_kbps.is_some() { max_altura } else { max_altura.min(1080) };
-            let cabe = |h: &u32| match (ancho_kbps, mejor_de_altura(&separadas, *h, cap)) {
-                (Some(a), Some(p)) => (p.kbps + audio.as_ref().map(|x| x.kbps).unwrap_or(0.0)) * 1.4 <= a,
-                _ => true,
+            let cabe = |h: &u32| match ancho_kbps {
+                Some(a) => {
+                    let peso = match mejor_de_altura(&separadas, *h, cap) {
+                        Some(p) => p.kbps + audio.as_ref().map(|x| x.kbps).unwrap_or(0.0),
+                        None => mejor_de_altura(&combinadas, *h, cap).map(|p| p.kbps).unwrap_or(0.0),
+                    };
+                    peso * 1.4 <= a
+                }
+                None => true,
             };
             hs.iter().rev().filter(|h| **h <= tope).find(|h| cabe(h)).or_else(|| hs.first()).copied()?
         }
     };
-    let video = mejor_de_altura(&separadas, h, cap)?;
-    Some(Eleccion { video, audio })
+    // a igual altura se prefiere imagen y sonido por separado (mas calidad); si no, el archivo unico (sin sonido aparte)
+    match mejor_de_altura(&separadas, h, cap) {
+        Some(video) => Some(Eleccion { video, audio }),
+        None => mejor_de_altura(&combinadas, h, cap).map(|video| Eleccion { video, audio: None }),
+    }
 }
 
 /// El escalon de al lado para la calidad Automatica: `subir` o bajar. `None` si ya esta en el extremo.
@@ -314,6 +322,27 @@ mod pruebas {
         assert_eq!(e.video.id, "18");
         assert!(e.audio.is_none());
         assert!(elegir(&json!({"formats":[]}), Calidad::Auto, Capacidad::default(), None, 1080).is_none());
+    }
+
+    #[test]
+    fn el_archivo_unico_respeta_la_calidad_pedida() {
+        // 360p solo como archivo unico; 144p y 720p por separado
+        let i = json!({"formats": [
+            {"format_id":"18","url":"https://x/18","protocol":"https","height":360,"vcodec":"avc1","acodec":"mp4a","tbr":449.0},
+            v("160", 144, "avc1.4d", 67.0), v("136", 720, "avc1.4d", 2402.0), a("251", 130.0)
+        ]});
+        let c = Capacidad::default();
+        let e = elegir(&i, Calidad::Altura(360), c, None, 2160).unwrap();
+        assert_eq!(e.video.id, "18");
+        assert!(e.audio.is_none());
+        assert_eq!(id(&elegir(&i, Calidad::Altura(720), c, None, 2160)), "136");
+        // solo archivos unicos de 360p y 1080p: pedir 360 no da 1080
+        let j = json!({"formats": [
+            {"format_id":"a","url":"https://x/a","protocol":"https","height":360,"vcodec":"avc1","acodec":"mp4a","tbr":449.0},
+            {"format_id":"b","url":"https://x/b","protocol":"https","height":1080,"vcodec":"avc1","acodec":"mp4a","tbr":4000.0}
+        ]});
+        assert_eq!(id(&elegir(&j, Calidad::Altura(360), c, None, 2160)), "a");
+        assert_eq!(id(&elegir(&j, Calidad::Auto, c, None, 360)), "a");
     }
 
     #[test]
