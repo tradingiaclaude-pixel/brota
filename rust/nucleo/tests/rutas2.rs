@@ -120,23 +120,26 @@ fn dos_personas_hablan_y_el_servidor_solo_ve_texto_cifrado() {
     let c = cuerpo(&r)["c"].as_str().unwrap().to_string();
     assert_eq!(c.len(), 16);
     // la conversacion es la misma si Beto escribe a Ana
-    assert_eq!(cuerpo(&mensaje(&e, BETO, json!({"to": "ana"})))["c"], c);
+    let mut v = json!({"to": "ana"});
+    v["e"] = cifra();
+    assert_eq!(cuerpo(&enviar_en(&e, BETO, "/api/chat", v, T + 1000))["c"], c);
 
-    let lista = cuerpo(&leer(&e, ANA, "/api/chat"));
+    let lista = cuerpo(&leer_en(&e, ANA, "/api/chat", T + 2000));
     assert_eq!(lista.as_array().unwrap().len(), 1);
     assert_eq!(lista[0]["name"], "Beto");
     assert_eq!(lista[0]["group"], false);
     assert_eq!(lista[0]["unread"], 1);
     assert_eq!(lista[0]["last"]["e"]["ct"], "QUJDRA==");
 
-    let conv = cuerpo(&leer(&e, ANA, &format!("/api/chat?c={c}")));
+    let conv = cuerpo(&leer_en(&e, ANA, &format!("/api/chat?c={c}"), T + 2000));
     assert_eq!(conv["msgs"].as_array().unwrap().len(), 2);
     assert_eq!(conv["msgs"][1]["id"], 2);
     assert_eq!(conv["me"], "ana");
     assert_eq!(conv["puedo"], true);
     assert_eq!(conv["members"].as_object().unwrap().len(), 2);
-    let lista = cuerpo(&leer(&e, ANA, "/api/chat"));
+    let lista = cuerpo(&leer_en(&e, ANA, "/api/chat", T + 3000));
     assert_eq!(lista[0]["unread"], 0); // abrirla la marca como vista
+    leer_en(&e, BETO, &format!("/api/chat?c={c}"), T + 4000);
     // Beto ensena sus vistos: Ana ve hasta donde ha leido
     let conv = cuerpo(&leer(&e, ANA, &format!("/api/chat?c={c}")));
     assert!(conv["read"].get("beto").is_some());
