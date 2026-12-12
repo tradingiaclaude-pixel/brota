@@ -100,3 +100,6 @@ err-respuesta = No he entendido la respuesta de yt-dlp.
 exportar-subs = Exportar suscripciones (CSV)
 subs-guardadas = Suscripciones guardadas en: { $texto }
 subs-ninguna = Todavía no tienes suscripciones.
+ajustes-acerca = Acerca de
+acerca-slint = Brota usa Slint para su interfaz.
+cerrar = Cerrar

@@ -95,3 +95,6 @@ err-respuesta = 我看不懂 yt-dlp 的回應。
 exportar-subs = 匯出訂閱（CSV）
 subs-guardadas = 訂閱已儲存到：{ $texto }
 subs-ninguna = 你還沒有訂閱。
+ajustes-acerca = 關於
+acerca-slint = Brota 使用 Slint 建構介面。
+cerrar = 關閉
