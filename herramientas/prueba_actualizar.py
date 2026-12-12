@@ -87,6 +87,8 @@ with mock.patch.object(server, "act_tipo", lambda: "exe"):
         ok(buscar().get("error") == "red", f"{que}: no se instala nada")
     falso.api = release(); falso.api["assets"] = [a for a in falso.api["assets"] if a["name"] != "Brota.exe"]
     ok(buscar().get("error") == "red", "falta el archivo de este sistema: no se ofrece")
+    falso.api = release(tag="v1.0.0"); falso.api["assets"] = [a for a in falso.api["assets"] if a["name"] != "Brota.exe"]
+    r = buscar(); ok(r.get("hay") is False and "error" not in r, "la v1 sin archivo para este sistema (Android, .deb): no se ofrece y tampoco da error")
     falso.api = release(); falso.caidos = True
     ok(buscar().get("error") == "red", "sin conexión: error «red», sin romper nada")
     falso.caidos = False
