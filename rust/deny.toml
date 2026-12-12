@@ -12,6 +12,7 @@ ignore = [{ id = "RUSTSEC-2026-0543", reason = "chrono sin mantenimiento; lo usa
 
 [licenses]
 version = 2
+# Brota es MIT con la atribución de Slint (licencia Royalty-free 2.0, decisión de Noé).
 # Solo licencias permisivas para todo el grafo; Slint va aparte, con una excepción por crate (más abajo).
 # CDLA-Permissive-2.0: los certificados de webpki-roots (datos, permisiva).
 allow = [
@@ -20,51 +21,51 @@ allow = [
 ]
 confidence-threshold = 0.8
 
-# Slint (1.19.1) se ofrece como «GPL-3.0-only OR Royalty-free OR comercial». Cual usa Brota es una decision de licencia
-# de Noe que aun no esta tomada: mientras, solo los crates de Slint pasan, y cualquier otra GPL en el grafo fallaria.
+# Slint (1.19.1) se ofrece como «GPL-3.0-only OR Royalty-free OR comercial». Brota usa la Royalty-free 2.0
+# (decisión de Noé): exige la atribución AboutSlint en «Acerca de». Solo los crates de Slint pasan con ella; cualquier GPL fallaría.
 [[licenses.exceptions]]
 name = "slint"
-allow = ["GPL-3.0-only", "LicenseRef-Slint-Royalty-free-2.0"]
+allow = ["LicenseRef-Slint-Royalty-free-2.0"]
 
 [[licenses.exceptions]]
 name = "slint-build"
-allow = ["GPL-3.0-only", "LicenseRef-Slint-Royalty-free-2.0"]
+allow = ["LicenseRef-Slint-Royalty-free-2.0"]
 
 [[licenses.exceptions]]
 name = "slint-macros"
-allow = ["GPL-3.0-only", "LicenseRef-Slint-Royalty-free-2.0"]
+allow = ["LicenseRef-Slint-Royalty-free-2.0"]
 
 [[licenses.exceptions]]
 name = "i-slint-backend-selector"
-allow = ["GPL-3.0-only", "LicenseRef-Slint-Royalty-free-2.0"]
+allow = ["LicenseRef-Slint-Royalty-free-2.0"]
 
 [[licenses.exceptions]]
 name = "i-slint-backend-winit"
-allow = ["GPL-3.0-only", "LicenseRef-Slint-Royalty-free-2.0"]
+allow = ["LicenseRef-Slint-Royalty-free-2.0"]
 
 [[licenses.exceptions]]
 name = "i-slint-common"
-allow = ["GPL-3.0-only", "LicenseRef-Slint-Royalty-free-2.0"]
+allow = ["LicenseRef-Slint-Royalty-free-2.0"]
 
 [[licenses.exceptions]]
 name = "i-slint-compiler"
-allow = ["GPL-3.0-only", "LicenseRef-Slint-Royalty-free-2.0"]
+allow = ["LicenseRef-Slint-Royalty-free-2.0"]
 
 [[licenses.exceptions]]
 name = "i-slint-core"
-allow = ["GPL-3.0-only", "LicenseRef-Slint-Royalty-free-2.0"]
+allow = ["LicenseRef-Slint-Royalty-free-2.0"]
 
 [[licenses.exceptions]]
 name = "i-slint-core-macros"
-allow = ["GPL-3.0-only", "LicenseRef-Slint-Royalty-free-2.0"]
+allow = ["LicenseRef-Slint-Royalty-free-2.0"]
 
 [[licenses.exceptions]]
 name = "i-slint-renderer-skia"
-allow = ["GPL-3.0-only", "LicenseRef-Slint-Royalty-free-2.0"]
+allow = ["LicenseRef-Slint-Royalty-free-2.0"]
 
 [[licenses.exceptions]]
 name = "i-slint-renderer-software"
-allow = ["GPL-3.0-only", "LicenseRef-Slint-Royalty-free-2.0"]
+allow = ["LicenseRef-Slint-Royalty-free-2.0"]
 
 [bans]
 multiple-versions = "warn"
