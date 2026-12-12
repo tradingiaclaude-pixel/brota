@@ -263,6 +263,10 @@ fn main() {
         }
         return;
     }
+    // Cada arranque borra la auditoria de hace mas de 90 dias (si la hay); un fallo aqui nunca impide abrir Brota.
+    if let Ok(d) = datos() {
+        let _ = nucleo::cuentas::purgar_auditoria(&d, chrono::Utc::now());
+    }
     let ui = Main::new().unwrap();
     let cache: Cache = Arc::new(Mutex::new(HashMap::new()));
     ui.set_version(VERSION.into());
