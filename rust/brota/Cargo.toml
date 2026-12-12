@@ -6,15 +6,36 @@ description = "Brota 4.0 (beta): app nativa 100 % Rust con Slint"
 license = "MIT"
 build = "build.rs"
 
+[lib]
+name = "brota"
+crate-type = ["cdylib", "rlib"]
+
 [[bin]]
 name = "Brota"
 path = "src/main.rs"
 
 [dependencies]
-slint = { version = "1", default-features = false, features = ["std", "backend-winit", "renderer-software", "compat-1-2"] }
 nucleo = { path = "../nucleo" }
 serde_json = { version = "1", features = ["preserve_order", "arbitrary_precision"] }
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+slint = { version = "1", default-features = false, features = ["std", "backend-winit", "renderer-software", "compat-1-2"] }
 open = "5"
+
+[target.'cfg(target_os = "android")'.dependencies]
+slint = { version = "1", default-features = false, features = ["std", "backend-android-activity-06", "renderer-software", "compat-1-2"] }
+
+# Solo Android (cargo-apk). Prueba F0: no se publica; debuggable para poder meter datos de prueba con run-as.
+[package.metadata.android]
+package = "com.brota.brota"
+apk_name = "Brota"
+build_targets = ["aarch64-linux-android"]
+[package.metadata.android.sdk]
+min_sdk_version = 24
+target_sdk_version = 34
+[package.metadata.android.application]
+label = "Brota"
+debuggable = true
 
 [build-dependencies]
 slint-build = "1"
