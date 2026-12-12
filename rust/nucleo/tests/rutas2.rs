@@ -150,7 +150,7 @@ fn dos_personas_hablan_y_el_servidor_solo_ve_texto_cifrado() {
 fn texto_sin_cifrar_o_mal_cifrado_se_rechaza() {
     let (_t, e) = nuevo();
     trio(&e);
-    for v in [json!({"to": "beto", "x": "hola"}), json!({"to": "beto", "v": {"id": VID}}), json!({"to": "beto", "alg": {}})] {
+    for v in [json!({"to": "beto", "x": "hola"}), json!({"to": "beto", "v": {"id": VID}}), json!({"to": "beto", "alg": {"a": 1}})] {
         let r = enviar(&e, ANA, "/api/chat", v);
         assert_eq!(r.codigo, 400);
         assert!(cuerpo(&r)["error"].as_str().unwrap().contains("cifrados de extremo a extremo"));
