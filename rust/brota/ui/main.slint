@@ -56,6 +56,7 @@ component Boton inherits Rectangle {
 component Chip inherits Rectangle {
     in property <string> texto;
     in property <bool> activo;
+    in property <string> familia: ""; // fuente propia (los nombres chino y japones del selector se ven en cualquier idioma)
     callback pulsado();
     width: 150px;
     height: 40px;
@@ -69,6 +70,7 @@ component Chip inherits Rectangle {
         vertical-alignment: center;
         font-size: 14px;
         font-weight: 600;
+        font-family: root.familia;
         overflow: elide;
         color: root.activo ? T.sobre-primario : T.texto;
     }
@@ -114,6 +116,7 @@ component ListaVideos inherits Rectangle {
 }
 
 component Titulo inherits Text {
+    x: 0px; y: 0px; // sin esto Slint lo centra
     font-size: 34px;
     font-weight: 600;
     color: T.texto;
@@ -123,7 +126,7 @@ component Titulo inherits Text {
 component Proximamente inherits Rectangle {
     in property <string> texto;
     height: 48px;
-    Text { text: root.texto; height: parent.height; vertical-alignment: center; font-size: 17px; color: T.apagado; }
+    Text { x: 0px; text: root.texto; height: parent.height; vertical-alignment: center; font-size: 17px; color: T.apagado; }
     Rectangle {
         x: parent.width - 124px; y: 12px; width: 124px; height: 24px; border-radius: 12px; background: T.superficie;
         Text { text: L.t(L.idioma, "proximamente"); font-size: 12px; color: T.apagado; horizontal-alignment: center; vertical-alignment: center; }
@@ -216,7 +219,7 @@ export component Main inherits Window {
         // 0 Bienvenida
         if root.error == "" && root.pantalla == 0 : Rectangle {
             Titulo { y: 24px; text: L.t(L.idioma, "bienvenida-titulo"); }
-            Text { y: 80px; text: L.t(L.idioma, "bienvenida-sub"); font-size: 17px; color: T.apagado; }
+            Text { x: 0px; y: 80px; text: L.t(L.idioma, "bienvenida-sub"); font-size: 17px; color: T.apagado; }
             for t[i] in root.temas : Chip {
                 x: mod(i, 4) * 162px;
                 y: 130px + floor(i / 4) * 52px;
@@ -238,8 +241,8 @@ export component Main inherits Window {
                 y: 56px; height: 40px; spacing: 12px; alignment: start;
                 for t[i] in root.mis-temas : Chip { texto: t.nombre; activo: t.activo; pulsado => { root.feed(t.clave); } }
             }
-            Text { y: 108px; visible: root.cargando; text: L.t(L.idioma, "buscando"); font-size: 17px; color: T.apagado; }
-            Text { y: 108px; visible: !root.cargando && root.aviso != "" && root.inicio.length == 0; text: root.aviso; font-size: 17px; color: T.aviso; }
+            Text { x: 0px; y: 108px; visible: root.cargando; text: L.t(L.idioma, "buscando"); font-size: 17px; color: T.apagado; }
+            Text { x: 0px; y: 108px; visible: !root.cargando && root.aviso != "" && root.inicio.length == 0; text: root.aviso; font-size: 17px; color: T.aviso; }
             ListaVideos {
                 y: 108px; height: parent.height - 108px;
                 items: root.inicio; vacio: root.cargando || root.aviso != "" ? "" : L.t(L.idioma, "inicio-vacio");
@@ -265,8 +268,8 @@ export component Main inherits Window {
                 Chip { texto: L.t(L.idioma, "orden-relevancia"); activo: !root.reciente; pulsado => { root.reciente = false; if (campo.text != "") { root.buscar(campo.text, false); } } }
                 Chip { texto: L.t(L.idioma, "orden-recientes"); activo: root.reciente; pulsado => { root.reciente = true; if (campo.text != "") { root.buscar(campo.text, true); } } }
             }
-            Text { y: 172px; visible: root.cargando; text: L.t(L.idioma, "buscando"); font-size: 17px; color: T.apagado; }
-            Text { y: 172px; visible: !root.cargando && root.aviso != "" && root.resultados.length == 0; text: root.aviso; font-size: 17px; color: T.aviso; }
+            Text { x: 0px; y: 172px; visible: root.cargando; text: L.t(L.idioma, "buscando"); font-size: 17px; color: T.apagado; }
+            Text { x: 0px; y: 172px; visible: !root.cargando && root.aviso != "" && root.resultados.length == 0; text: root.aviso; font-size: 17px; color: T.aviso; }
             ListaVideos {
                 y: 172px; height: parent.height - 172px;
                 items: root.resultados; vacio: "";
@@ -281,16 +284,16 @@ export component Main inherits Window {
                 y: 64px; width: parent.width; height: 220px; border-radius: 12px; background: T.superficie;
                 Text { text: L.t(L.idioma, "reproductor-proximamente"); width: parent.width; height: parent.height; horizontal-alignment: center; vertical-alignment: center; font-size: 17px; color: T.apagado; }
             }
-            Text { y: 300px; width: parent.width; height: 56px; text: root.actual.titulo; font-size: 22px; font-weight: 600; color: T.texto; wrap: word-wrap; overflow: elide; }
-            Text { y: 360px; text: root.actual.sub; font-size: 17px; color: T.apagado; }
+            Text { x: 0px; y: 300px; width: parent.width; height: 56px; text: root.actual.titulo; font-size: 22px; font-weight: 600; color: T.texto; wrap: word-wrap; overflow: elide; }
+            Text { x: 0px; y: 360px; text: root.actual.sub; font-size: 17px; color: T.apagado; }
             HorizontalLayout {
                 y: 400px; height: 48px; spacing: 12px; alignment: start;
                 Boton { ancho: 220px; primario: true; texto: L.t(L.idioma, "ver-navegador"); pulsado => { root.reproducir(); } }
                 Boton { ancho: 130px; texto: (root.me-gusta ? "♥ " : "♡ ") + L.t(L.idioma, "me-gusta"); pulsado => { root.me-gusta-alternar(); } }
                 Boton { ancho: 170px; texto: (root.mas-tarde ? "✓ " : "") + L.t(L.idioma, "ver-mas-tarde"); pulsado => { root.mas-tarde-alternar(); } }
             }
-            Text { y: 466px; text: root.aviso; font-size: 14px; color: T.apagado; }
-            Text { y: 496px; text: L.t(L.idioma, "comentarios-proximamente"); font-size: 14px; color: T.apagado; }
+            Text { x: 0px; y: 466px; text: root.aviso; font-size: 14px; color: T.apagado; }
+            Text { x: 0px; y: 496px; text: L.t(L.idioma, "comentarios-proximamente"); font-size: 14px; color: T.apagado; }
         }
 
         // 4 Biblioteca
@@ -347,7 +350,7 @@ export component Main inherits Window {
                         for t[i] in root.idiomas : Chip {
                             x: mod(i, 4) * 162px;
                             y: floor(i / 4) * 52px;
-                            texto: t.nombre; activo: t.activo;
+                            texto: t.nombre; activo: t.activo; familia: i >= 5 && i <= 7 ? "Noto Sans SC" : "";
                             pulsado => { root.idioma-elegir(i); }
                         }
                     }
