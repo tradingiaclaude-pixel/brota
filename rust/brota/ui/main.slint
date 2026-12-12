@@ -1,6 +1,6 @@
 // Brota 4.0 beta: seis pantallas, una sola accion verde por pantalla. Colores y medidas: DESIGN.md (Nativo).
 // Texto normal a 17 px (excepcion de la 4.0, aprobada por el CEO el 11/12).
-import { ScrollView } from "std-widgets.slint";
+import { ScrollView, AboutSlint } from "std-widgets.slint";
 // Fuente con chino y japones (recortada de Noto Sans SC, OFL): sin ella saldrian cuadraditos. Ver rust/herramientas/recortar-fuente.py
 import "../fuentes/NotoSansCJK-recortada.ttf";
 
@@ -154,6 +154,7 @@ export component Main inherits Window {
     in property <string> aviso;
     in property <bool> cargando;
     in-out property <bool> confirmar-borrar;
+    in-out property <bool> acerca; // panel «Acerca de» (atribución de Slint)
     in property <[Tema]> idiomas; // en Ajustes: «Automático» y los siete idiomas (el nombre de cada uno, en su idioma)
     in property <[Tema]> temas;
     in property <[Tema]> mis-temas;
@@ -197,7 +198,7 @@ export component Main inherits Window {
             Nav { texto: L.t(L.idioma, "nav-inicio"); activo: root.pantalla == 1; pulsado => { root.pantalla = 1; } }
             Nav { texto: L.t(L.idioma, "nav-buscar"); activo: root.pantalla == 2; pulsado => { root.pantalla = 2; } }
             Nav { texto: L.t(L.idioma, "nav-biblioteca"); activo: root.pantalla == 4; pulsado => { root.bsub = -1; root.entrar-biblioteca(); root.pantalla = 4; } }
-            Nav { texto: L.t(L.idioma, "nav-ajustes"); activo: root.pantalla == 5; pulsado => { root.confirmar-borrar = false; root.pantalla = 5; } }
+            Nav { texto: L.t(L.idioma, "nav-ajustes"); activo: root.pantalla == 5; pulsado => { root.confirmar-borrar = false; root.acerca = false; root.pantalla = 5; } }
         }
         Text { x: 28px; y: root.height - 40px; text: L.tt(L.idioma, "beta-version", root.version); font-size: 12px; color: T.apagado; }
     }
@@ -326,6 +327,7 @@ export component Main inherits Window {
                 y: 56px; height: parent.height - 56px; viewport-width: parent.width;
                 VerticalLayout {
                     width: parent.width; spacing: 12px; alignment: start;
+                    Boton { ancho: 200px; texto: L.t(L.idioma, "ajustes-acerca"); pulsado => { root.acerca = true; } }
                     Text { text: L.t(L.idioma, "ajustes-tiempo"); font-size: 22px; font-weight: 600; color: T.texto; }
                     Proximamente { texto: L.t(L.idioma, "limite-diario"); }
                     Proximamente { texto: L.t(L.idioma, "modo-noche"); }
@@ -361,6 +363,17 @@ export component Main inherits Window {
                     Proximamente { texto: L.t(L.idioma, "explorar-shorts"); }
                     Proximamente { texto: L.t(L.idioma, "mensajes-comunidades"); }
                     Text { text: L.tt(L.idioma, "ajustes-pie", root.version); font-size: 12px; color: T.apagado; wrap: word-wrap; }
+                }
+            }
+            // Panel «Acerca de»: el widget AboutSlint que pide la licencia Royalty-free de Slint
+            if root.acerca : Rectangle {
+                background: T.fondo;
+                VerticalLayout {
+                    padding: 24px; spacing: 16px; alignment: start;
+                    Text { text: L.t(L.idioma, "ajustes-acerca"); font-size: 22px; font-weight: 600; color: T.texto; }
+                    Text { text: L.t(L.idioma, "acerca-slint"); font-size: 17px; color: T.apagado; wrap: word-wrap; }
+                    AboutSlint { height: 200px; }
+                    Boton { ancho: 140px; primario: true; texto: L.t(L.idioma, "cerrar"); pulsado => { root.acerca = false; } }
                 }
             }
         }
