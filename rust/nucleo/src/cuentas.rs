@@ -134,6 +134,13 @@ pub fn clave(d: &Datos) -> io::Result<String> {
     if let Some(k) = v.get("k").and_then(|k| k.as_str()).filter(|k| !k.is_empty()) {
         return Ok(k.to_string());
     }
+    // Existe pero sin «k» (o vacia): antes de tocarla se deja una copia, nunca se sobrescribe sin ella.
+    if d.ruta("clave.json").exists() {
+        let copia = d.ruta(&format!("clave.json.sin-k-{}", crate::datos::hoy()));
+        if !copia.exists() {
+            std::fs::copy(d.ruta("clave.json"), copia)?;
+        }
+    }
     let k = token_hex(32);
     d.guardar("clave.json", &json!({ "k": k }))?;
     Ok(k)
@@ -531,6 +538,16 @@ mod pruebas {
         let k = clave(&d2).unwrap();
         assert_eq!(k.len(), 64);
         assert_eq!(clave(&d2).unwrap(), k);
+    }
+
+    #[test]
+    fn clave_sin_k_deja_copia_antes_de_tocarla() {
+        let (_t, d) = carpeta();
+        std::fs::write(d.ruta("clave.json"), "{\"otra\": 1}").unwrap();
+        let k = clave(&d).unwrap();
+        assert_eq!(k.len(), 64);
+        let copia = d.ruta(&format!("clave.json.sin-k-{}", crate::datos::hoy()));
+        assert_eq!(std::fs::read(copia).unwrap(), b"{\"otra\": 1}");
     }
 
     #[test]
