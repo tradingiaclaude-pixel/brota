@@ -2,7 +2,7 @@
   cuentas_python.py preparar CARPETA   -> el servidor Python real crea 2 perfiles con sesion, notas, clave y auditoria
   cuentas_python.py comprobar ENTRADA SALIDA -> Python lee lo que Rust anadio en SALIDA y lo da por bueno (o falla)
 """
-import http.cookiejar, json, os, sys, tempfile, threading, urllib.request
+import base64, time, http.cookiejar, json, os, sys, tempfile, threading, urllib.request
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 import server
 
@@ -41,6 +41,10 @@ def preparar(carpeta):
     b, jb = cliente()
     llamar(a, "/api/perfil", {"name": "Ana Pérez 😀"})
     llamar(a, "/api/perfil", {"nota": "de viaje"})
+    llamar(a, "/api/perfil", {"foto": "data:image/png;base64," + base64.b64encode(b"\x89PNG\r\n\x1a\nfoto de Python").decode()})
+    llamar(a, "/api/perfil", {"clave": {"id": "00000000000000a1", "x": "A" * 43, "y": "B" * 43}})
+    time.sleep(0.05)
+    llamar(a, "/api/perfil", {"clave": {"id": "00000000000000a2", "x": "C" * 43, "y": "D" * 43}})
     llamar(b, "/api/perfil", {"name": "Cierra Sesión"})
     open(os.path.join(carpeta, "token_ana.txt"), "w").write(token_de(ja))
     open(os.path.join(carpeta, "token_cierra.txt"), "w").write(token_de(jb))
@@ -66,6 +70,11 @@ def comprobar(entrada, salida):
     op, _ = cliente(tok("token_ana.txt"))
     me = llamar(op, "/api/config")["me"]
     ok(me and me["name"] == "Ana Pérez 😀" and me["nota"]["x"] == "con nota de Rust" and me["t"] > 0, "Python reconoce a Ana y ve la nota que puso Rust")
+    cl = list(me["claves"])
+    foto = me["picture"].rsplit("id=", 1)[-1]
+    ok(me["picture"].startswith("/api/media?id=") and foto.endswith(".webp") and open(os.path.join(salida, "media", foto), "rb").read().startswith(b"RIFF"), "Python ve la foto nueva que puso Rust")
+    ok(len(os.listdir(os.path.join(salida, "media"))) == 1, "la foto de Python la borro Rust: solo queda una en media/")
+    ok(cl == ["00000000000000a3", "00000000000000a2", "00000000000000a1"], f"Python ve las 3 claves en orden, la de Rust primero ({cl})")
     op, _ = cliente(tok("token_rust.txt"))
     me = llamar(op, "/api/config")["me"]
     ok(me and me["name"] == "Beto Ñandú" and me["anon"] is True and me["sub"].startswith("b-"), "Python acepta la sesion y el perfil que creo Rust")
