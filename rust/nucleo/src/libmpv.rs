@@ -7,6 +7,17 @@
 use crate::ytdlp::sha256_hex;
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+static BAJANDO: Mutex<()> = Mutex::new(());
+
+/// Aviso que se deja junto a la DLL (licencia LGPL de mpv) para que la persona lo vea y sepa que puede sustituirla.
+pub const AVISO_LGPL: &str = "libmpv-2.dll es parte de mpv (https://mpv.io), compilacion LGPL v2.1 o posterior.\r\n\
+Brota no la lleva dentro de Brota.exe: la carga al reproducir un video. Puedes sustituirla por otra\r\n\
+libmpv-2.dll compatible copiandola en esta carpeta. Codigo fuente y licencia: https://github.com/mpv-player/mpv\r\n\
+\r\n\
+libmpv-2.dll is part of mpv (https://mpv.io), built under the LGPL v2.1+. Brota does not embed it in Brota.exe;\r\n\
+it loads it at runtime. You can replace it with a compatible libmpv-2.dll placed in this folder.\r\n";
 
 /// Compilacion LGPL de mpv (zhongfly/mpv-winbuild), version fijada.
 pub const URL: &str = "https://github.com/zhongfly/mpv-winbuild/releases/download/2026-12-12-55de5f1627/mpv-dev-lgpl-x86_64-20261212-git-55de5f1627.7z";
@@ -30,7 +41,7 @@ pub fn encontrar(datos: &Path) -> Option<PathBuf> {
 pub fn extraer_dll(archivo_7z: &[u8], destino: &Path) -> Result<(), String> {
     let carpeta = destino.parent().ok_or("sin carpeta")?;
     std::fs::create_dir_all(carpeta).map_err(|e| e.to_string())?;
-    let tmp = carpeta.join(format!("{NOMBRE_DLL}.tmp"));
+    let tmp = carpeta.join(format!("{NOMBRE_DLL}.{}.tmp", std::process::id()));
     let mut hallada = false;
     let mut lector = sevenz_rust2::ArchiveReader::new(std::io::Cursor::new(archivo_7z), sevenz_rust2::Password::empty())
         .map_err(|e| e.to_string())?;
@@ -52,11 +63,16 @@ pub fn extraer_dll(archivo_7z: &[u8], destino: &Path) -> Result<(), String> {
         let _ = std::fs::remove_file(&tmp);
         return Err("el archivo no trae libmpv-2.dll".into());
     }
-    std::fs::rename(&tmp, destino).map_err(|e| e.to_string())
+    std::fs::rename(&tmp, destino).map_err(|e| e.to_string())?;
+    std::fs::write(carpeta.join("LEEME-LGPL.txt"), AVISO_LGPL).map_err(|e| e.to_string())
 }
 
 /// Baja la libmpv fijada, comprueba la huella y la deja lista. `descargar` se inyecta (en las pruebas no hay red).
 pub fn bajar(datos: &Path, descargar: impl Fn(&str, usize) -> Result<Vec<u8>, String>) -> Result<PathBuf, String> {
+    let _g = BAJANDO.lock().unwrap_or_else(|e| e.into_inner()); // una sola bajada a la vez
+    if let Some(ya) = encontrar(datos) {
+        return Ok(ya);
+    }
     let bytes = descargar(URL, TOPE)?;
     if sha256_hex(&bytes) != SHA256 {
         return Err("la huella de libmpv no coincide: no se guarda nada".into());
@@ -96,6 +112,11 @@ mod pruebas {
     }
 
     #[test]
+    fn el_aviso_habla_de_la_licencia_y_de_sustituir_la_dll() {
+        assert!(AVISO_LGPL.contains("LGPL") && AVISO_LGPL.contains("sustituirla") && AVISO_LGPL.contains("replace"));
+    }
+
+    #[test]
     fn archivo_roto_da_error() {
         let t = tempfile::tempdir().unwrap();
         assert!(extraer_dll(b"basura", &ruta_local(t.path())).is_err());
@@ -114,6 +135,7 @@ mod pruebas {
         let destino = ruta_local(t.path());
         extraer_dll(&bytes, &destino).unwrap();
         assert!(std::fs::metadata(&destino).unwrap().len() > 1_000_000);
+        assert!(destino.parent().unwrap().join("LEEME-LGPL.txt").is_file());
         crate::motor::Motor::cargar(Some(&destino)).map(|_| ()).expect("la DLL extraida debe cargar");
     }
 }
