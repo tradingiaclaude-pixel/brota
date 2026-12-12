@@ -548,6 +548,31 @@ fn main() {
         }
     });
 
+    ui.on_exportar_subs({
+        let w = ui.as_weak();
+        move || {
+            let u = w.upgrade().unwrap();
+            let r = datos().and_then(|d| {
+                let subs = leer()?.get("subs").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+                if nucleo::suscripciones::contar(&subs) == 0 {
+                    return Err(tr("subs-ninguna"));
+                }
+                // nunca pisa un archivo anterior del mismo dia: si ya existe, le pone un numero
+                let mut destino = d.ruta(&format!("Brota-suscripciones-{}.csv", nucleo::datos::hoy()));
+                let mut n = 2;
+                while destino.exists() {
+                    destino = d.ruta(&format!("Brota-suscripciones-{}-{n}.csv", nucleo::datos::hoy()));
+                    n += 1;
+                }
+                std::fs::write(&destino, nucleo::suscripciones::exportar_csv(&subs)).map(|_| destino).map_err(|e| tr_t("err-copiar", &e.to_string()))
+            });
+            match r {
+                Ok(p) => u.set_aviso(tr_t("subs-guardadas", &p.display().to_string()).into()),
+                Err(e) => u.set_aviso(e.into()),
+            }
+        }
+    });
+
     ui.on_borrar_historial({
         let w = ui.as_weak();
         move || {
