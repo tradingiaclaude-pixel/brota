@@ -78,6 +78,10 @@ def comprobar(entrada, salida):
     op, _ = cliente(tok("token_rust.txt"))
     me = llamar(op, "/api/config")["me"]
     ok(me and me["name"] == "Beto Ñandú" and me["anon"] is True and me["sub"].startswith("b-"), "Python acepta la sesion y el perfil que creo Rust")
+    op, _ = cliente(tok("token_google.txt"))
+    cfg = llamar(op, "/api/config")
+    ok(cfg["me"] and cfg["me"]["sub"] == "g-1010" and cfg["me"]["email"] == "gina@example.com" and cfg["me"]["name"] == "Gina" and cfg["admin"] is True, "Python acepta la sesion de Google que creo Rust y la ve como administradora")
+    ok(cfg["google"] == "cliente-123", "Python lee el google_client_id de config.json")
     op, _ = cliente(tok("token_cierra.txt"))
     ok(llamar(op, "/api/config")["me"] is None, "la sesion que cerro Rust ya no vale en Python")
     httpd.shutdown()
