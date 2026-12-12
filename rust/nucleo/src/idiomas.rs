@@ -204,18 +204,27 @@ mod pruebas {
     fn ningun_texto_esta_vacio_ni_sin_traducir() {
         let i = Idiomas::new();
         let base = claves(FTL[0]);
+        let con_todo = |idx: usize, k: &str| {
+            let mut a = FluentArgs::new();
+            a.set("texto", "DATO".to_string());
+            a.set("n", 2i64);
+            i.formatear(idx, k, Some(&a))
+        };
         // textos que pueden ser iguales al español en otros idiomas (nombres propios, marcas, formas internacionales)
         let iguales_permitidos = ["historial", "idioma-auto", "tema-humor", "tema-cine", "tema-musica", "buscar-titulo"];
         for k in base.keys() {
-            let es = i.con_n(0, k, 2).replace("{$texto}", "");
-            assert!(!es.trim().is_empty(), "es: «{k}» vacia");
+            let es = con_todo(0, k);
+            assert!(!es.replace("DATO", "").trim().is_empty(), "es: «{k}» vacia");
             for idx in 1..IDIOMAS.len() {
-                let t = i.con_n(idx, k, 2);
-                assert!(!t.trim().is_empty(), "{}: «{k}» vacia", IDIOMAS[idx].0);
-                assert!(!t.contains("{$") && !t.contains("{ $"), "{}: «{k}» con variable sin resolver: {t}", IDIOMAS[idx].0);
-                let tt = i.con_n(idx, k, 2);
-                if tt == es && !iguales_permitidos.contains(&k.as_str()) && es.chars().filter(|c| c.is_alphabetic()).count() > 4 {
-                    panic!("{}: «{k}» sigue igual que en español: {tt}", IDIOMAS[idx].0);
+                let t = con_todo(idx, k);
+                let cod = IDIOMAS[idx].0;
+                assert!(!t.replace("DATO", "").trim().is_empty(), "{cod}: «{k}» vacia");
+                assert!(!t.contains("{$") && !t.contains("{ $"), "{cod}: «{k}» con variable sin resolver: {t}");
+                if base[k].contains("texto") {
+                    assert!(t.contains("DATO"), "{cod}: «{k}» no muestra el dato: {t}");
+                }
+                if t == es && !iguales_permitidos.contains(&k.as_str()) && es.chars().filter(|c| c.is_alphabetic()).count() > 4 {
+                    panic!("{cod}: «{k}» sigue igual que en español: {t}");
                 }
             }
         }
