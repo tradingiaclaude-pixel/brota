@@ -264,7 +264,10 @@ fn modelo_temas(claves: &[String], activos: &[String]) -> ModelRc<Tema> {
 fn modelo_idiomas(eleccion: Option<usize>) -> ModelRc<Tema> {
     let mut v = vec![Tema { nombre: tr("idioma-auto").into(), clave: "auto".into(), activo: eleccion.is_none() }];
     for (i, (codigo, nombre)) in nucleo::idiomas::IDIOMAS.iter().enumerate() {
-        v.push(Tema { nombre: (*nombre).into(), clave: (*codigo).into(), activo: eleccion == Some(i) });
+        // Chino y japones: sin revision de nativos todavia, se marcan como beta (decision del CEO).
+        let beta = matches!(*codigo, "zh-Hans" | "zh-Hant" | "ja");
+        let etiqueta = if beta { format!("{nombre} (beta)") } else { (*nombre).to_string() };
+        v.push(Tema { nombre: etiqueta.into(), clave: (*codigo).into(), activo: eleccion == Some(i) });
     }
     ModelRc::new(VecModel::from(v))
 }
