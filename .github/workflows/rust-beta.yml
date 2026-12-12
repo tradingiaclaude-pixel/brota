@@ -10,7 +10,7 @@ on:
         default: false
       etiqueta:
         description: "Etiqueta de la pre-release"
-        default: "v4.0.0-beta.1"
+        default: "v4.0.0-beta.2"
   push:
     branches: ["equipo/t27-*", "equipo/t28-*"]
     paths: ["rust/**", ".github/workflows/rust-beta.yml"]
@@ -20,7 +20,7 @@ permissions:
   contents: read
 env:
   YTDLP: "2026.12.06"
-  BETA: "4.0.0-beta.1"
+  BETA: "4.0.0-beta.2"
 jobs:
   compilar:
     strategy:
@@ -99,7 +99,7 @@ jobs:
         run: |
           mkdir -p salida
           cat > paquete/LEEME.txt <<'TXT'
-          Brota 4.0 beta 1 (prueba). 100 % Rust, sin Python.
+          Brota 4.0 beta 2 (prueba). 100 % Rust, sin Python.
           Usa tus mismos datos de la 3.8. No hace falta instalar nada: abre Brota.
           Deja yt-dlp junto a Brota: de ahí salen los vídeos.
           Para quitarla: borra esta carpeta. Tus datos no cambian de formato ni de sitio.
@@ -135,13 +135,15 @@ jobs:
         run: |
           case "$ETIQUETA" in v4.*-beta.*) ;; *) echo "La etiqueta debe ser v4.x-beta.N"; exit 1;; esac
           cat > notas.md <<'MD'
-          **Beta de prueba de Brota 4.0, escrita entera en Rust.** La versión principal sigue siendo la 3.8: esta no la sustituye ni la actualiza.
+          **Beta 2 de prueba de Brota 4.0, escrita entera en Rust.** La versión principal sigue siendo la 3.8: esta no la sustituye ni la actualiza.
 
-          **Qué funciona:** Bienvenida con temas, Inicio, Buscar (Relevancia y Más recientes), ver un vídeo (se abre en tu navegador), Biblioteca (Ver más tarde, Me gusta, Historial) y Ajustes (descargar tus datos, borrar el historial). Usa los mismos datos y la misma carpeta que la 3.8.
+          **Novedad: 7 idiomas.** Español, inglés, francés, alemán, chino simplificado, chino tradicional y japonés, con selector en Ajustes. Al abrir usa el idioma de tu sistema (si no es uno de los siete, español). Chino y japonés van marcados como «beta»: todavía no los ha revisado nadie de lengua nativa, así que pueden tener frases mejorables. Tus datos no cambian.
 
-          **Qué todavía no (aparece como «Próximamente»):** reproductor propio, «Seguir viendo», «¿Por qué ves este vídeo?», comentarios, Escuchar, Explorar, Shorts, Suscripciones, límite diario y modo noche, idiomas, tu algoritmo, iniciar sesión con Google, Mensajes, Comunidades y Muro. Solo está en español. Aún no hay Android ni Mac en esta beta.
+          **Qué funciona:** Bienvenida con temas, Inicio, Buscar (Relevancia y Más recientes), ver un vídeo (se abre en tu navegador), Biblioteca (Ver más tarde, Me gusta, Historial) y Ajustes (idioma, descargar tus datos, borrar el historial). Usa los mismos datos y la misma carpeta que la 3.8.
+
+          **Qué todavía no (aparece como «Próximamente»):** reproductor propio, «Seguir viendo», «¿Por qué ves este vídeo?», comentarios, Escuchar, Explorar, Shorts, Suscripciones, límite diario y modo noche, tu algoritmo, iniciar sesión con Google, Mensajes, Comunidades y Muro. Aún no hay Android ni Mac en esta beta.
 
           **Cómo probarla:** descomprime y abre `Brota` (Windows: `Brota.exe`). Deja `yt-dlp` junto a Brota. **Cómo quitarla:** borra la carpeta; tus datos siguen como estaban.
           MD
           gh release create "$ETIQUETA" salida/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
-            --title "Brota 4.0 beta 1 (prueba, 100 % Rust)" --notes-file notas.md
+            --title "Brota 4.0 beta 2 (prueba, 100 % Rust)" --notes-file notas.md
