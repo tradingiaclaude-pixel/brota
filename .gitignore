@@ -56,4 +56,5 @@ __pycache__/
 /movil/dist/
 !/herramientas/probar-emulador.sh
 !/notas-version.md
+!/notas-v1.md
 !/herramientas/firma_apk.py

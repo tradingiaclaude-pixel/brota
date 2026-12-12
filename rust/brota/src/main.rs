@@ -1,4 +1,4 @@
-//! Brota 4.0 (beta): app nativa en Rust con Slint. Lee y escribe los mismos datos que la 3.8 (crate `nucleo`).
+//! Brota 1.0: app nativa en Rust con Slint. Lee y escribe los mismos datos que la 3.8 (crate `nucleo`).
 //! Los videos salen de yt-dlp, que va aparte junto a Brota. Sin Python ni HTML dentro.
 // Windows: sin ventana negra de consola (los datos de prueba y los avisos van por archivos y por la ventana)
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-const VERSION: &str = "4.0.0-beta.2";
+const VERSION: &str = "1.0.0";
 // (nombre guardado en datos.json y usado al buscar: el español, como en la 3.8, clave del texto que se ve)
 const TEMAS: [(&str, &str); 12] = [
     ("Música", "tema-musica"),
@@ -275,9 +275,9 @@ fn modelo_temas(claves: &[String], activos: &[String]) -> ModelRc<Tema> {
 fn modelo_idiomas(eleccion: Option<usize>) -> ModelRc<Tema> {
     let mut v = vec![Tema { nombre: tr("idioma-auto").into(), clave: "auto".into(), activo: eleccion.is_none() }];
     for (i, (codigo, nombre)) in nucleo::idiomas::IDIOMAS.iter().enumerate() {
-        // Chino y japones: sin revision de nativos todavia, se marcan como beta (decision del CEO).
+        // Chino y japones: sin revision de nativos todavia, se marcan «sin revisar» (decision del CEO).
         let beta = matches!(*codigo, "zh-Hans" | "zh-Hant" | "ja");
-        let etiqueta = if beta { format!("{nombre} ({})", tr("idioma-beta")) } else { (*nombre).to_string() };
+        let etiqueta = if beta { format!("{nombre} ({})", tr("idioma-sin-revisar")) } else { (*nombre).to_string() };
         v.push(Tema { nombre: etiqueta.into(), clave: (*codigo).into(), activo: eleccion == Some(i) });
     }
     ModelRc::new(VecModel::from(v))

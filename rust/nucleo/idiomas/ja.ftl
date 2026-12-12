@@ -1,4 +1,4 @@
-# Brota 4.0 - 日本語（es.ftl の訳。キーと変数は同じ）
+# Brota 1.0 - 日本語（es.ftl の訳。キーと変数は同じ）
 # $texto = そのままコピーされるデータ（フォルダ、版、エラー）。$n = 数。
 
 ## サイドメニュー
@@ -6,7 +6,7 @@ nav-inicio = ホーム
 nav-buscar = 検索
 nav-biblioteca = ライブラリ
 nav-ajustes = 設定
-beta-version = ベータ { $texto }
+version-pie = バージョン { $texto }
 
 ## データを開くときのエラー
 error-titulo = データを開けません
@@ -73,12 +73,12 @@ cancelar = キャンセル
 ajustes-mas = その他の設定
 idioma = 言語
 idioma-auto = 自動
-idioma-beta = ベータ
+idioma-sin-revisar = 未確認
 tu-algoritmo = あなたのアルゴリズム
 iniciar-google = Google でサインイン
 explorar-shorts = 探索、Shorts、登録チャンネル
 mensajes-comunidades = メッセージ、コミュニティ、ウォール
-ajustes-pie = Brota { $texto }（ベータ版）。メイン版は引き続き 3.8 です。
+ajustes-pie = Brota { $texto }
 proximamente = 近日公開
 
 ## 通知とエラー

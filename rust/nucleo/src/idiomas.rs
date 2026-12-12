@@ -244,7 +244,7 @@ mod pruebas {
     #[test]
     fn los_datos_se_copian_tal_cual() {
         let i = Idiomas::new();
-        assert_eq!(i.con_texto(0, "beta-version", "4.0.0-beta.2"), "Beta 4.0.0-beta.2");
+        assert_eq!(i.con_texto(0, "version-pie", "1.0.0"), "Versión 1.0.0");
         for idx in 0..IDIOMAS.len() {
             assert!(i.con_texto(idx, "copia-guardada", "C:\\x\\ñ 日本").contains("C:\\x\\ñ 日本"));
         }

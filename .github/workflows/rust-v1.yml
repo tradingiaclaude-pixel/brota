@@ -1,0 +1,137 @@
+# Brota 1.x (100 % Rust, Slint). Compila en Windows y Linux, prueba que arranca y que no estropea los datos de prueba.
+# Los archivos se llaman EXACTAMENTE como los espera el boton «Buscar actualizaciones» de la 3.8.1: Brota.exe y Brota-Linux.tar.gz (con Brota dentro).
+# Solo publica a mano (workflow_dispatch con publicar=true), con la etiqueta v1.x.y y como «latest».
+name: Brota 1.x (Rust)
+on:
+  workflow_dispatch:
+    inputs:
+      publicar:
+        description: "Publicar como latest (solo con el sí de Noé y la prueba completa en verde)"
+        type: boolean
+        default: false
+      etiqueta:
+        description: "Etiqueta de la release (v1.x.y)"
+        default: "v1.0.0"
+  push:
+    branches: ["equipo/v1-*"]
+    paths: ["rust/**", ".github/workflows/rust-v1.yml"]
+  pull_request:
+    paths: ["rust/**", ".github/workflows/rust-v1.yml"]
+permissions:
+  contents: read
+env:
+  YTDLP: "2026.12.06"
+jobs:
+  compilar:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Dependencias de Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libfontconfig1-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-dev libxcb1-dev xvfb libgl1
+      - name: Compilar Brota (release)
+        working-directory: rust
+        run: cargo build --release -p brota
+      - name: Bajar yt-dlp (el mismo que fija la 3.8; solo para las pruebas: la app lo baja sola)
+        run: |
+          mkdir -p paquete
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            curl -fL -o paquete/yt-dlp.exe "https://github.com/yt-dlp/yt-dlp/releases/download/$YTDLP/yt-dlp.exe"
+            cp rust/target/release/Brota.exe paquete/
+          else
+            curl -fL -o paquete/yt-dlp "https://github.com/yt-dlp/yt-dlp/releases/download/$YTDLP/yt-dlp_linux"
+            chmod +x paquete/yt-dlp
+            cp rust/target/release/Brota paquete/
+          fi
+          ls -l paquete
+      - name: yt-dlp responde y encuentra vídeos
+        continue-on-error: true
+        run: |
+          Y=paquete/yt-dlp; [ "$RUNNER_OS" = "Windows" ] && Y=paquete/yt-dlp.exe
+          "$Y" --version
+          "$Y" --flat-playlist -J --no-warnings "ytsearch5:musica relajante" | python -c "import sys,json; n=len(json.load(sys.stdin)['entries']); print('resultados', n); sys.exit(0 if n else 1)"
+      - name: Datos de prueba (sintéticos, nunca de nadie)
+        run: python rust/herramientas/crear_datos_prueba.py "$RUNNER_TEMP/datos" && cp -r "$RUNNER_TEMP/datos" "$RUNNER_TEMP/datos-antes"
+      - name: El programa arranca y abre los datos de prueba sin tocarlos
+        run: |
+          export BROTA_HOME="$RUNNER_TEMP/datos" BROTA_SALIR="$RUNNER_TEMP/arranque.txt"
+          if [ "$RUNNER_OS" = "Windows" ]; then EXE=paquete/Brota.exe; else EXE="xvfb-run -a paquete/Brota"; fi
+          timeout 60 $EXE || { echo "salió con error $?"; exit 1; }
+          test -f "$BROTA_SALIR" && echo "arrancó y pintó la ventana"
+          python rust/herramientas/comparar_json.py "$RUNNER_TEMP/datos-antes" "$RUNNER_TEMP/datos" --bytes
+      - name: "Capturas de pantalla en los 7 idiomas (bienvenida, biblioteca, ajustes) con datos de prueba"
+        run: |
+          mkdir -p capturas
+          EXE=paquete/Brota; [ "$RUNNER_OS" = "Windows" ] && EXE=paquete/Brota.exe
+          RUN="$EXE"; [ "$RUNNER_OS" = "Linux" ] && RUN="xvfb-run -a -s '-screen 0 1100x700x24' $EXE"
+          for L in es en fr de zh-Hans zh-Hant ja; do
+            for P in 0 4 5; do
+              rm -rf "$RUNNER_TEMP/cap"; mkdir -p "$RUNNER_TEMP/cap"
+              [ "$P" != "0" ] && cp -r "$RUNNER_TEMP/datos-antes/." "$RUNNER_TEMP/cap/"
+              BROTA_HOME="$RUNNER_TEMP/cap" BROTA_IDIOMA="$L" BROTA_PANTALLA="$P" BROTA_CAPTURA="capturas/$L-pantalla$P.ppm" timeout 60 bash -c "$RUN" || echo "falló $L $P"
+            done
+          done
+          python rust/herramientas/ppm_a_png.py capturas
+          test "$(ls capturas/*.png | wc -l)" = 21
+      - uses: actions/upload-artifact@v4
+        with:
+          name: capturas-${{ runner.os }}
+          path: capturas/*.png
+      - name: Las escrituras de la app (Empezar, Me gusta, Más tarde, historial, borrar) sobre una copia
+        run: |
+          cp -r "$RUNNER_TEMP/datos-antes" "$RUNNER_TEMP/datos-escritura"
+          if [ "$RUNNER_OS" = "Windows" ]; then EXE=paquete/Brota.exe; else EXE=paquete/Brota; fi
+          BROTA_HOME="$RUNNER_TEMP/datos-escritura" BROTA_AUTOPRUEBA=1 $EXE
+          python rust/herramientas/comprobar_escrituras.py "$RUNNER_TEMP/datos-antes" "$RUNNER_TEMP/datos-escritura"
+      - name: Empaquetar con los nombres que espera la 3.8.1
+        run: |
+          mkdir -p salida
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            cp paquete/Brota.exe salida/Brota.exe
+          else
+            tar -czf salida/Brota-Linux.tar.gz -C paquete Brota
+            tar -tzf salida/Brota-Linux.tar.gz | grep -qx Brota
+          fi
+          ls -l salida
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v1-${{ runner.os }}
+          path: salida/*
+
+  publicar:
+    needs: compilar
+    if: github.event_name == 'workflow_dispatch' && inputs.publicar
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: v1-*
+          path: salida
+          merge-multiple: true
+      - name: Crear la release (latest)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ETIQUETA: ${{ inputs.etiqueta }}
+        run: |
+          case "$ETIQUETA" in v1.*.*) ;; *) echo "La etiqueta debe ser v1.x.y"; exit 1;; esac
+          test -f notas-v1.md
+          V="${ETIQUETA#v}"
+          sed "s/@VERSION@/$V/g" notas-v1.md > notas.md
+          if grep -q "@PROXIMAMENTE@" notas.md; then echo "Las notas aun tienen el hueco @PROXIMAMENTE@: escribe que falta de verdad"; exit 1; fi
+          gh release create "$ETIQUETA" salida/Brota.exe salida/Brota-Linux.tar.gz --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+            --title "Brota $V" --notes-file notas.md
