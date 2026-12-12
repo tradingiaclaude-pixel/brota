@@ -243,7 +243,7 @@ pub fn responder(e: &Estado, p: &Peticion, ahora_ms: i64) -> Respuesta {
     if !ruta.starts_with("/api/") {
         return vacio(404);
     }
-    if p.metodo == "GET" && matches!(ruta, "/api/search" | "/api/video" | "/api/stream") && e.invitado(p) {
+    if p.metodo == "GET" && matches!(ruta, "/api/search" | "/api/video" | "/api/stream" | "/api/channel" | "/api/comments") && e.invitado(p) {
         // lo que va a YouTube: tope por invitado
         if !e.cupo(&p.ip, if ruta == "/api/stream" { 300 } else { 40 }, ahora_ms) {
             return vacio(429);

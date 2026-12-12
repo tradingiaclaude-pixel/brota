@@ -81,10 +81,23 @@ pub fn algoritmo(a: &Value, de: &str, ahora_ms: i64) -> Result<Value, Error> {
     Ok(json!({"v": 1, "de": de, "t": ahora_ms, "w": w, "knobs": knobs, "temas": recortar(&temas, 300), "reglas": reglas}))
 }
 
+/// Los numeros enteros se escriben igual venga como venga (`1.0` y `1`): el navegador devuelve `1` donde se firmo `1.0`.
+fn canonico(v: &Value) -> Value {
+    match v {
+        Value::Number(n) => match n.as_f64() {
+            Some(f) if f.fract() == 0.0 && f.abs() < 1e15 => json!(f as i64),
+            _ => v.clone(),
+        },
+        Value::Array(a) => Value::Array(a.iter().map(canonico).collect()),
+        Value::Object(o) => Value::Object(o.iter().map(|(k, x)| (k.clone(), canonico(x))).collect()),
+        _ => v.clone(),
+    }
+}
+
 /// HMAC-SHA256 del algoritmo con la clave de este Brota (JSON con claves ordenadas y sin espacios).
 pub fn firma(d: &Datos, alg: &Value) -> std::io::Result<String> {
     let k = cuentas::clave(d)?;
-    Ok(cuentas::hmac_hex(&k, &serde_json::to_string(&cuentas::ordenado(alg)).unwrap_or_default()))
+    Ok(cuentas::hmac_hex(&k, &serde_json::to_string(&cuentas::ordenado(&canonico(alg))).unwrap_or_default()))
 }
 
 fn iguales(a: &str, b: &str) -> bool {
@@ -232,15 +245,25 @@ pub(crate) fn r_importar_subs(e: &Estado, p: &Peticion, s: &Value) -> Result<Res
     let me = cuentas::quien(&e.datos, token(p).as_deref())?.filter(|u| !verdad(u.get("anon")));
     let sub = me.as_ref().and_then(|u| u.get("sub")).and_then(|s| s.as_str()).map(String::from);
     let _g = CANDADO.lock().unwrap_or_else(|x| x.into_inner()); // se lee, se une y se guarda dentro del candado
-    let mut est = estado::cargar(&e.datos, sub.as_deref(), false)?;
-    let actuales: Vec<Value> = est.get("subs").and_then(|x| x.as_array()).cloned().unwrap_or_default();
-    let (subs, importados, ya, fuera) = unir_subs(&actuales, &nuevos);
-    est.insert("subs".into(), Value::Array(subs.clone()));
     let nombre = match &sub {
         Some(u) => estado::archivo_de_usuario(u),
         None => "datos.json".to_string(),
     };
-    let rev = estado::guardar_estado(&e.datos, &nombre, &mut est)?;
+    // si otro guardo una version mas nueva mientras tanto, el guardado se rechaza: se vuelve a unir sobre lo ultimo (hasta 3 veces)
+    let mut resultado = None;
+    for _ in 0..3 {
+        let mut est = estado::cargar(&e.datos, sub.as_deref(), false)?;
+        let actuales: Vec<Value> = est.get("subs").and_then(|x| x.as_array()).cloned().unwrap_or_default();
+        let (subs, importados, ya, fuera) = unir_subs(&actuales, &nuevos);
+        est.insert("subs".into(), Value::Array(subs.clone()));
+        if let Some(rev) = estado::guardar_estado(&e.datos, &nombre, &mut est)? {
+            resultado = Some((subs, importados, ya, fuera, rev));
+            break;
+        }
+    }
+    let Some((subs, importados, ya, fuera, rev)) = resultado else {
+        return Err(Error::Aviso("Brota estaba guardando otros cambios. Vuelve a importar.".into()));
+    };
     Ok(json_con(200, &json!({"ok": true, "importados": importados, "ya": ya, "fuera": fuera, "malas": malas, "subs": subs, "rev": rev}), None))
 }
 
@@ -260,6 +283,11 @@ pub fn ytdlp_info(e: &Estado) -> Value {
 /// Cambia una clave de `config.json` sin perder las demas (si el archivo no se puede leer, no se escribe nada encima).
 fn poner_config(e: &Estado, clave: &str, valor: Value) -> Result<(), Error> {
     let _g = CANDADO.lock().unwrap_or_else(|x| x.into_inner());
+    poner_config_dentro(e, clave, valor)
+}
+
+/// Lo mismo, para quien ya tiene el candado.
+fn poner_config_dentro(e: &Estado, clave: &str, valor: Value) -> Result<(), Error> {
     let mut c = match e.datos.leer("config.json", json!({}))? {
         Value::Object(m) => m,
         _ => return Err(error_de("config.json no es un objeto".to_string())),
@@ -286,8 +314,11 @@ pub(crate) fn r_red(e: &Estado, p: &Peticion, s: &Value) -> Result<Respuesta, Er
         return Ok(vacio(403));
     }
     let on = verdad(s.get("on"));
-    poner_config(e, "red", json!(on))?;
-    Ok(json_con(200, &json!({"red": (e.poner_red)(on)}), None))
+    // lo guardado y la red local cambian juntos: dos peticiones a la vez no dejan una cosa y la otra distintas
+    let _g = CANDADO.lock().unwrap_or_else(|x| x.into_inner());
+    poner_config_dentro(e, "red", json!(on))?;
+    let estado = (e.poner_red)(on);
+    Ok(json_con(200, &json!({"red": estado}), None))
 }
 
 // ---------- lista de espera ----------
@@ -485,6 +516,20 @@ mod pruebas {
         let alg: Value = serde_json::from_str(r#"{"b": [1.5, "ñ"], "a": 1}"#).unwrap();
         // calculado con Python: hmac.new(k, json.dumps(alg, sort_keys=True, separators=(",", ":"), ensure_ascii=False), sha256)
         assert_eq!(firma(&d, &alg).unwrap(), "ecd5aa11ef1eacf588bd6508fff180b375e7342d82062b4a6985f88922a8cb86");
+    }
+
+    #[test]
+    fn la_firma_sobrevive_a_la_ida_y_vuelta_del_navegador() {
+        let t = tempfile::tempdir().unwrap();
+        let d = Datos::en(t.path()).unwrap();
+        let firmado = algoritmo(&json!({"w": [1, 0.5, 2.0], "reglas": ["a"]}), "Ana", 5).unwrap();
+        let sig = firma(&d, &firmado).unwrap();
+        // el navegador devuelve 1 y 2 donde se firmo 1.0 y 2.0
+        let vuelta: Value = serde_json::from_str(&serde_json::to_string(&firmado).unwrap().replace("1.0", "1").replace("2.0", "2")).unwrap();
+        assert_ne!(serde_json::to_string(&firmado).unwrap(), serde_json::to_string(&vuelta).unwrap());
+        assert_eq!(firma(&d, &vuelta).unwrap(), sig);
+        let cambiado: Value = serde_json::from_str(&serde_json::to_string(&firmado).unwrap().replace("0.5", "0.6")).unwrap();
+        assert_ne!(firma(&d, &cambiado).unwrap(), sig);
     }
 
     #[test]

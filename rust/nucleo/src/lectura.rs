@@ -89,9 +89,12 @@ fn cambiar_fin(u: &str, de: &str, a: &str) -> String {
 
 /// La ficha de un canal de YouTube con sus videos (`channel` de `server.py`).
 pub fn canal_yt(e: &Estado, cid: &str, tab: &str, n: i64, ahora_ms: i64) -> Value {
-    con_cache(e, &format!("c\u{1}{cid}\u{1}{tab}\u{1}{n}"), ahora_ms, || {
+    let clave = format!("c\u{1}{cid}\u{1}{tab}\u{1}{n}");
+    let fallo = std::cell::Cell::new(false);
+    let r = con_cache(e, &clave, ahora_ms, || {
         let ruta = if cid.starts_with("UC") { format!("channel/{cid}") } else { cid.to_string() };
         let d = jget(e, &[format!("https://www.youtube.com/{ruta}/{tab}"), txt("--flat-playlist"), txt("-J"), txt("-I"), format!("1:{n}")]);
+        fallo.set(d.as_object().is_some_and(|o| o.is_empty())); // yt-dlp no dio nada: no se queda en la memoria, que se pueda reintentar
         let mut miniaturas: HashMap<String, String> = HashMap::new();
         for t in d.get("thumbnails").and_then(|t| t.as_array()).into_iter().flatten() {
             if let (Some(i), Some(u)) = (t.get("id").and_then(|i| i.as_str()), t.get("url").and_then(|u| u.as_str())) {
@@ -114,7 +117,11 @@ pub fn canal_yt(e: &Estado, cid: &str, tab: &str, n: i64, ahora_ms: i64) -> Valu
         json!({"name": g("channel"), "id": g("channel_id"), "handle": g("uploader_id"), "followers": g("channel_follower_count"),
                "description": g("description"), "avatar": imagen("avatar_uncropped", "=s0", "=s176"), "banner": imagen("banner_uncropped", "=s0", "=w1707"),
                "videos": vids})
-    })
+    });
+    if fallo.get() {
+        e.cache.lock().unwrap_or_else(|x| x.into_inner()).remove(&clave);
+    }
+    r
 }
 
 /// `true` solo si YouTube confirma con un 404 que el canal ya no existe; sin conexion, no se sabe (`false`).
@@ -144,7 +151,12 @@ pub fn imagen(e: &Estado, u: &str, guardar: bool) -> Result<Vec<u8>, String> {
         if let Some(p) = ruta.parent() {
             let _ = std::fs::create_dir_all(p);
         }
-        std::fs::write(&ruta, &datos).map_err(|x| x.to_string())?;
+        // se escribe aparte y se publica entera: otra peticion no lee una foto a medias
+        let tmp = ruta.with_extension(format!("{}-{}.tmp", std::process::id(), crate::cuentas::token_hex(4)));
+        if let Err(x) = std::fs::write(&tmp, &datos).and_then(|_| std::fs::rename(&tmp, &ruta)) {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(x.to_string());
+        }
     }
     Ok(datos)
 }
