@@ -4,7 +4,7 @@
 use crate::cuentas::{self, Error, LimiteNuevos};
 use crate::datos::Datos;
 use crate::web::{self, EjecutarYtdlp, Obtener};
-use crate::{google, lectura, medios, social, utiles, ytdlp};
+use crate::{canales, google, lectura, medios, social, utiles, ytdlp};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -48,14 +48,16 @@ pub struct Respuesta {
     pub cookie: Option<String>,
     /// Cabeceras propias de esta respuesta (ETag, Content-Encoding...).
     pub extra: Vec<(&'static str, String)>,
+    /// Un trozo de un archivo grande que se envia sin cargarlo en memoria: `(ruta, desde, largo)`. Con esto, `cuerpo` va vacio.
+    pub archivo: Option<(PathBuf, u64, u64)>,
 }
 
 pub(crate) fn vacio(codigo: u16) -> Respuesta {
-    Respuesta { codigo, tipo: "text/plain; charset=utf-8", cuerpo: Vec::new(), cookie: None, extra: Vec::new() }
+    Respuesta { codigo, tipo: "text/plain; charset=utf-8", cuerpo: Vec::new(), cookie: None, extra: Vec::new(), archivo: None }
 }
 
 pub(crate) fn json_con(codigo: u16, v: &Value, cookie: Option<String>) -> Respuesta {
-    Respuesta { codigo, tipo: "application/json", cuerpo: serde_json::to_vec(v).unwrap_or_default(), cookie, extra: Vec::new() }
+    Respuesta { codigo, tipo: "application/json", cuerpo: serde_json::to_vec(v).unwrap_or_default(), cookie, extra: Vec::new(), archivo: None }
 }
 
 /// Pregunta a Google por un token de «Iniciar sesion con Google»: 400 y similares = falso; sin red = aviso aparte.
@@ -97,6 +99,16 @@ pub struct Estado {
     pub(crate) vistos: Mutex<HashMap<String, i64>>,
     /// Quien escribe en cada conversacion (`TYPING`): conversacion -> persona -> cuando.
     pub(crate) escribiendo: Mutex<HashMap<String, HashMap<String, i64>>>,
+    /// Hay FFmpeg en el PATH (miniaturas y conversion de videos subidos).
+    pub ffmpeg: bool,
+    /// Ejecuta FFmpeg con estos argumentos y un limite en segundos; `true` si acaba bien (se cambia en las pruebas).
+    pub ejecutar_ffmpeg: Box<dyn Fn(&[String], u64) -> bool + Send + Sync>,
+    /// Pausa entre videos al analizar un canal, en milisegundos (YouTube frena si se pide muy deprisa).
+    pub pausa_analisis_ms: u64,
+    /// `SUBIDAS`: archivo subido -> quien lo subio y como va (solo esa persona lo pone en su canal).
+    pub(crate) subidas: Mutex<HashMap<String, Value>>,
+    /// Quien lanza lo que va en segundo plano (analizar un canal, convertir un video). Lo conecta `escuchar`; sin el, no se lanza nada.
+    pub(crate) segundo_plano: Mutex<Option<Box<dyn Fn(canales::Tarea) + Send + Sync>>>,
     golpes: Mutex<HashMap<String, Vec<i64>>>,
     pagina: Mutex<Option<Pagina>>,
 }
@@ -145,7 +157,26 @@ impl Estado {
             sistema: if cfg!(windows) { "windows" } else if cfg!(target_os = "linux") { "linux" } else { "otro" },
             cache: Mutex::new(HashMap::new()), trabajos: Mutex::new(HashMap::new()), resumenes: Mutex::new(HashMap::new()), act_cache: Mutex::new(None),
             vistos: Mutex::new(HashMap::new()), escribiendo: Mutex::new(HashMap::new()),
+            ffmpeg: canales::hay_ffmpeg(), ejecutar_ffmpeg: Box::new(canales::ejecutar_ffmpeg_real), pausa_analisis_ms: 400,
+            subidas: Mutex::new(HashMap::new()), segundo_plano: Mutex::new(None),
             golpes: Mutex::new(HashMap::new()), pagina: Mutex::new(None),
+        }
+    }
+
+    /// Conecta quien ejecuta lo que va en segundo plano (`escuchar` lo hace solo; las pruebas ponen uno de mentira).
+    pub fn con_segundo_plano(self, f: impl Fn(canales::Tarea) + Send + Sync + 'static) -> Estado {
+        *self.segundo_plano.lock().unwrap_or_else(|x| x.into_inner()) = Some(Box::new(f));
+        self
+    }
+
+    /// Lanza una tarea en segundo plano; `false` si nadie la puede ejecutar.
+    pub(crate) fn lanzar(&self, t: canales::Tarea) -> bool {
+        match self.segundo_plano.lock().unwrap_or_else(|x| x.into_inner()).as_ref() {
+            Some(f) => {
+                f(t);
+                true
+            }
+            None => false,
         }
     }
 
@@ -285,8 +316,19 @@ pub fn responder(e: &Estado, p: &Peticion, ahora_ms: i64) -> Respuesta {
             };
             r.unwrap_or_else(|err| fallo(e, p, &err))
         }
-        ("POST", "/api/login" | "/api/perfil" | "/api/logout" | "/api/algoritmo" | "/api/red" | "/api/actualizar" | "/api/importar-subs" | "/api/ytdlp" | "/api/espera" | "/api/chat" | "/api/comunidad" | "/api/muro") => post(e, p, ruta, ahora_ms),
+        ("GET", "/api/admin" | "/api/canalb" | "/api/subida" | "/api/bvideo" | "/api/media") => {
+            let r = match ruta {
+                "/api/admin" => canales::r_admin(e, p, ahora_ms),
+                "/api/canalb" => canales::canalb(e, p, None, consulta_id(p).as_deref(), ahora_ms),
+                "/api/subida" => canales::r_subida(e, p, ahora_ms),
+                "/api/bvideo" => canales::r_bvideo(e, p, ahora_ms),
+                _ => canales::r_media(e, p, ahora_ms),
+            };
+            r.unwrap_or_else(|err| fallo(e, p, &err))
+        }
+        ("POST", "/api/login" | "/api/perfil" | "/api/logout" | "/api/algoritmo" | "/api/red" | "/api/actualizar" | "/api/importar-subs" | "/api/ytdlp" | "/api/espera" | "/api/chat" | "/api/comunidad" | "/api/muro" | "/api/canalb") => post(e, p, ruta, ahora_ms),
         ("GET" | "POST", _) => vacio(404),
+        ("PUT", _) => vacio(403), // solo `/api/subir` admite PUT, y lo atiende el socket (el video no cabe en memoria)
         _ => vacio(405),
     }
 }
@@ -305,11 +347,11 @@ fn estatico(e: &Estado, p: &Peticion, nombre: &str, tipo: &'static str) -> Respu
             extra.push(("Content-Encoding", "gzip".to_string()));
         }
         let cuerpo = if cabeza { Vec::new() } else if usar { gz.to_vec() } else { crudo.to_vec() };
-        return Respuesta { codigo: 200, tipo, cuerpo, cookie: None, extra };
+        return Respuesta { codigo: 200, tipo, cuerpo, cookie: None, extra, archivo: None };
     }
     let Some(carpeta) = e.carpeta_web.as_ref() else { return vacio(404) };
     match std::fs::read(carpeta.join(nombre)) {
-        Ok(b) => Respuesta { codigo: 200, tipo, cuerpo: if cabeza { Vec::new() } else { b }, cookie: None, extra: Vec::new() },
+        Ok(b) => Respuesta { codigo: 200, tipo, cuerpo: if cabeza { Vec::new() } else { b }, cookie: None, extra: Vec::new(), archivo: None },
         Err(_) => vacio(404),
     }
 }
@@ -325,7 +367,7 @@ fn config(e: &Estado, p: &Peticion) -> Respuesta {
     let google_id = e.cfg().get("google_client_id").cloned().unwrap_or_else(|| json!(""));
     json_con(
         200,
-        &json!({"google": google_id, "me": me, "admin": admin, "guest": invitado, "ffmpeg": false, "version": e.version,
+        &json!({"google": google_id, "me": me, "admin": admin, "guest": invitado, "ffmpeg": e.ffmpeg, "version": e.version,
                 "ytdlp": if invitado { Value::Null } else { utiles::ytdlp_info(e) }, "nota": null, "red": ""}),
         None,
     )
@@ -384,6 +426,7 @@ fn post(e: &Estado, p: &Peticion, ruta: &str, ahora_ms: i64) -> Respuesta {
         "/api/chat" => social::chat_post(e, p, &s, ahora_ms),
         "/api/comunidad" => social::comunidad(e, p, Some(&s), None, ahora_ms),
         "/api/muro" => social::muro(e, p, Some(&s), ahora_ms),
+        "/api/canalb" => canales::canalb(e, p, Some(&s), None, ahora_ms),
         _ => Ok(vacio(404)),
     };
     r.unwrap_or_else(|err| fallo(e, p, &err))
@@ -463,8 +506,9 @@ fn cabecera(k: &str, v: &str) -> tiny_http::Header {
 fn atender(e: &Estado, mut rq: tiny_http::Request, puerto: u16) {
     let cabeceras: Vec<(String, String)> = rq.headers().iter().map(|h| (h.field.to_string(), h.value.to_string())).collect();
     let largo = rq.body_length().unwrap_or(0);
+    let subiendo = rq.method().as_str().eq_ignore_ascii_case("PUT") && rq.url().split('?').next() == Some("/api/subir");
     let mut cuerpo = Vec::new();
-    if largo <= MAX_CUERPO {
+    if largo <= MAX_CUERPO && !subiendo {
         let _ = rq.as_reader().take(MAX_CUERPO as u64 + 1).read_to_end(&mut cuerpo);
     }
     let p = Peticion {
@@ -475,19 +519,38 @@ fn atender(e: &Estado, mut rq: tiny_http::Request, puerto: u16) {
         ip: rq.remote_addr().map(|a| a.ip().to_string()).unwrap_or_default(),
         puerto,
     };
-    let r = if largo > MAX_CUERPO { vacio(413) } else { responder(e, &p, ahora_ms()) };
-    let mut resp = tiny_http::Response::from_data(r.cuerpo).with_status_code(r.codigo);
-    resp.add_header(cabecera("Content-Type", r.tipo));
+    let r = if subiendo {
+        // el video va tal cual y no cabe en memoria: se guarda en disco a medida que llega
+        let n = rq.body_length().map(|x| x as u64);
+        canales::subir(e, &p, rq.as_reader(), n, ahora_ms())
+    } else if largo > MAX_CUERPO {
+        vacio(413)
+    } else {
+        responder(e, &p, ahora_ms())
+    };
+    let mut cabeceras = vec![cabecera("Content-Type", r.tipo)];
     for (k, v) in &r.extra {
-        resp.add_header(cabecera(k, v));
+        cabeceras.push(cabecera(k, v));
     }
-    resp.add_header(cabecera("Cache-Control", "no-cache")); // que el navegador coja siempre la ultima version
-    resp.add_header(cabecera("X-Content-Type-Options", "nosniff"));
-    resp.add_header(cabecera("Content-Security-Policy", "frame-ancestors 'self'"));
-    if let Some(c) = r.cookie {
-        resp.add_header(cabecera("Set-Cookie", &c));
+    cabeceras.push(cabecera("Cache-Control", "no-cache")); // que el navegador coja siempre la ultima version
+    cabeceras.push(cabecera("X-Content-Type-Options", "nosniff"));
+    cabeceras.push(cabecera("Content-Security-Policy", "frame-ancestors 'self'"));
+    if let Some(c) = &r.cookie {
+        cabeceras.push(cabecera("Set-Cookie", c));
     }
-    let _ = rq.respond(resp);
+    let trozo = r.archivo.as_ref().and_then(|(ruta, desde, largo)| {
+        let mut f = std::fs::File::open(ruta).ok()?;
+        std::io::Seek::seek(&mut f, std::io::SeekFrom::Start(*desde)).ok()?;
+        Some((f.take(*largo), *largo))
+    });
+    if let Some((lector, n)) = trozo {
+        let resp = tiny_http::Response::new(tiny_http::StatusCode(r.codigo), cabeceras, lector, Some(n as usize), None);
+        let _ = rq.respond(resp);
+    } else {
+        let n = r.cuerpo.len();
+        let resp = tiny_http::Response::new(tiny_http::StatusCode(r.codigo), cabeceras, std::io::Cursor::new(r.cuerpo), Some(n), None);
+        let _ = rq.respond(resp);
+    }
 }
 
 /// Abre el servidor en `direccion` (por ejemplo `127.0.0.1:8092`; con puerto 0 el sistema elige uno).
@@ -496,6 +559,15 @@ pub fn escuchar(estado: Arc<Estado>, direccion: &str) -> std::io::Result<Servido
     let puerto = srv.server_addr().to_ip().map_or(0, |a| a.port());
     let srv = Arc::new(srv);
     let bucle = srv.clone();
+    {
+        // lo que va en segundo plano necesita el estado compartido: se conecta aqui, sin dar la vuelta al Arc
+        let debil = Arc::downgrade(&estado);
+        *estado.segundo_plano.lock().unwrap_or_else(|x| x.into_inner()) = Some(Box::new(move |t| {
+            if let Some(e) = debil.upgrade() {
+                std::thread::spawn(move || canales::ejecutar(&e, t));
+            }
+        }));
+    }
     std::thread::spawn(move || {
         for rq in bucle.incoming_requests() {
             let e = estado.clone();
