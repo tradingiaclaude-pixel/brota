@@ -27,10 +27,11 @@ def decodificar(codec, filas, cols):
                 pass
     return out
 
-# GB2312: nivel 1 y 2 (B0A1-F7FE), Big5 de uso comun (A440-C67E), JIS X 0208 niveles 1 y 2 (889F-EAA4, Shift_JIS)
-chars |= decodificar("gb2312", range(0xB0, 0xF8), range(0xA1, 0xFF))
-chars |= decodificar("big5", range(0xA4, 0xC7), list(range(0x40, 0x7F)) + list(range(0xA1, 0xFF)))
-chars |= decodificar("shift_jis", range(0x88, 0xEB), list(range(0x40, 0x7F)) + list(range(0x80, 0xFD)))
+# GB2312 nivel 1 (B0A1-D7F9, los 3755 mas usados), Big5 de uso comun (A440-C67E, 5401) y JIS X 0208 nivel 1 (889F-9872, 2965)
+chars |= decodificar("gb2312", range(0xB0, 0xD8), range(0xA1, 0xFF))
+chars |= decodificar("big5", range(0xA4, 0xC6), list(range(0x40, 0x7F)) + list(range(0xA1, 0xFF)))
+chars |= decodificar("big5", [0xC6], range(0x40, 0x7F))
+chars |= decodificar("shift_jis", range(0x88, 0x99), list(range(0x40, 0x7F)) + list(range(0x80, 0xFD)))
 if ftl:
     for f in glob.glob(os.path.join(ftl, "*.ftl")):
         chars.update(open(f, encoding="utf-8").read())
@@ -49,6 +50,15 @@ op.drop_tables += ["DSIG", "GDEF", "GPOS", "GSUB", "STAT", "meta"]
 s = subset.Subsetter(op)
 s.populate(text="".join(sorted(chars)))
 s.subset(f)
+# el instancer deja el nombre de la instancia por defecto («Thin»): se pone el normal, para que se llame «Noto Sans SC»
+nombres = f["name"]
+for n in list(nombres.names):
+    if n.nameID in (16, 17, 25):
+        nombres.removeNames(nameID=n.nameID)
+for nid, texto in {1: "Noto Sans SC", 2: "Regular", 3: "NotoSansSC-Regular-recortada", 4: "Noto Sans SC", 6: "NotoSansSC-Regular"}.items():
+    nombres.setName(texto, nid, 3, 1, 0x409)
+    nombres.setName(texto, nid, 1, 0, 0)
+f["OS/2"].usWeightClass = 400
 f.save(salida)
 print(f"caracteres pedidos: {len(chars)}; glifos: {len(f.getGlyphOrder())}; bytes: {os.path.getsize(salida)}")
 print("familia:", f["name"].getDebugName(1), "| estilo:", f["name"].getDebugName(2))
