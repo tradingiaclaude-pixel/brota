@@ -73,6 +73,7 @@ cancelar = キャンセル
 ajustes-mas = その他の設定
 idioma = 言語
 idioma-auto = 自動
+idioma-beta = ベータ
 tu-algoritmo = あなたのアルゴリズム
 iniciar-google = Google でサインイン
 explorar-shorts = 探索、Shorts、登録チャンネル

@@ -73,6 +73,7 @@ cancelar = 取消
 ajustes-mas = 更多设置
 idioma = 语言
 idioma-auto = 自动
+idioma-beta = 测试版
 tu-algoritmo = 你的算法
 iniciar-google = 使用 Google 登录
 explorar-shorts = 探索、Shorts 和订阅

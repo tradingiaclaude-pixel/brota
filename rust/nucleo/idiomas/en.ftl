@@ -77,6 +77,7 @@ cancelar = Cancel
 ajustes-mas = More settings
 idioma = Language
 idioma-auto = Automatic
+idioma-beta = Beta
 tu-algoritmo = Your algorithm
 iniciar-google = Sign in with Google
 explorar-shorts = Explore, Shorts and Subscriptions

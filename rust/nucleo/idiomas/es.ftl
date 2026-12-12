@@ -78,6 +78,7 @@ cancelar = Cancelar
 ajustes-mas = Más ajustes
 idioma = Idioma
 idioma-auto = Automático
+idioma-beta = Beta
 tu-algoritmo = Tu algoritmo
 iniciar-google = Iniciar sesión con Google
 explorar-shorts = Explorar, Shorts y Suscripciones

@@ -266,7 +266,7 @@ fn modelo_idiomas(eleccion: Option<usize>) -> ModelRc<Tema> {
     for (i, (codigo, nombre)) in nucleo::idiomas::IDIOMAS.iter().enumerate() {
         // Chino y japones: sin revision de nativos todavia, se marcan como beta (decision del CEO).
         let beta = matches!(*codigo, "zh-Hans" | "zh-Hant" | "ja");
-        let etiqueta = if beta { format!("{nombre} (beta)") } else { (*nombre).to_string() };
+        let etiqueta = if beta { format!("{nombre} ({})", tr("idioma-beta")) } else { (*nombre).to_string() };
         v.push(Tema { nombre: etiqueta.into(), clave: (*codigo).into(), activo: eleccion == Some(i) });
     }
     ModelRc::new(VecModel::from(v))
