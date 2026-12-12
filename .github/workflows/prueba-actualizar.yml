@@ -1,0 +1,22 @@
+# Prueba el botón «Buscar actualizaciones» (servidor con un GitHub falso) en cada PR que toque server.py o su prueba.
+name: Prueba del botón de actualizar
+on:
+  pull_request:
+    paths: ["server.py", "herramientas/prueba_actualizar.py", ".github/workflows/prueba-actualizar.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probar:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Dependencias (las mismas que la compilación de Linux)
+        run: pip install yt-dlp==2026.12.6 yt-dlp-ejs==0.9.0
+      - name: Probar
+        env:
+          PYTHONUTF8: "1"
+        run: python herramientas/prueba_actualizar.py
