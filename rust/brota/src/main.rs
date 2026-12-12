@@ -1,5 +1,7 @@
 //! Brota 4.0 (beta): app nativa en Rust con Slint. Lee y escribe los mismos datos que la 3.8 (crate `nucleo`).
 //! Los videos salen de yt-dlp, que va aparte junto a Brota. Sin Python ni HTML dentro.
+// Windows: sin ventana negra de consola (los datos de prueba y los avisos van por archivos y por la ventana)
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 slint::include_modules!();
 
 use serde_json::{json, Map, Value};
@@ -332,6 +334,26 @@ fn cuentas(ui: &Main) {
 }
 
 fn main() {
+    nucleo::instalar::enganchar_consola();
+    // Windows: se instala sola en %LOCALAPPDATA%\Programs\Brota (como la 3.8); `--desinstalar` la quita. Un fallo nunca impide abrir Brota.
+    {
+        let args: Vec<String> = std::env::args().skip(1).collect();
+        let desactivado = ["BROTA_SIN_INSTALAR", "BROTA_HOME", "BROTA_AUTOPRUEBA"].iter().any(|v| std::env::var_os(v).is_some());
+        if let (Ok(exe), Ok(local)) = (std::env::current_exe(), std::env::var("LOCALAPPDATA")) {
+            let dest = nucleo::instalar::exe_destino(&local);
+            match nucleo::instalar::decidir(cfg!(windows), &args, &exe, &dest, desactivado) {
+                nucleo::instalar::Accion::Desinstalar => {
+                    nucleo::instalar::desinstalar();
+                    return;
+                }
+                nucleo::instalar::Accion::Instalar => match nucleo::instalar::instalar(&exe, VERSION) {
+                    Ok(_) => return,
+                    Err(e) => eprintln!("instalacion: {e} (se abre desde donde esta)"),
+                },
+                nucleo::instalar::Accion::Normal => {}
+            }
+        }
+    }
     if std::env::var_os("BROTA_AUTOPRUEBA").is_some() {
         match autoprueba() {
             Ok(()) => println!("autoprueba: ok"),

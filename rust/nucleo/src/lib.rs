@@ -7,6 +7,7 @@ pub mod datos;
 pub mod estado;
 pub mod google;
 pub mod idiomas;
+pub mod instalar;
 pub mod jsonpy;
 pub mod medios;
 pub mod servidor;

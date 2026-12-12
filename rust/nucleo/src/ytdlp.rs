@@ -5,7 +5,8 @@
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 
-/// Version fija de yt-dlp (la misma que `YTDLP_FIJA` de la 3.8).
+/// Version fija de yt-dlp (la misma que `YTDLP_FIJA` de la 3.8). Ojo: la 3.8 la escribe sin cero («2026.12.6», formato de PyPI) y aqui va
+/// con cero («2026.12.06», la etiqueta de GitHub): es el mismo lanzamiento.
 pub const VERSION: &str = "2026.12.06";
 const BASE: &str = "https://github.com/yt-dlp/yt-dlp/releases/download/";
 /// Tope de descarga: el programa pesa unos 24 MB.
