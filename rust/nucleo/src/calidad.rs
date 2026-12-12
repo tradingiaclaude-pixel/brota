@@ -97,7 +97,7 @@ fn texto<'a>(f: &'a Value, k: &str) -> &'a str {
 
 fn pista(f: &Value) -> Option<Pista> {
     let url = f.get("url")?.as_str()?.to_string();
-    if !texto(f, "protocol").starts_with("http") && f.get("protocol").is_some() {
+    if f.get("protocol").is_some() && !matches!(texto(f, "protocol"), "http" | "https") {
         return None; // listas m3u8 y demas: solo trozos http normales
     }
     Some(Pista {
@@ -196,6 +196,10 @@ pub fn elegir(info: &Value, calidad: Calidad, cap: Capacidad, ancho_kbps: Option
     let mut hs: Vec<u32> = separadas.iter().map(|p| p.altura).collect();
     hs.sort_unstable();
     hs.dedup();
+    // solo las alturas que ofrece el menu (si el video no trae ninguna de ellas, se dejan todas)
+    if hs.iter().any(|h| ALTURAS.contains(h)) {
+        hs.retain(|h| ALTURAS.contains(h));
+    }
     let h = match calidad {
         Calidad::Altura(q) => hs.iter().rev().find(|h| **h <= q).or_else(|| hs.first()).copied()?,
         Calidad::Auto => {
@@ -245,6 +249,18 @@ mod pruebas {
     }
     fn id(e: &Option<Eleccion>) -> String {
         e.as_ref().map(|e| e.video.id.clone()).unwrap_or_default()
+    }
+
+    #[test]
+    fn alturas_fuera_del_menu_y_protocolos_raros_no_se_eligen() {
+        let i = json!({"formats": [
+            v("a", 360, "avc1.4d", 449.0), v("b", 540, "avc1.4d", 900.0),
+            json!({"format_id":"dash","url":"https://x/dash","protocol":"http_dash_segments","height":720,"vcodec":"avc1","acodec":"none","tbr":2000.0}),
+            a("251", 130.0)
+        ]});
+        let c = Capacidad::default();
+        assert_eq!(id(&elegir(&i, Calidad::Auto, c, None, 2160)), "a");
+        assert_eq!(alturas(&i), vec![360]);
     }
 
     #[test]
