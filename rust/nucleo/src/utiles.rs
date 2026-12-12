@@ -290,6 +290,11 @@ fn ytdlp_apagado(c: &Value) -> bool {
     c.get("ytdlp_ok") == Some(&Value::Bool(false)) || (c.get("ytdlp_ok").is_none() && c.get("ytdlp_auto") == Some(&Value::Bool(false)))
 }
 
+/// ¿Puede Brota bajar yt-dlp por su cuenta (al arrancar o en la primera busqueda)? No si la persona lo apago en Ajustes.
+pub fn ytdlp_descarga_permitida(d: &Datos) -> bool {
+    !ytdlp_apagado(&d.leer("config.json", json!({})).unwrap_or_else(|_| json!({})))
+}
+
 /// `ytd_info`: la version que usa Brota (la fijada), si esta en automatico, y si ya se bajo.
 pub fn ytdlp_info(e: &Estado) -> Value {
     let bajada = ytdlp::ruta_local(&e.datos.raiz, cfg!(windows)).exists();
@@ -554,6 +559,17 @@ mod pruebas {
         let otro: Value = serde_json::from_str(r#"{"de":"Ana","knobs":{"explore":0.3,"fresh":1},"reglas":["a"],"t":5,"temas":"rust","v":1,"w":[2,0.5,3]}"#).unwrap();
         assert_ne!(firma(&d, &otro).unwrap(), vector);
         assert_ne!(firma_de_viaje(&d, &otro).unwrap(), vector);
+    }
+
+    #[test]
+    fn la_descarga_al_arrancar_respeta_el_interruptor() {
+        let t = tempfile::tempdir().unwrap();
+        let d = Datos::en(t.path()).unwrap();
+        assert!(ytdlp_descarga_permitida(&d));
+        d.guardar("config.json", &json!({"ytdlp_ok": false})).unwrap();
+        assert!(!ytdlp_descarga_permitida(&d));
+        d.guardar("config.json", &json!({"ytdlp_ok": true})).unwrap();
+        assert!(ytdlp_descarga_permitida(&d));
     }
 
     #[test]
