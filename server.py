@@ -1046,6 +1046,10 @@ def act_buscar(forzar=False):
         a = next((x for x in d.get("assets") or [] if isinstance(x, dict) and x.get("name") == ACT_ARCHIVOS[tipo]), None)
         dg = str((a or {}).get("digest") or "")
         tam = (a or {}).get("size")
+        if not a and act_orden(nueva)[0] == 2:  # la serie nueva (v1) no trae archivo para este sistema (Android, .deb): no se ofrece ni se da error
+            out.update(hay=False, tipo="manual")
+            ACT_CACHE.update(t=ahora, r=out)
+            return out
         if not a or not re.fullmatch(r"sha256:[0-9a-f]{64}", dg) or not isinstance(tam, int) or not 0 < tam <= ACT_MAX:
             raise ActError("red")  # sin sha256 publicado no se instala nada
         out["_a"] = {"nombre": a["name"], "sha": dg[7:], "tam": tam, "url": f"{ACT_BAJADAS}v{out['ultima']}/{a['name']}"}
