@@ -1,8 +1,8 @@
 [package]
 name = "brota"
-version = "4.0.0"
+version = "1.0.0"
 edition = "2021"
-description = "Brota 4.0 (beta): app nativa 100 % Rust con Slint"
+description = "Brota 1.0: app nativa 100 % Rust con Slint"
 license = "MIT"
 build = "build.rs"
 

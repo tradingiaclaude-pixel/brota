@@ -4,7 +4,7 @@ name: Compilar Brota
 on:
   workflow_dispatch:
   push:
-    tags: ["v*", "!v*-beta*"]  # las betas de Rust (v4.0.0-beta.N) las publica rust-beta.yml, nunca esta compilación de Python
+    tags: ["v*", "!v*-beta*", "!v1.*"]  # la serie v1 (Rust) la publica rust-v1.yml, nunca esta compilación de Python
 permissions:
   contents: read
 jobs:

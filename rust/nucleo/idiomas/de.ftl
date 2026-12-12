@@ -1,4 +1,4 @@
-# Brota 4.0 - Deutsch (Übersetzung von es.ftl; gleiche Schlüssel und Variablen)
+# Brota 1.0 - Deutsch (Übersetzung von es.ftl; gleiche Schlüssel und Variablen)
 # $texto = Daten, die unverändert kopiert werden (Ordner, Version, Fehler); $n = Zahl.
 
 ## Seitenmenü
@@ -6,7 +6,7 @@ nav-inicio = Start
 nav-buscar = Suche
 nav-biblioteca = Bibliothek
 nav-ajustes = Einstellungen
-beta-version = Beta { $texto }
+version-pie = Version { $texto }
 
 ## Fehler beim Öffnen der Daten
 error-titulo = Ich kann deine Daten nicht öffnen
@@ -77,12 +77,12 @@ cancelar = Abbrechen
 ajustes-mas = Weitere Einstellungen
 idioma = Sprache
 idioma-auto = Automatisch
-idioma-beta = Beta
+idioma-sin-revisar = ungeprüft
 tu-algoritmo = Dein Algorithmus
 iniciar-google = Mit Google anmelden
 explorar-shorts = Entdecken, Shorts und Abos
 mensajes-comunidades = Nachrichten, Communitys und Pinnwand
-ajustes-pie = Brota { $texto } (Beta). Die 3.8 bleibt die Hauptversion.
+ajustes-pie = Brota { $texto }
 proximamente = Demnächst
 
 ## Hinweise und Fehler

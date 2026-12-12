@@ -191,8 +191,16 @@ pub fn desinstalar() {
     cmd.args(["delete", CLAVE, "/f"]);
     let _ = sin_ventana(&mut cmd).output();
     // el .exe en uso no puede borrarse a si mismo: lo borra una consola oculta al cerrarse
+    let orden = format!("ping -n 3 127.0.0.1 >nul & rmdir /s /q \"{}\"", carpeta_destino(&local).display());
     let mut c = Command::new("cmd");
-    c.args(["/c", &format!("ping -n 3 127.0.0.1 >nul & rmdir /s /q \"{}\"", carpeta_destino(&local).display())]);
+    c.arg("/c");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        c.raw_arg(orden); // sin raw_arg Rust escaparia las comillas y cmd no las entiende
+    }
+    #[cfg(not(windows))]
+    c.arg(orden);
     let _ = sin_ventana(&mut c).spawn();
 }
 

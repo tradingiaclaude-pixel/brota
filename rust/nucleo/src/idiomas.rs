@@ -211,7 +211,7 @@ mod pruebas {
             i.formatear(idx, k, Some(&a))
         };
         // textos que pueden ser iguales al español en otros idiomas (nombres propios, marcas, formas internacionales)
-        let iguales_permitidos = ["historial", "idioma-auto", "tema-humor", "tema-cine", "tema-musica", "buscar-titulo"];
+        let iguales_permitidos = ["historial", "idioma-auto", "tema-humor", "tema-cine", "tema-musica", "buscar-titulo", "ajustes-pie"];
         for k in base.keys() {
             let es = con_todo(0, k);
             assert!(!es.replace("DATO", "").trim().is_empty(), "es: «{k}» vacia");
@@ -244,7 +244,7 @@ mod pruebas {
     #[test]
     fn los_datos_se_copian_tal_cual() {
         let i = Idiomas::new();
-        assert_eq!(i.con_texto(0, "beta-version", "4.0.0-beta.2"), "Beta 4.0.0-beta.2");
+        assert_eq!(i.con_texto(0, "version-pie", "1.0.0"), "Versión 1.0.0");
         for idx in 0..IDIOMAS.len() {
             assert!(i.con_texto(idx, "copia-guardada", "C:\\x\\ñ 日本").contains("C:\\x\\ñ 日本"));
         }

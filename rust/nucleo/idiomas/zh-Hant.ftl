@@ -1,4 +1,4 @@
-# Brota 4.0 - 繁體中文（es.ftl 的譯文；鍵和變數相同）
+# Brota 1.0 - 繁體中文（es.ftl 的譯文；鍵和變數相同）
 # $texto = 原樣複製的資料（資料夾、版本、錯誤）；$n = 數字。
 
 ## 側邊選單
@@ -6,7 +6,7 @@ nav-inicio = 首頁
 nav-buscar = 搜尋
 nav-biblioteca = 收藏庫
 nav-ajustes = 設定
-beta-version = 測試版 { $texto }
+version-pie = 版本 { $texto }
 
 ## 開啟資料時出錯
 error-titulo = 無法開啟你的資料
@@ -73,12 +73,12 @@ cancelar = 取消
 ajustes-mas = 更多設定
 idioma = 語言
 idioma-auto = 自動
-idioma-beta = 測試版
+idioma-sin-revisar = 未審校
 tu-algoritmo = 你的演算法
 iniciar-google = 使用 Google 登入
 explorar-shorts = 探索、Shorts 和訂閱
 mensajes-comunidades = 訊息、社群和動態牆
-ajustes-pie = Brota { $texto }（測試版）。3.8 仍是主要版本。
+ajustes-pie = Brota { $texto }
 proximamente = 即將推出
 
 ## 提示與錯誤

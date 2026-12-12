@@ -1,4 +1,4 @@
-# Brota 4.0 - textos en español (idioma base). Un archivo por idioma: es, en, fr, de, zh-Hans, zh-Hant, ja.
+# Brota 1.0 - textos en español (idioma base). Un archivo por idioma: es, en, fr, de, zh-Hans, zh-Hant, ja.
 # Todas las claves y todas las variables ($n, $texto) deben existir igual en los 7 archivos: lo comprueba el CI.
 # Variables: $texto = un dato que se copia tal cual (carpeta, versión, error); $n = un número.
 
@@ -7,7 +7,7 @@ nav-inicio = Inicio
 nav-buscar = Buscar
 nav-biblioteca = Biblioteca
 nav-ajustes = Ajustes
-beta-version = Beta { $texto }
+version-pie = Versión { $texto }
 
 ## Error al abrir los datos
 error-titulo = No puedo abrir tus datos
@@ -78,12 +78,12 @@ cancelar = Cancelar
 ajustes-mas = Más ajustes
 idioma = Idioma
 idioma-auto = Automático
-idioma-beta = Beta
+idioma-sin-revisar = sin revisar
 tu-algoritmo = Tu algoritmo
 iniciar-google = Iniciar sesión con Google
 explorar-shorts = Explorar, Shorts y Suscripciones
 mensajes-comunidades = Mensajes, Comunidades y Muro
-ajustes-pie = Brota { $texto } (beta). La 3.8 sigue siendo la versión principal.
+ajustes-pie = Brota { $texto }
 proximamente = Próximamente
 
 ## Avisos y errores

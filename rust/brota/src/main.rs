@@ -1,4 +1,4 @@
-//! Brota 4.0 (beta): app nativa en Rust con Slint. Lee y escribe los mismos datos que la 3.8 (crate `nucleo`).
+//! Brota 1.0: app nativa en Rust con Slint. Lee y escribe los mismos datos que la 3.8 (crate `nucleo`).
 //! Los videos salen de yt-dlp, que va aparte junto a Brota. Sin Python ni HTML dentro.
 // Windows: sin ventana negra de consola (los datos de prueba y los avisos van por archivos y por la ventana)
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-const VERSION: &str = "4.0.0-beta.2";
+const VERSION: &str = "1.0.0";
 // (nombre guardado en datos.json y usado al buscar: el español, como en la 3.8, clave del texto que se ve)
 const TEMAS: [(&str, &str); 12] = [
     ("Música", "tema-musica"),
@@ -182,6 +182,24 @@ fn ytdlp_ruta() -> std::path::PathBuf {
     (if cfg!(windows) { "yt-dlp.exe" } else { "yt-dlp" }).into()
 }
 
+/// La ruta de yt-dlp; si no esta en ningun sitio, lo baja ahora (con huella comprobada) y espera: asi la primera busqueda no falla.
+static DESCARGA: Mutex<()> = Mutex::new(());
+fn ytdlp_asegurado() -> std::path::PathBuf {
+    let r = ytdlp_ruta();
+    if r.is_absolute() {
+        return r;
+    }
+    let _g = DESCARGA.lock().unwrap_or_else(|e| e.into_inner());
+    let r = ytdlp_ruta(); // otro hilo pudo bajarlo mientras esperaba
+    if r.is_absolute() {
+        return r;
+    }
+    match datos().and_then(|d| nucleo::ytdlp::bajar(&d.raiz, cfg!(windows), nucleo::ytdlp::descargar_http)) {
+        Ok(p) => p,
+        Err(_) => r,
+    }
+}
+
 /// Si no hay yt-dlp, baja la version fijada (con comprobacion de huella) en segundo plano; un fallo no impide abrir Brota.
 fn asegurar_ytdlp() {
     std::thread::spawn(|| {
@@ -195,7 +213,7 @@ fn asegurar_ytdlp() {
 
 fn buscar_yt(consulta: &str, reciente: bool) -> Result<Vec<Value>, String> {
     let pre = if reciente { "ytsearchdate12:" } else { "ytsearch12:" };
-    let mut c = std::process::Command::new(ytdlp_ruta());
+    let mut c = std::process::Command::new(ytdlp_asegurado());
     c.args(["--flat-playlist", "-J", "--no-warnings", "--ignore-errors", "--socket-timeout", "15"]).arg(format!("{pre}{consulta}"));
     #[cfg(windows)]
     {
@@ -275,9 +293,9 @@ fn modelo_temas(claves: &[String], activos: &[String]) -> ModelRc<Tema> {
 fn modelo_idiomas(eleccion: Option<usize>) -> ModelRc<Tema> {
     let mut v = vec![Tema { nombre: tr("idioma-auto").into(), clave: "auto".into(), activo: eleccion.is_none() }];
     for (i, (codigo, nombre)) in nucleo::idiomas::IDIOMAS.iter().enumerate() {
-        // Chino y japones: sin revision de nativos todavia, se marcan como beta (decision del CEO).
+        // Chino y japones: sin revision de nativos todavia, se marcan «sin revisar» (decision del CEO).
         let beta = matches!(*codigo, "zh-Hans" | "zh-Hant" | "ja");
-        let etiqueta = if beta { format!("{nombre} ({})", tr("idioma-beta")) } else { (*nombre).to_string() };
+        let etiqueta = if beta { format!("{nombre} ({})", tr("idioma-sin-revisar")) } else { (*nombre).to_string() };
         v.push(Tema { nombre: etiqueta.into(), clave: (*codigo).into(), activo: eleccion == Some(i) });
     }
     ModelRc::new(VecModel::from(v))
@@ -338,7 +356,7 @@ fn main() {
     // Windows: se instala sola en %LOCALAPPDATA%\Programs\Brota (como la 3.8); `--desinstalar` la quita. Un fallo nunca impide abrir Brota.
     {
         let args: Vec<String> = std::env::args().skip(1).collect();
-        let desactivado = ["BROTA_SIN_INSTALAR", "BROTA_HOME", "BROTA_AUTOPRUEBA"].iter().any(|v| std::env::var_os(v).is_some());
+        let desactivado = ["BROTA_SIN_INSTALAR", "BROTA_HOME", "BROTA_AUTOPRUEBA"].iter().any(|v| std::env::var_os(v).is_some()) || args.first().map(|a| a == "--preparar-ytdlp").unwrap_or(false);
         if let (Ok(exe), Ok(local)) = (std::env::current_exe(), std::env::var("LOCALAPPDATA")) {
             let dest = nucleo::instalar::exe_destino(&local);
             match nucleo::instalar::decidir(cfg!(windows), &args, &exe, &dest, desactivado) {
@@ -353,6 +371,24 @@ fn main() {
                 nucleo::instalar::Accion::Normal => {}
             }
         }
+    }
+    // `Brota.exe --preparar-ytdlp`: deja yt-dlp listo (lo busca o lo baja con la huella comprobada), escribe su ruta y sale. Lo usa la prueba de punta a punta.
+    if std::env::args().nth(1).as_deref() == Some("--preparar-ytdlp") {
+        let r = datos().and_then(|d| {
+            let junto = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.to_path_buf()));
+            match nucleo::ytdlp::buscar(junto.as_deref(), &d.raiz, cfg!(windows), |p| p.exists()) {
+                Some(p) => Ok(p),
+                None => nucleo::ytdlp::bajar(&d.raiz, cfg!(windows), nucleo::ytdlp::descargar_http),
+            }
+        });
+        match r {
+            Ok(p) => println!("{}", p.display()),
+            Err(e) => {
+                eprintln!("ytdlp: {e}");
+                std::process::exit(1);
+            }
+        }
+        return;
     }
     if std::env::var_os("BROTA_AUTOPRUEBA").is_some() {
         match autoprueba() {
