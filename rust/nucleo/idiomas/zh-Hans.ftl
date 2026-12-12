@@ -97,3 +97,4 @@ subs-guardadas = 订阅已保存到：{ $texto }
 subs-ninguna = 你还没有订阅。
 ajustes-acerca = 关于
 acerca-slint = Brota 使用 Slint 构建界面。
+cerrar = 关闭

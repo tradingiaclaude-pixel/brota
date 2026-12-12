@@ -101,3 +101,4 @@ subs-guardadas = Abos gespeichert in: { $texto }
 subs-ninguna = Du hast noch keine Abos.
 ajustes-acerca = Über Brota
 acerca-slint = Brota verwendet Slint für die Oberfläche.
+cerrar = Schließen

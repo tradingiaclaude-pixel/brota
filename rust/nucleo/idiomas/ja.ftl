@@ -97,3 +97,4 @@ subs-guardadas = 登録チャンネルを保存しました: { $texto }
 subs-ninguna = 登録チャンネルはまだありません。
 ajustes-acerca = このアプリについて
 acerca-slint = Brota は画面の表示に Slint を使っています。
+cerrar = 閉じる
