@@ -164,6 +164,21 @@ pub fn instalar(exe_actual: &Path, version: &str) -> Result<PathBuf, String> {
     Ok(dest)
 }
 
+/// Windows sin consola propia (el programa se compila como «de ventana»): se engancha a la consola desde la que se lanzo, si la hay,
+/// para que `--version`, `--help` y los avisos se vean. Sin consola padre (doble clic) no hace nada.
+pub fn enganchar_consola() {
+    #[cfg(windows)]
+    {
+        extern "system" {
+            fn AttachConsole(pid: u32) -> i32;
+        }
+        // SAFETY: llamada simple de la API de Windows, sin punteros.
+        unsafe {
+            AttachConsole(0xFFFF_FFFF);
+        }
+    }
+}
+
 /// Quita accesos, registro y la carpeta instalada. Tus datos se quedan.
 pub fn desinstalar() {
     let (Ok(local), Ok(appdata), Ok(home)) = (std::env::var("LOCALAPPDATA"), std::env::var("APPDATA"), std::env::var("USERPROFILE")) else { return };
@@ -177,7 +192,7 @@ pub fn desinstalar() {
     let _ = sin_ventana(&mut cmd).output();
     // el .exe en uso no puede borrarse a si mismo: lo borra una consola oculta al cerrarse
     let mut c = Command::new("cmd");
-    c.args(["/c", &format!("timeout /t 2 /nobreak >nul & rmdir /s /q \"{}\"", carpeta_destino(&local).display())]);
+    c.args(["/c", &format!("ping -n 3 127.0.0.1 >nul & rmdir /s /q \"{}\"", carpeta_destino(&local).display())]);
     let _ = sin_ventana(&mut c).spawn();
 }
 

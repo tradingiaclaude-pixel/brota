@@ -334,6 +334,7 @@ fn cuentas(ui: &Main) {
 }
 
 fn main() {
+    nucleo::instalar::enganchar_consola();
     // Windows: se instala sola en %LOCALAPPDATA%\Programs\Brota (como la 3.8); `--desinstalar` la quita. Un fallo nunca impide abrir Brota.
     {
         let args: Vec<String> = std::env::args().skip(1).collect();
