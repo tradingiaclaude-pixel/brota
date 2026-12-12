@@ -99,3 +99,5 @@ err-respuesta = I didn't understand the yt-dlp response.
 exportar-subs = Export subscriptions (CSV)
 subs-guardadas = Subscriptions saved in: { $texto }
 subs-ninguna = You have no subscriptions yet.
+ajustes-acerca = About
+acerca-slint = Brota uses Slint for its interface.

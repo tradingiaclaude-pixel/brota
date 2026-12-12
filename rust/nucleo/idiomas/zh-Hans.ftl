@@ -95,3 +95,5 @@ err-respuesta = 我无法理解 yt-dlp 的返回结果。
 exportar-subs = 导出订阅（CSV）
 subs-guardadas = 订阅已保存到：{ $texto }
 subs-ninguna = 你还没有订阅。
+ajustes-acerca = 关于
+acerca-slint = Brota 使用 Slint 构建界面。

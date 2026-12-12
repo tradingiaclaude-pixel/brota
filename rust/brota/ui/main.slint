@@ -1,6 +1,6 @@
 // Brota 4.0 beta: seis pantallas, una sola accion verde por pantalla. Colores y medidas: DESIGN.md (Nativo).
 // Texto normal a 17 px (excepcion de la 4.0, aprobada por el CEO el 11/12).
-import { ScrollView } from "std-widgets.slint";
+import { ScrollView, AboutSlint } from "std-widgets.slint";
 // Fuente con chino y japones (recortada de Noto Sans SC, OFL): sin ella saldrian cuadraditos. Ver rust/herramientas/recortar-fuente.py
 import "../fuentes/NotoSansCJK-recortada.ttf";
 
@@ -360,6 +360,10 @@ export component Main inherits Window {
                     Proximamente { texto: L.t(L.idioma, "iniciar-google"); }
                     Proximamente { texto: L.t(L.idioma, "explorar-shorts"); }
                     Proximamente { texto: L.t(L.idioma, "mensajes-comunidades"); }
+                    // Atribución que pide la licencia Royalty-free de Slint (AboutSlint, en «Acerca de»)
+                    Text { text: L.t(L.idioma, "ajustes-acerca"); font-size: 22px; font-weight: 600; color: T.texto; }
+                    Text { text: L.t(L.idioma, "acerca-slint"); font-size: 14px; color: T.apagado; wrap: word-wrap; }
+                    AboutSlint { height: 150px; }
                     Text { text: L.tt(L.idioma, "ajustes-pie", root.version); font-size: 12px; color: T.apagado; wrap: word-wrap; }
                 }
             }
