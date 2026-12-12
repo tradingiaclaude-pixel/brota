@@ -53,6 +53,23 @@ fn nombre_tema(clave: &str) -> String {
     }
 }
 
+// Explorar (3.8: EXPLORE): (nombre guardado en espanol, busqueda, clave del texto que se ve, ordenar por fecha)
+const CATEGORIAS: [(&str, &str, &str, bool); 13] = [
+    ("Tendencias", "tendencias", "cat-tendencias", false),
+    ("Música", "música novedades", "cat-musica", false),
+    ("Videojuegos", "videojuegos", "cat-videojuegos", false),
+    ("Noticias", "noticias hoy", "cat-noticias", true),
+    ("Deportes", "deportes resumen", "cat-deportes", false),
+    ("Aprendizaje", "aprender curso", "cat-aprendizaje", false),
+    ("Ciencia", "ciencia divulgación", "cat-ciencia", false),
+    ("Tecnología", "tecnología review", "cat-tecnologia", false),
+    ("Podcasts", "podcast", "cat-podcasts", false),
+    ("Películas", "tráiler película", "cat-peliculas", false),
+    ("Comedia", "comedia", "cat-comedia", false),
+    ("Cocina", "recetas", "cat-cocina", false),
+    ("Canarias", "Gran Canaria|Canarias|Quevedo", "cat-canarias", false),
+];
+
 type Cache = Arc<Mutex<HashMap<String, Value>>>;
 
 // ---------- datos (mismos archivos que la 3.8) ----------
@@ -289,6 +306,12 @@ fn modelo_temas(claves: &[String], activos: &[String]) -> ModelRc<Tema> {
     ))
 }
 
+fn modelo_categorias(activa: &str) -> ModelRc<Tema> {
+    ModelRc::new(VecModel::from(
+        CATEGORIAS.iter().map(|(es, _, k, _)| Tema { nombre: tr(k).into(), clave: (*es).into(), activo: *es == activa }).collect::<Vec<_>>(),
+    ))
+}
+
 /// Las 8 casillas del selector de Ajustes: «Automático» y los siete idiomas, cada uno con su nombre propio.
 fn modelo_idiomas(eleccion: Option<usize>) -> ModelRc<Tema> {
     let mut v = vec![Tema { nombre: tr("idioma-auto").into(), clave: "auto".into(), activo: eleccion.is_none() }];
@@ -306,10 +329,13 @@ fn aplicar_idioma(u: &Main, idx: usize, eleccion: Option<usize>) {
     IDIOMA.store(idx, Ordering::Relaxed);
     u.global::<L>().set_idioma(idx as i32);
     u.set_idiomas(modelo_idiomas(eleccion));
-    for m in [u.get_temas(), u.get_mis_temas()] {
+    for m in [u.get_temas(), u.get_mis_temas(), u.get_categorias()] {
         for k in 0..m.row_count() {
             if let Some(mut t) = m.row_data(k) {
-                t.nombre = nombre_tema(&t.clave).into();
+                t.nombre = match CATEGORIAS.iter().find(|(es, ..)| *es == t.clave.as_str()) {
+                    Some((_, _, k, _)) => tr(k).into(),
+                    None => nombre_tema(&t.clave).into(),
+                };
                 m.set_row_data(k, t);
             }
         }
@@ -317,21 +343,44 @@ fn aplicar_idioma(u: &Main, idx: usize, eleccion: Option<usize>) {
     u.set_aviso(SharedString::new()); // un aviso viejo seguiria en el otro idioma
 }
 
-fn buscar_en_hilo(ui: &Main, cache: Cache, consulta: String, reciente: bool, en_inicio: bool) {
+/// Varias busquedas de una (separadas por `|`): sus resultados se mezclan uno a uno, sin repetir (Canarias de Explorar).
+fn buscar_combinado(consulta: &str, reciente: bool) -> Result<Vec<Value>, String> {
+    if !consulta.contains('|') {
+        return buscar_yt(consulta, reciente);
+    }
+    let listas: Vec<Vec<Value>> = consulta.split('|').filter_map(|q| buscar_yt(q, reciente).ok()).collect();
+    if listas.is_empty() {
+        return Err(tr("err-youtube"));
+    }
+    let mut fuera: Vec<Value> = vec![];
+    for i in 0..12 {
+        for l in &listas {
+            if let Some(v) = l.get(i) {
+                if !fuera.iter().any(|x| id_de(x) == id_de(v)) {
+                    fuera.push(v.clone());
+                }
+            }
+        }
+    }
+    Ok(fuera)
+}
+
+/// `destino`: 0 resultados de Buscar, 1 Inicio, 2 Explorar.
+fn buscar_en_hilo(ui: &Main, cache: Cache, consulta: String, reciente: bool, destino: u8) {
     ui.set_cargando(true);
     ui.set_aviso(SharedString::new());
     let w = ui.as_weak();
     std::thread::spawn(move || {
-        let r = buscar_yt(&consulta, reciente);
+        let r = buscar_combinado(&consulta, reciente);
         let _ = w.upgrade_in_event_loop(move |u| {
             u.set_cargando(false);
             match r {
                 Ok(v) => {
                     let m = poner(&cache, &v);
-                    if en_inicio {
-                        u.set_inicio(m);
-                    } else {
-                        u.set_resultados(m);
+                    match destino {
+                        1 => u.set_inicio(m),
+                        2 => u.set_explorados(m),
+                        _ => u.set_resultados(m),
                     }
                     if v.is_empty() {
                         u.set_aviso(tr("sin-resultados").into());
@@ -428,6 +477,7 @@ fn main() {
     let nombres: Vec<String> = TEMAS.iter().map(|(es, _)| es.to_string()).collect();
     ui.set_temas(modelo_temas(&nombres, &[]));
     ui.set_idiomas(modelo_idiomas(eleccion));
+    ui.set_categorias(modelo_categorias(CATEGORIAS[0].0));
 
     match leer() {
         Err(e) => ui.set_error(e.into()), // datos que no se pueden leer: se avisa y no se arranca "vacio"
@@ -439,7 +489,7 @@ fn main() {
                 ui.set_mis_temas(modelo_temas(&mis.iter().take(4).cloned().collect::<Vec<_>>(), &mis[..1]));
                 ui.set_pantalla(1);
                 if std::env::var_os("BROTA_SALIR").is_none() {
-                    buscar_en_hilo(&ui, cache.clone(), mis[0].clone(), false, true);
+                    buscar_en_hilo(&ui, cache.clone(), mis[0].clone(), false, 1);
                 }
             }
         }
@@ -473,7 +523,7 @@ fn main() {
             }
             u.set_mis_temas(modelo_temas(&elegidos, &elegidos[..1]));
             u.set_pantalla(1);
-            buscar_en_hilo(&u, cache.clone(), elegidos[0].clone(), false, true);
+            buscar_en_hilo(&u, cache.clone(), elegidos[0].clone(), false, 1);
         }
     });
 
@@ -489,7 +539,19 @@ fn main() {
                     m.set_row_data(k, t);
                 }
             }
-            buscar_en_hilo(&u, cache.clone(), tema.to_string(), false, true);
+            buscar_en_hilo(&u, cache.clone(), tema.to_string(), false, 1);
+        }
+    });
+
+    ui.on_explorar({
+        let w = ui.as_weak();
+        let cache = cache.clone();
+        move |cat| {
+            let u = w.upgrade().unwrap();
+            if let Some((es, q, _, reciente)) = CATEGORIAS.iter().find(|(es, ..)| *es == cat.as_str()) {
+                u.set_categorias(modelo_categorias(es));
+                buscar_en_hilo(&u, cache.clone(), q.to_string(), *reciente, 2);
+            }
         }
     });
 
@@ -502,7 +564,7 @@ fn main() {
                 return;
             }
             let u = w.upgrade().unwrap();
-            buscar_en_hilo(&u, cache.clone(), q, reciente, false);
+            buscar_en_hilo(&u, cache.clone(), q, reciente, 0);
         }
     });
 
@@ -666,7 +728,7 @@ fn main() {
         }
     });
 
-    // Captura de pantalla (CI): BROTA_CAPTURA=<archivo.ppm> BROTA_PANTALLA=<0-5> guarda como se ve esa pantalla y sale.
+    // Captura de pantalla (CI): BROTA_CAPTURA=<archivo.ppm> BROTA_PANTALLA=<0-6> guarda como se ve esa pantalla y sale.
     if let Some(ruta) = std::env::var_os("BROTA_CAPTURA") {
         if let Some(n) = std::env::var("BROTA_PANTALLA").ok().and_then(|p| p.parse::<i32>().ok()) {
             ui.set_pantalla(n);

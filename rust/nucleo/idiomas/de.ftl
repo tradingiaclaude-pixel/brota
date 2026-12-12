@@ -3,6 +3,7 @@
 
 ## Seitenmenü
 nav-inicio = Start
+nav-explorar = Entdecken
 nav-buscar = Suche
 nav-biblioteca = Bibliothek
 nav-ajustes = Einstellungen
@@ -102,3 +103,19 @@ subs-ninguna = Du hast noch keine Abos.
 ajustes-acerca = Über Brota
 acerca-slint = Brota verwendet Slint für die Oberfläche.
 cerrar = Schließen
+
+## Explorar
+explorar-titulo = Entdecken
+cat-tendencias = Trends
+cat-musica = Musik
+cat-videojuegos = Spiele
+cat-noticias = Nachrichten
+cat-deportes = Sport
+cat-aprendizaje = Lernen
+cat-ciencia = Wissenschaft
+cat-tecnologia = Technik
+cat-podcasts = Podcasts
+cat-peliculas = Filme
+cat-comedia = Comedy
+cat-cocina = Kochen
+cat-canarias = Kanaren

@@ -4,6 +4,7 @@
 
 ## Menú lateral
 nav-inicio = Inicio
+nav-explorar = Explorar
 nav-buscar = Buscar
 nav-biblioteca = Biblioteca
 nav-ajustes = Ajustes
@@ -103,3 +104,19 @@ subs-ninguna = Todavía no tienes suscripciones.
 ajustes-acerca = Acerca de
 acerca-slint = Brota usa Slint para su interfaz.
 cerrar = Cerrar
+
+## Explorar
+explorar-titulo = Explorar
+cat-tendencias = Tendencias
+cat-musica = Música
+cat-videojuegos = Videojuegos
+cat-noticias = Noticias
+cat-deportes = Deportes
+cat-aprendizaje = Aprendizaje
+cat-ciencia = Ciencia
+cat-tecnologia = Tecnología
+cat-podcasts = Podcasts
+cat-peliculas = Películas
+cat-comedia = Comedia
+cat-cocina = Cocina
+cat-canarias = Canarias
