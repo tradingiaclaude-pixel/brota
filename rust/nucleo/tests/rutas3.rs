@@ -142,7 +142,7 @@ fn el_panel_de_admin_es_solo_para_admins_y_deja_rastro() {
     assert_eq!(v["en_linea"], json!(2));
     let r = responder(&e, &con(pet("GET", "/api/admin", b""), ANA), T + 400_000);
     assert_eq!(cuerpo(&r)["en_linea"], json!(1));
-    let auditoria = std::fs::read_to_string(e.datos.ruta("auditoria.jsonl")).unwrap_or_default();
+    let auditoria: String = std::fs::read_dir(e.datos.ruta("auditoria")).unwrap().filter_map(|f| f.ok()).map(|f| std::fs::read_to_string(f.path()).unwrap_or_default()).collect();
     assert!(auditoria.contains("ver_panel"), "{auditoria}");
 }
 
