@@ -3,7 +3,7 @@ name: Núcleo Rust (T23 F1)
 on:
   workflow_dispatch:
   push:
-    branches: ["equipo/t23-f*", "equipo/t28-*"]
+    branches: ["main", "equipo/t23-f*", "equipo/t28-*"]
     paths: ["rust/**", ".github/workflows/rust-nucleo.yml"]
   pull_request:
     paths: ["rust/**", ".github/workflows/rust-nucleo.yml"]
