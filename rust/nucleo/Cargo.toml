@@ -17,6 +17,7 @@ hmac = "0.12"
 getrandom = "0.2"
 tiny_http = "0.12"
 ureq = "2"
+flate2 = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 # Idiomas (T28): textos en Fluent, un archivo por idioma, y el idioma del sistema
 fluent-bundle = "0.15"
