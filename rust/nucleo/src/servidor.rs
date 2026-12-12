@@ -4,7 +4,7 @@
 use crate::cuentas::{self, Error, LimiteNuevos};
 use crate::datos::Datos;
 use crate::web::{self, EjecutarYtdlp, Obtener};
-use crate::{google, lectura, medios, utiles, ytdlp};
+use crate::{google, lectura, medios, social, utiles, ytdlp};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -93,6 +93,10 @@ pub struct Estado {
     pub(crate) trabajos: Mutex<HashMap<String, Value>>,
     pub(crate) resumenes: Mutex<HashMap<String, (std::time::SystemTime, Value)>>,
     pub(crate) act_cache: Mutex<Option<(i64, Value)>>,
+    /// Cuando se vio a cada persona por ultima vez (`SEEN`): «en linea».
+    pub(crate) vistos: Mutex<HashMap<String, i64>>,
+    /// Quien escribe en cada conversacion (`TYPING`): conversacion -> persona -> cuando.
+    pub(crate) escribiendo: Mutex<HashMap<String, HashMap<String, i64>>>,
     golpes: Mutex<HashMap<String, Vec<i64>>>,
     pagina: Mutex<Option<Pagina>>,
 }
@@ -140,6 +144,7 @@ impl Estado {
             }),
             sistema: if cfg!(windows) { "windows" } else if cfg!(target_os = "linux") { "linux" } else { "otro" },
             cache: Mutex::new(HashMap::new()), trabajos: Mutex::new(HashMap::new()), resumenes: Mutex::new(HashMap::new()), act_cache: Mutex::new(None),
+            vistos: Mutex::new(HashMap::new()), escribiendo: Mutex::new(HashMap::new()),
             golpes: Mutex::new(HashMap::new()), pagina: Mutex::new(None),
         }
     }
@@ -228,6 +233,11 @@ pub(crate) fn token(p: &Peticion) -> Option<String> {
     cuentas::token_de_cookie(p.cab("cookie").unwrap_or(""))
 }
 
+/// El `id` de `?id=...` (vacio = no hay).
+fn consulta_id(p: &Peticion) -> Option<String> {
+    web::consulta(&p.ruta).get("id").cloned()
+}
+
 fn ruta_sola(p: &Peticion) -> &str {
     p.ruta.split('?').next().unwrap_or("")
 }
@@ -254,6 +264,16 @@ pub fn responder(e: &Estado, p: &Peticion, ahora_ms: i64) -> Respuesta {
     }
     match (p.metodo.as_str(), ruta) {
         ("GET", "/api/config") => config(e, p),
+        ("GET", "/api/chat" | "/api/comunidad" | "/api/muro" | "/api/federado" | "/api/fed") => {
+            let r = match ruta {
+                "/api/chat" => social::chat_get(e, p, ahora_ms),
+                "/api/comunidad" => social::comunidad(e, p, None, consulta_id(p).as_deref(), ahora_ms),
+                "/api/muro" => social::muro(e, p, None, ahora_ms),
+                "/api/federado" => social::r_federado(e),
+                _ => social::r_fed(e, p, ahora_ms),
+            };
+            r.unwrap_or_else(|err| fallo(e, p, &err))
+        }
         ("GET", "/api/suggest" | "/api/sponsor" | "/api/comments" | "/api/img" | "/api/channel" | "/api/canal") => {
             let r = match ruta {
                 "/api/suggest" => lectura::r_suggest(e, p, ahora_ms),
@@ -265,7 +285,7 @@ pub fn responder(e: &Estado, p: &Peticion, ahora_ms: i64) -> Respuesta {
             };
             r.unwrap_or_else(|err| fallo(e, p, &err))
         }
-        ("POST", "/api/login" | "/api/perfil" | "/api/logout" | "/api/algoritmo" | "/api/red" | "/api/actualizar" | "/api/importar-subs" | "/api/ytdlp" | "/api/espera") => post(e, p, ruta, ahora_ms),
+        ("POST", "/api/login" | "/api/perfil" | "/api/logout" | "/api/algoritmo" | "/api/red" | "/api/actualizar" | "/api/importar-subs" | "/api/ytdlp" | "/api/espera" | "/api/chat" | "/api/comunidad" | "/api/muro") => post(e, p, ruta, ahora_ms),
         ("GET" | "POST", _) => vacio(404),
         _ => vacio(405),
     }
@@ -345,6 +365,10 @@ fn post(e: &Estado, p: &Peticion, ruta: &str, ahora_ms: i64) -> Respuesta {
     if !s.is_object() {
         return vacio(400);
     }
+    if matches!(ruta, "/api/comunidad" | "/api/chat" | "/api/muro") && e.invitado(p) && !e.cupo(&format!("w:{}", p.ip), 60, ahora_ms) {
+        // escribir tiene tope: nadie llena el disco de otro
+        return json_con(429, &json!({"error": "Vas muy deprisa. Espera un minuto."}), None);
+    }
     let https = e.web();
     let tk = token(p);
     let r = match ruta {
@@ -357,6 +381,9 @@ fn post(e: &Estado, p: &Peticion, ruta: &str, ahora_ms: i64) -> Respuesta {
         "/api/importar-subs" => utiles::r_importar_subs(e, p, &s),
         "/api/ytdlp" => utiles::r_ytdlp(e, p, &s),
         "/api/espera" => utiles::r_espera(e, p, &s, ahora_ms),
+        "/api/chat" => social::chat_post(e, p, &s, ahora_ms),
+        "/api/comunidad" => social::comunidad(e, p, Some(&s), None, ahora_ms),
+        "/api/muro" => social::muro(e, p, Some(&s), ahora_ms),
         _ => Ok(vacio(404)),
     };
     r.unwrap_or_else(|err| fallo(e, p, &err))

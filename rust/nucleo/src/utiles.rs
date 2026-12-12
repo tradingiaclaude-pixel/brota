@@ -26,7 +26,7 @@ const CSV_MAX_BYTES: usize = 2 << 20;
 const CSV_MAX_FILAS: usize = 5000;
 
 /// `str(x)` de Python para un valor JSON (lo habitual; listas y objetos, aproximado).
-fn py_str(v: &Value) -> String {
+pub(crate) fn py_str(v: &Value) -> String {
     match v {
         Value::String(t) => t.clone(),
         Value::Null => "None".to_string(),

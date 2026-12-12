@@ -478,15 +478,11 @@ fn actualizar_solo_el_dueno_desde_su_ordenador() {
     let mut otro_nombre = p(r#"{"accion": "estado"}"#);
     otro_nombre.cabeceras[0].1 = "localhost:8092".into();
     assert_eq!(ir(&e, &otro_nombre).codigo, 200);
-    let mut en_la_red = e_con_lan();
-    en_la_red.1.lan_ip = Some("192.168.1.20".into());
+    let (_t2, mut en_la_red) = nuevo();
+    en_la_red.lan_ip = Some("192.168.1.20".into());
     let mut por_ip = p(r#"{"accion": "estado"}"#);
     por_ip.cabeceras[0].1 = "192.168.1.20:8092".into();
-    assert_eq!(ir(&en_la_red.1, &por_ip).codigo, 403); // ni con la direccion de red de este mismo ordenador
-}
-
-fn e_con_lan() -> (tempfile::TempDir, Estado) {
-    nuevo()
+    assert_eq!(ir(&en_la_red, &por_ip).codigo, 403); // ni con la direccion de red de este mismo ordenador
 }
 
 #[test]

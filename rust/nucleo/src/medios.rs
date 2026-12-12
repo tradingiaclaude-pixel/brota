@@ -20,7 +20,7 @@ const AVISO_FOTO: &str = "Ese archivo no vale: fotos JPG, PNG o WebP y notas de 
 pub const DISPOSITIVOS_MAX: usize = 8;
 
 /// El texto base64 de una URL `data:` (lo que va despues de la primera coma), sin protestar por caracteres sobrantes.
-fn decodificar(data_url: &str) -> Option<Vec<u8>> {
+pub(crate) fn decodificar(data_url: &str) -> Option<Vec<u8>> {
     let cuerpo = data_url.split_once(',').map_or(data_url, |(_, b)| b);
     let limpio: String = cuerpo.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '+' || *c == '/').collect();
     let motor = GeneralPurpose::new(&alphabet::STANDARD, GeneralPurposeConfig::new().with_decode_padding_mode(DecodePaddingMode::Indifferent).with_decode_allow_trailing_bits(true));
