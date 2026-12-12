@@ -225,7 +225,7 @@ def firma(alg):
     return hmac.new(clave().encode(), json.dumps(alg, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode(), hashlib.sha256).hexdigest()
 
 
-VERSION = "3.8.0"
+VERSION = "3.8.1"
 
 
 # --- Canales de Brota (como en YouTube): cada persona sube sus vídeos; los ven todos los de este Brota ---
@@ -1008,6 +1008,10 @@ def act_version(s):  # «v3.7.4» o «3.7.4» → (3, 7, 4); cualquier otra cosa
     return tuple(map(int, m.groups())) if m else None
 
 
+def act_orden(v):  # para comparar: la serie nueva (v1.x.y, la app en Rust) va POR DELANTE de cualquier 3.x; las series 2.x y 3.x se ordenan entre sí
+    return ((2 if v[0] == 1 else 1,) + v) if v else None
+
+
 def act_tipo():
     """Qué archivo de la versión nueva toca a esta copia de Brota; None si hay que bajarla a mano (Mac, o Brota abierto desde el código)."""
     if ANDROID:
@@ -1035,7 +1039,7 @@ def act_buscar(forzar=False):
     if not nueva:
         raise ActError("red")
     actual = act_version(VERSION) or (0, 0, 0)  # una versión que no es «x.y.z» (copia de desarrollo) se trata como la más vieja
-    tipo, hay = act_tipo(), nueva > actual  # solo se ofrece subir, nunca bajar a una versión vieja
+    tipo, hay = act_tipo(), act_orden(nueva) > act_orden(actual)  # solo se ofrece subir, nunca bajar a una versión vieja
     out = {"actual": VERSION, "ultima": ".".join(map(str, nueva)), "hay": hay, "enlace": f"https://github.com/{REPO}/releases/latest",
            "tipo": tipo or "manual", "reinstalar": False}
     if hay and tipo:
@@ -1045,7 +1049,7 @@ def act_buscar(forzar=False):
         if not a or not re.fullmatch(r"sha256:[0-9a-f]{64}", dg) or not isinstance(tam, int) or not 0 < tam <= ACT_MAX:
             raise ActError("red")  # sin sha256 publicado no se instala nada
         out["_a"] = {"nombre": a["name"], "sha": dg[7:], "tam": tam, "url": f"{ACT_BAJADAS}v{out['ultima']}/{a['name']}"}
-        out["reinstalar"] = tipo.startswith("apk") and actual < ANDROID_CLAVE_FIJA_DESDE <= nueva
+        out["reinstalar"] = tipo.startswith("apk") and act_orden(actual) < act_orden(ANDROID_CLAVE_FIJA_DESDE) <= act_orden(nueva)
     ACT_CACHE.update(t=ahora, r=out)
     return out
 
