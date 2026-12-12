@@ -5,26 +5,64 @@ slint::include_modules!();
 use serde_json::{json, Map, Value};
 use slint::{Model, ModelRc, SharedString, VecModel};
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 const VERSION: &str = "4.0.0-beta.1";
-const TEMAS: [&str; 12] = [
-    "Música", "Tecnología", "Cocina", "Ciencia", "Deportes", "Viajes", "Noticias", "Videojuegos", "Cine", "Naturaleza", "Humor",
-    "Aprender",
+// (nombre guardado en datos.json y usado al buscar: el español, como en la 3.8, clave del texto que se ve)
+const TEMAS: [(&str, &str); 12] = [
+    ("Música", "tema-musica"),
+    ("Tecnología", "tema-tecnologia"),
+    ("Cocina", "tema-cocina"),
+    ("Ciencia", "tema-ciencia"),
+    ("Deportes", "tema-deportes"),
+    ("Viajes", "tema-viajes"),
+    ("Noticias", "tema-noticias"),
+    ("Videojuegos", "tema-videojuegos"),
+    ("Cine", "tema-cine"),
+    ("Naturaleza", "tema-naturaleza"),
+    ("Humor", "tema-humor"),
+    ("Aprender", "tema-aprender"),
 ];
+
+// ---------- idiomas (T28): textos en Fluent, ver nucleo::idiomas ----------
+
+/// Idioma activo (indice en `nucleo::idiomas::IDIOMAS`). Lo leen tambien los hilos de busqueda, por eso es atomico.
+static IDIOMA: AtomicUsize = AtomicUsize::new(0);
+
+thread_local! {
+    // Fluent no se comparte entre hilos: cada hilo carga el suyo la primera vez que necesita un texto
+    static TEXTOS: nucleo::idiomas::Idiomas = nucleo::idiomas::Idiomas::new();
+}
+
+fn tr(clave: &str) -> String {
+    TEXTOS.with(|t| t.t(IDIOMA.load(Ordering::Relaxed), clave))
+}
+
+fn tr_t(clave: &str, texto: &str) -> String {
+    TEXTOS.with(|t| t.con_texto(IDIOMA.load(Ordering::Relaxed), clave, texto))
+}
+
+/// El nombre que se ve de un tema: traducido si es uno de los doce, tal cual si es otro (la 3.8 admite temas propios).
+fn nombre_tema(clave: &str) -> String {
+    match TEMAS.iter().find(|(es, _)| *es == clave) {
+        Some((_, k)) => tr(k),
+        None => clave.to_string(),
+    }
+}
 
 type Cache = Arc<Mutex<HashMap<String, Value>>>;
 
 // ---------- datos (mismos archivos que la 3.8) ----------
 
 fn datos() -> Result<nucleo::datos::Datos, String> {
-    nucleo::datos::Datos::estandar().map_err(|e| format!("No puedo abrir la carpeta de datos: {e}"))
+    nucleo::datos::Datos::estandar().map_err(|e| tr_t("err-carpeta", &e.to_string()))
 }
 
 fn leer() -> Result<Map<String, Value>, String> {
     let d = datos()?;
     nucleo::estado::cargar(&d, None, false)
-        .map_err(|e| format!("No he podido leer datos.json ({e}). Si estaba roto, he dejado una copia con la extensión .roto."))
+        .map_err(|e| tr_t("err-leer", &e.to_string()))
 }
 
 /// Lee lo ultimo guardado, aplica el cambio y guarda con el control de `rev` y la copia del dia (como la 3.8).
@@ -34,8 +72,8 @@ fn cambiar(f: impl FnOnce(&mut Map<String, Value>)) -> Result<(), String> {
     f(&mut s);
     match nucleo::estado::guardar_estado(&d, "datos.json", &mut s) {
         Ok(Some(_)) => Ok(()),
-        Ok(None) => Err("Otra ventana de Brota guardó a la vez. Inténtalo otra vez.".into()),
-        Err(e) => Err(format!("No he podido guardar: {e}")),
+        Ok(None) => Err(tr("err-otra-ventana")),
+        Err(e) => Err(tr_t("err-guardar", &e.to_string())),
     }
 }
 
@@ -153,11 +191,11 @@ fn buscar_yt(consulta: &str, reciente: bool) -> Result<Vec<Value>, String> {
         use std::os::windows::process::CommandExt;
         c.creation_flags(0x0800_0000); // sin ventana negra
     }
-    let o = c.output().map_err(|e| format!("No encuentro yt-dlp junto a Brota ({e})."))?;
+    let o = c.output().map_err(|e| tr_t("err-ytdlp", &e.to_string()))?;
     if o.stdout.is_empty() {
-        return Err("YouTube no ha respondido. Prueba otra vez en un momento.".into());
+        return Err(tr("err-youtube"));
     }
-    let j: Value = serde_json::from_slice(&o.stdout).map_err(|_| "No he entendido la respuesta de yt-dlp.".to_string())?;
+    let j: Value = serde_json::from_slice(&o.stdout).map_err(|_| tr("err-respuesta"))?;
     let mut fuera = vec![];
     for e in j["entries"].as_array().cloned().unwrap_or_default() {
         let id = e["id"].as_str().unwrap_or("");
@@ -212,10 +250,39 @@ fn poner(cache: &Cache, vals: &[Value]) -> ModelRc<Item> {
     ModelRc::new(VecModel::from(its))
 }
 
-fn modelo_temas(nombres: &[String], activos: &[String]) -> ModelRc<Tema> {
+/// `claves`: los nombres guardados (en español). Lo que se ve sale del idioma activo.
+fn modelo_temas(claves: &[String], activos: &[String]) -> ModelRc<Tema> {
     ModelRc::new(VecModel::from(
-        nombres.iter().map(|n| Tema { nombre: n.as_str().into(), activo: activos.contains(n) }).collect::<Vec<_>>(),
+        claves
+            .iter()
+            .map(|n| Tema { nombre: nombre_tema(n).into(), clave: n.as_str().into(), activo: activos.contains(n) })
+            .collect::<Vec<_>>(),
     ))
+}
+
+/// Las 8 casillas del selector de Ajustes: «Automático» y los siete idiomas, cada uno con su nombre propio.
+fn modelo_idiomas(eleccion: Option<usize>) -> ModelRc<Tema> {
+    let mut v = vec![Tema { nombre: tr("idioma-auto").into(), clave: "auto".into(), activo: eleccion.is_none() }];
+    for (i, (codigo, nombre)) in nucleo::idiomas::IDIOMAS.iter().enumerate() {
+        v.push(Tema { nombre: (*nombre).into(), clave: (*codigo).into(), activo: eleccion == Some(i) });
+    }
+    ModelRc::new(VecModel::from(v))
+}
+
+/// Pone el idioma `idx` en toda la pantalla (los textos se repintan solos; los nombres de los temas se rehacen aqui).
+fn aplicar_idioma(u: &Main, idx: usize, eleccion: Option<usize>) {
+    IDIOMA.store(idx, Ordering::Relaxed);
+    u.global::<L>().set_idioma(idx as i32);
+    u.set_idiomas(modelo_idiomas(eleccion));
+    for m in [u.get_temas(), u.get_mis_temas()] {
+        for k in 0..m.row_count() {
+            if let Some(mut t) = m.row_data(k) {
+                t.nombre = nombre_tema(&t.clave).into();
+                m.set_row_data(k, t);
+            }
+        }
+    }
+    u.set_aviso(SharedString::new()); // un aviso viejo seguiria en el otro idioma
 }
 
 fn buscar_en_hilo(ui: &Main, cache: Cache, consulta: String, reciente: bool, en_inicio: bool) {
@@ -235,7 +302,7 @@ fn buscar_en_hilo(ui: &Main, cache: Cache, consulta: String, reciente: bool, en_
                         u.set_resultados(m);
                     }
                     if v.is_empty() {
-                        u.set_aviso("No hay resultados. Prueba otra palabra.".into());
+                        u.set_aviso(tr("sin-resultados").into());
                     }
                 }
                 Err(e) => u.set_aviso(e.into()),
@@ -267,13 +334,29 @@ fn main() {
     if let Ok(d) = datos() {
         nucleo::cuentas::al_arrancar(&d);
     }
+    // Idioma: el elegido en Ajustes; si no hay, el del sistema; si no es uno de los siete, español. BROTA_IDIOMA solo para pruebas.
+    let eleccion = datos().ok().and_then(|d| nucleo::idiomas::elegido(&d));
+    let idx = std::env::var("BROTA_IDIOMA")
+        .ok()
+        .and_then(|c| nucleo::idiomas::indice(&c))
+        .or(eleccion)
+        .unwrap_or_else(nucleo::idiomas::del_sistema);
+    IDIOMA.store(idx, Ordering::Relaxed);
     let ui = Main::new().unwrap();
+    {
+        let l = ui.global::<L>();
+        l.set_idioma(idx as i32);
+        l.on_t(|i, k| TEXTOS.with(|t| t.t(i as usize, &k)).into());
+        l.on_tt(|i, k, x| TEXTOS.with(|t| t.con_texto(i as usize, &k, &x)).into());
+        l.on_tn(|i, k, n| TEXTOS.with(|t| t.con_n(i as usize, &k, n as i64)).into());
+    }
     let cache: Cache = Arc::new(Mutex::new(HashMap::new()));
     ui.set_version(VERSION.into());
     ui.set_carpeta(nucleo::datos::carpeta_datos().display().to_string().into());
 
-    let nombres: Vec<String> = TEMAS.iter().map(|t| t.to_string()).collect();
+    let nombres: Vec<String> = TEMAS.iter().map(|(es, _)| es.to_string()).collect();
     ui.set_temas(modelo_temas(&nombres, &[]));
+    ui.set_idiomas(modelo_idiomas(eleccion));
 
     match leer() {
         Err(e) => ui.set_error(e.into()), // datos que no se pueden leer: se avisa y no se arranca "vacio"
@@ -311,7 +394,7 @@ fn main() {
             let u = w.upgrade().unwrap();
             let m = u.get_temas();
             let elegidos: Vec<String> =
-                (0..m.row_count()).filter_map(|k| m.row_data(k)).filter(|t| t.activo).map(|t| t.nombre.to_string()).collect();
+                (0..m.row_count()).filter_map(|k| m.row_data(k)).filter(|t| t.activo).map(|t| t.clave.to_string()).collect();
             let texto = elegidos.join(", ");
             if let Err(e) = guardar_temas(&texto) {
                 u.set_aviso(e.into());
@@ -331,7 +414,7 @@ fn main() {
             let m = u.get_mis_temas();
             for k in 0..m.row_count() {
                 if let Some(mut t) = m.row_data(k) {
-                    t.activo = t.nombre == tema;
+                    t.activo = t.clave == tema;
                     m.set_row_data(k, t);
                 }
             }
@@ -381,8 +464,8 @@ fn main() {
                 let _ = al_historial(&v);
             }
             match open::that(format!("https://www.youtube.com/watch?v={id}")) {
-                Ok(_) => u.set_aviso("Abierto en tu navegador.".into()),
-                Err(e) => u.set_aviso(format!("No he podido abrir el navegador: {e}").into()),
+                Ok(_) => u.set_aviso(tr("abierto-navegador").into()),
+                Err(e) => u.set_aviso(tr_t("error-navegador", &e.to_string()).into()),
             }
         }
     });
@@ -453,10 +536,10 @@ fn main() {
                     destino = d.ruta(&format!("Brota-mis-datos-{}-{n}.json", nucleo::datos::hoy()));
                     n += 1;
                 }
-                std::fs::copy(d.ruta("datos.json"), &destino).map(|_| destino).map_err(|e| format!("No he podido copiar tus datos: {e}"))
+                std::fs::copy(d.ruta("datos.json"), &destino).map(|_| destino).map_err(|e| tr_t("err-copiar", &e.to_string()))
             });
             match r {
-                Ok(p) => u.set_aviso(format!("Copia guardada en: {}", p.display()).into()),
+                Ok(p) => u.set_aviso(tr_t("copia-guardada", &p.display().to_string()).into()),
                 Err(e) => u.set_aviso(e.into()),
             }
         }
@@ -468,11 +551,49 @@ fn main() {
             let u = w.upgrade().unwrap();
             // guardar_estado deja antes la copia del dia de datos.json (se puede recuperar de la carpeta «copias»)
             match vaciar_historial() {
-                Ok(()) => u.set_aviso("Historial borrado. Hay una copia de hoy en la carpeta «copias».".into()),
+                Ok(()) => u.set_aviso(tr("historial-borrado").into()),
                 Err(e) => u.set_aviso(e.into()),
             }
         }
     });
+
+    ui.on_idioma_elegir({
+        let w = ui.as_weak();
+        move |i| {
+            let u = w.upgrade().unwrap();
+            let eleccion = if i <= 0 { None } else { Some((i - 1) as usize).filter(|&k| k < nucleo::idiomas::IDIOMAS.len()) };
+            let guardado = datos().and_then(|d| nucleo::idiomas::guardar_eleccion(&d, eleccion).map_err(|e| tr_t("err-guardar", &e.to_string())));
+            aplicar_idioma(&u, eleccion.unwrap_or_else(nucleo::idiomas::del_sistema), eleccion);
+            if let Err(e) = guardado {
+                u.set_aviso(e.into());
+            }
+        }
+    });
+
+    // Captura de pantalla (CI): BROTA_CAPTURA=<archivo.ppm> BROTA_PANTALLA=<0-5> guarda como se ve esa pantalla y sale.
+    if let Some(ruta) = std::env::var_os("BROTA_CAPTURA") {
+        if let Some(n) = std::env::var("BROTA_PANTALLA").ok().and_then(|p| p.parse::<i32>().ok()) {
+            ui.set_pantalla(n);
+            if n == 4 {
+                cuentas(&ui);
+            }
+        }
+        let w = ui.as_weak();
+        slint::Timer::single_shot(std::time::Duration::from_millis(800), move || {
+            let u = w.upgrade().unwrap();
+            match u.window().take_snapshot() {
+                Ok(b) => {
+                    let mut ppm = format!("P6\n{} {}\n255\n", b.width(), b.height()).into_bytes();
+                    for p in b.as_slice() {
+                        ppm.extend_from_slice(&[p.r, p.g, p.b]);
+                    }
+                    let _ = std::fs::write(ruta, ppm);
+                }
+                Err(e) => eprintln!("captura: {e}"),
+            }
+            let _ = slint::quit_event_loop();
+        });
+    }
 
     // Prueba de arranque (CI): abre la ventana, pinta una vez y sale. No escribe datos.
     if let Some(ruta) = std::env::var_os("BROTA_SALIR") {

@@ -1,0 +1,93 @@
+# Brota 4.0 - 繁體中文（es.ftl 的譯文；鍵和變數相同）
+# $texto = 原樣複製的資料（資料夾、版本、錯誤）；$n = 數字。
+
+## 側邊選單
+nav-inicio = 首頁
+nav-buscar = 搜尋
+nav-biblioteca = 收藏庫
+nav-ajustes = 設定
+beta-version = 測試版 { $texto }
+
+## 開啟資料時出錯
+error-titulo = 無法開啟你的資料
+error-sin-cambios = 我沒有更改任何內容。你的資料保存在：{ $texto }
+
+## 歡迎
+bienvenida-titulo = 你喜歡看什麼？
+bienvenida-sub = 選擇 3 個主題開始
+boton-empezar = 開始
+
+## 主題（datos.json 中保存的名稱仍是西班牙文；只改變顯示的內容）
+tema-musica = 音樂
+tema-tecnologia = 科技
+tema-cocina = 烹飪
+tema-ciencia = 科學
+tema-deportes = 體育
+tema-viajes = 旅遊
+tema-noticias = 新聞
+tema-videojuegos = 電子遊戲
+tema-cine = 電影
+tema-naturaleza = 自然
+tema-humor = 幽默
+tema-aprender = 學習
+
+## 首頁與搜尋
+inicio-titulo = 首頁
+inicio-vacio = 選擇主題，在這裡查看影片。
+buscando = 搜尋中…
+buscar-titulo = 搜尋
+buscar-campo = 搜尋影片
+orden-relevancia = 相關性
+orden-recientes = 最新
+sin-resultados = 沒有結果。請換個詞再試。
+
+## 觀看影片
+atras = 返回
+reproductor-proximamente = 自有播放器：即將推出
+ver-navegador = 在瀏覽器中觀看
+me-gusta = 按讚
+ver-mas-tarde = 稍後觀看
+comentarios-proximamente = 留言和收聽：即將推出
+abierto-navegador = 已在你的瀏覽器中開啟。
+error-navegador = 無法開啟瀏覽器：{ $texto }
+
+## 收藏庫
+biblioteca-titulo = 收藏庫
+historial = 歷史紀錄
+n-videos = { $n } 部影片
+listas-propias = 我的清單
+lista-vacia = 這裡還沒有內容。
+
+## 設定
+ajustes-titulo = 設定
+ajustes-tiempo = 時間
+limite-diario = 每日上限
+modo-noche = 夜間模式
+ajustes-datos = 你的資料
+datos-carpeta = Brota 將所有資料保存在你的電腦上，位置：{ $texto }
+descargar-datos = 下載我的資料
+borrar-historial = 清除歷史紀錄
+borrar-confirmar = 要清除所有歷史紀錄嗎？此操作無法復原。
+si-borrar = 是，清除
+cancelar = 取消
+ajustes-mas = 更多設定
+idioma = 語言
+idioma-auto = 自動
+tu-algoritmo = 你的演算法
+iniciar-google = 使用 Google 登入
+explorar-shorts = 探索、Shorts 和訂閱
+mensajes-comunidades = 訊息、社群和動態牆
+ajustes-pie = Brota { $texto }（測試版）。3.8 仍是主要版本。
+proximamente = 即將推出
+
+## 提示與錯誤
+copia-guardada = 副本已儲存到：{ $texto }
+historial-borrado = 歷史紀錄已清除。「copias」資料夾中有一份今天的副本。
+err-carpeta = 無法開啟資料夾：{ $texto }
+err-leer = 無法讀取 datos.json（{ $texto }）。如果檔案已損壞，我已保留一份副檔名為 .roto 的副本。
+err-otra-ventana = 另一個 Brota 視窗同時儲存了資料。請再試一次。
+err-guardar = 無法儲存：{ $texto }
+err-copiar = 無法複製你的資料：{ $texto }
+err-ytdlp = 在 Brota 旁邊找不到 yt-dlp（{ $texto }）。
+err-youtube = YouTube 沒有回應。請稍後再試。
+err-respuesta = 我看不懂 yt-dlp 的回應。

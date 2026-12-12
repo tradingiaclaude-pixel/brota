@@ -1,0 +1,35 @@
+# T28: genera la fuente recortada (chino y japones) a partir de Noto Sans SC (OFL). Se ejecuta a mano o al tocar el script.
+name: Fuente CJK recortada (T28)
+on:
+  workflow_dispatch:
+  push:
+    branches: ["equipo/t28-*"]
+    paths: ["rust/herramientas/recortar-fuente.py", ".github/workflows/fuente-cjk.yml", "rust/nucleo/idiomas/*.ftl"]
+permissions:
+  contents: read
+jobs:
+  recortar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar fonttools
+        run: pip install fonttools==4.54.1 brotli
+      - name: Bajar Noto Sans SC (google/fonts, licencia OFL)
+        run: |
+          mkdir -p "$RUNNER_TEMP/f"
+          curl -fsSL -o "$RUNNER_TEMP/f/NotoSansSC.ttf" "https://github.com/google/fonts/raw/main/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf"
+          curl -fsSL -o "$RUNNER_TEMP/f/OFL.txt" "https://github.com/google/fonts/raw/main/ofl/notosanssc/OFL.txt"
+          ls -l "$RUNNER_TEMP/f"; sha256sum "$RUNNER_TEMP/f/NotoSansSC.ttf"
+      - name: Recortar
+        run: |
+          mkdir -p salida
+          python rust/herramientas/recortar-fuente.py "$RUNNER_TEMP/f/NotoSansSC.ttf" salida/NotoSansCJK-recortada.ttf rust/nucleo/idiomas
+          cp "$RUNNER_TEMP/f/OFL.txt" salida/OFL-NotoSansSC.txt
+          ls -l salida
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fuente-cjk
+          path: salida/

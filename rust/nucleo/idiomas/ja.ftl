@@ -1,0 +1,93 @@
+# Brota 4.0 - 日本語（es.ftl の訳。キーと変数は同じ）
+# $texto = そのままコピーされるデータ（フォルダ、版、エラー）。$n = 数。
+
+## サイドメニュー
+nav-inicio = ホーム
+nav-buscar = 検索
+nav-biblioteca = ライブラリ
+nav-ajustes = 設定
+beta-version = ベータ { $texto }
+
+## データを開くときのエラー
+error-titulo = データを開けません
+error-sin-cambios = 何も変更していません。データの保存先: { $texto }
+
+## ようこそ
+bienvenida-titulo = どんな動画が好きですか？
+bienvenida-sub = 最初に3つのテーマを選んでください
+boton-empezar = はじめる
+
+## テーマ（datos.json に保存される名前はスペイン語のまま。表示だけが変わります）
+tema-musica = 音楽
+tema-tecnologia = テクノロジー
+tema-cocina = 料理
+tema-ciencia = サイエンス
+tema-deportes = スポーツ
+tema-viajes = 旅行
+tema-noticias = ニュース
+tema-videojuegos = ゲーム
+tema-cine = 映画
+tema-naturaleza = 自然
+tema-humor = お笑い
+tema-aprender = 学習
+
+## ホームと検索
+inicio-titulo = ホーム
+inicio-vacio = テーマを選ぶと、ここに動画が表示されます。
+buscando = 検索中…
+buscar-titulo = 検索
+buscar-campo = 動画を検索
+orden-relevancia = 関連度
+orden-recientes = 新しい順
+sin-resultados = 結果がありません。別の言葉で試してください。
+
+## 動画の視聴
+atras = 戻る
+reproductor-proximamente = 独自のプレイヤー: 近日公開
+ver-navegador = ブラウザで見る
+me-gusta = 高評価
+ver-mas-tarde = 後で見る
+comentarios-proximamente = コメントと再生: 近日公開
+abierto-navegador = ブラウザで開きました。
+error-navegador = ブラウザを開けませんでした: { $texto }
+
+## ライブラリ
+biblioteca-titulo = ライブラリ
+historial = 履歴
+n-videos = 動画 { $n } 本
+listas-propias = 自分のリスト
+lista-vacia = まだ何もありません。
+
+## 設定
+ajustes-titulo = 設定
+ajustes-tiempo = 時間
+limite-diario = 1日の上限
+modo-noche = ナイトモード
+ajustes-datos = あなたのデータ
+datos-carpeta = Brota はすべてをお使いのパソコンに保存します。保存先: { $texto }
+descargar-datos = データをダウンロード
+borrar-historial = 履歴を削除
+borrar-confirmar = 履歴をすべて削除しますか？元に戻せません。
+si-borrar = はい、削除します
+cancelar = キャンセル
+ajustes-mas = その他の設定
+idioma = 言語
+idioma-auto = 自動
+tu-algoritmo = あなたのアルゴリズム
+iniciar-google = Google でサインイン
+explorar-shorts = 探索、Shorts、登録チャンネル
+mensajes-comunidades = メッセージ、コミュニティ、ウォール
+ajustes-pie = Brota { $texto }（ベータ版）。メイン版は引き続き 3.8 です。
+proximamente = 近日公開
+
+## 通知とエラー
+copia-guardada = コピーを保存しました: { $texto }
+historial-borrado = 履歴を削除しました。今日のコピーが「copias」フォルダにあります。
+err-carpeta = データフォルダを開けません: { $texto }
+err-leer = datos.json を読めませんでした（{ $texto }）。壊れていた場合は、.roto の拡張子でコピーを残しました。
+err-otra-ventana = 別の Brota ウィンドウが同時に保存しました。もう一度お試しください。
+err-guardar = 保存できませんでした: { $texto }
+err-copiar = データをコピーできませんでした: { $texto }
+err-ytdlp = Brota の隣に yt-dlp が見つかりません（{ $texto }）。
+err-youtube = YouTube から応答がありません。しばらくしてからお試しください。
+err-respuesta = yt-dlp の応答を理解できませんでした。
