@@ -223,7 +223,7 @@ mod pruebas {
                 if base[k].contains("texto") {
                     assert!(t.contains("DATO"), "{cod}: «{k}» no muestra el dato: {t}");
                 }
-                if t == es && !iguales_permitidos.contains(&k.as_str()) && es.chars().filter(|c| c.is_alphabetic()).count() > 4 {
+                if t == es && !iguales_permitidos.contains(&k.as_str()) && es.replace("DATO", "").chars().filter(|c| c.is_alphabetic()).count() > 4 {
                     panic!("{cod}: «{k}» sigue igual que en español: {t}");
                 }
             }
