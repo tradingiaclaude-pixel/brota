@@ -20,6 +20,9 @@ adb shell pidof $PK >/dev/null && echo "la app sigue viva" || { echo "la app NO 
 adb shell dumpsys meminfo $PK | grep -E 'TOTAL PSS|TOTAL:' | head -2
 echo "tiempos: ${tiempos[*]}"
 sorted=($(printf '%s\n' "${tiempos[@]}" | sort -n)); echo "mediana: ${sorted[2]} ms"
-adb logcat -d | grep -E 'FATAL|AndroidRuntime|panicked' | head -5 && { echo "hay fallos en el registro"; exit 1; }
-adb shell "run-as $PK cat files/Brota/prueba-resultado.txt" | tr -d '\r' | grep -q '^ok historial=' || { echo "la app no ha leido los datos"; exit 1; }
+if adb logcat -d | grep -E 'FATAL EXCEPTION|AndroidRuntime|panicked' | head -5 | grep .; then echo "hay fallos en el registro"; exit 1; fi
+ESPERADO=$(python3 -c "import json,sys;d=json.load(open(sys.argv[1]+'/datos.json'));print('historial=%d liked=%d' % (len(d['history']), len(d['liked'])))" "$DATOS")
+LEIDO=$(adb shell "run-as $PK cat files/Brota/prueba-resultado.txt" | tr -d '\r')
+echo "esperado: $ESPERADO  leido: $LEIDO"
+case "$LEIDO" in "ok $ESPERADO "*) ;; *) echo "la app no ha leido los datos como son"; exit 1;; esac
 echo "OK"
