@@ -79,8 +79,12 @@ pub fn descargar_http(url: &str, tope: usize) -> Result<Vec<u8>, String> {
     Ok(v)
 }
 
+static BAJANDO: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// Baja la version fijada, comprueba la huella y la guarda. `descargar` se inyecta (en las pruebas no hay red).
 pub fn bajar(datos: &Path, windows: bool, descargar: impl Fn(&str, usize) -> Result<Vec<u8>, String>) -> Result<PathBuf, String> {
+    // una bajada a la vez, y cada una con su archivo temporal: dos a la vez no publican un binario a medias
+    let _g = BAJANDO.lock().unwrap_or_else(|x| x.into_inner());
     let b = binario(windows);
     let destino = ruta_local(datos, windows);
     let bytes = descargar(&url(&b), TOPE)?;
@@ -89,14 +93,21 @@ pub fn bajar(datos: &Path, windows: bool, descargar: impl Fn(&str, usize) -> Res
     }
     let carpeta = destino.parent().ok_or("sin carpeta")?;
     std::fs::create_dir_all(carpeta).map_err(|e| e.to_string())?;
-    let tmp = carpeta.join(format!("{}.tmp", b.guardado));
-    std::fs::write(&tmp, &bytes).map_err(|e| e.to_string())?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
+    let unico = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    let tmp = carpeta.join(format!("{}.{}-{unico}.tmp", b.guardado, std::process::id()));
+    let publicar = || -> Result<(), String> {
+        std::fs::write(&tmp, &bytes).map_err(|e| e.to_string())?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
+        }
+        std::fs::rename(&tmp, &destino).map_err(|e| e.to_string())
+    };
+    if let Err(m) = publicar() {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(m);
     }
-    std::fs::rename(&tmp, &destino).map_err(|e| e.to_string())?;
     Ok(destino)
 }
 

@@ -22,6 +22,8 @@ use std::sync::Mutex;
 /// Un candado para los JSON de cuentas (como `DB_LOCK`) y otro para la auditoria (como `AUD_LOCK`).
 static CERROJO: Mutex<()> = Mutex::new(());
 static CERROJO_AUD: Mutex<()> = Mutex::new(());
+/// Un candado para crear la clave de firma: dos peticiones a la vez no inventan dos claves.
+static CERROJO_CLAVE: Mutex<()> = Mutex::new(());
 
 pub const AUD_DIAS: i64 = 90;
 const AUD_EVENTOS: [&str; 5] = ["sesion_inicio", "sesion_fin", "login_fallido", "admin", "entrega_legal"];
@@ -106,7 +108,7 @@ pub fn limpiar_texto(s: &str, max: usize) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(max).collect()
 }
 
-fn ordenado(v: &Value) -> Value {
+pub(crate) fn ordenado(v: &Value) -> Value {
     match v {
         Value::Object(m) => {
             let mut claves: Vec<&String> = m.keys().collect();
@@ -122,7 +124,7 @@ fn ordenado(v: &Value) -> Value {
     }
 }
 
-fn hmac_hex(clave: &str, texto: &str) -> String {
+pub(crate) fn hmac_hex(clave: &str, texto: &str) -> String {
     let mut m = Hmac::<Sha256>::new_from_slice(clave.as_bytes()).expect("HMAC acepta cualquier largo de clave");
     m.update(texto.as_bytes());
     hex(&m.finalize().into_bytes())
@@ -130,6 +132,7 @@ fn hmac_hex(clave: &str, texto: &str) -> String {
 
 /// La clave secreta de este Brota (`clave.json`). Si ya existe no se toca; si falta, se crea.
 pub fn clave(d: &Datos) -> io::Result<String> {
+    let _g = CERROJO_CLAVE.lock().unwrap_or_else(|x| x.into_inner()); // leer, crear y guardar, de una vez
     let v = d.leer("clave.json", json!({}))?;
     if let Some(k) = v.get("k").and_then(|k| k.as_str()).filter(|k| !k.is_empty()) {
         return Ok(k.to_string());

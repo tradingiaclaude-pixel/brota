@@ -206,6 +206,9 @@ fn ytdlp_asegurado() -> std::path::PathBuf {
     if r.is_absolute() {
         return r;
     }
+    if !datos().map(|d| nucleo::utiles::ytdlp_descarga_permitida(&d)).unwrap_or(true) {
+        return r; // la persona apago la descarga de yt-dlp: no se baja nada
+    }
     let _g = DESCARGA.lock().unwrap_or_else(|e| e.into_inner());
     let r = ytdlp_ruta(); // otro hilo pudo bajarlo mientras esperaba
     if r.is_absolute() {
@@ -221,6 +224,9 @@ fn ytdlp_asegurado() -> std::path::PathBuf {
 fn asegurar_ytdlp() {
     std::thread::spawn(|| {
         let Ok(d) = datos() else { return };
+        if !nucleo::utiles::ytdlp_descarga_permitida(&d) {
+            return; // apagado en Ajustes (ytdlp_ok: false), igual que la 3.8
+        }
         let junto = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.to_path_buf()));
         if nucleo::ytdlp::buscar(junto.as_deref(), &d.raiz, cfg!(windows), |p| p.exists()).is_none() {
             let _ = nucleo::ytdlp::bajar(&d.raiz, cfg!(windows), nucleo::ytdlp::descargar_http);
