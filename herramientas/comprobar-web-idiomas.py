@@ -20,6 +20,9 @@ for k in sorted(usados):
 for k in ["titulo", "descripcion", "og-descripcion", "selector-beta", "para", "resta", "nota-1", "nota-2", "nota-3"] + [f"mot-{i}" for i in range(1, 7)]:
     if k not in claves: fallos.append(f"falta {k}")
 if re.search(r'class="(?:[^"]*\s)?(es|en)(?:\s[^"]*)?"', s): fallos.append('quedan clases class="es"/class="en"')
+# el texto fijo del HTML (lo que ven buscadores y quien no tiene JS) debe ser el del diccionario es
+for k, t in re.findall(r'<span[^>]*data-t="(s\d+)"[^>]*>([^<]*)</span>', s):
+    if k in claves and t != T["es"][k]: fallos.append(f"HTML estatico de {k} distinto del diccionario es")
 if "data-i=\"s" in s: fallos.append("queda data-i=\"s…\" (choca con los botones de capturas)")
 if '3.7' in T["es"].get("s043", ""): fallos.append("s043 dice 3.7")
 js = "//" + s.split("<script>\n// Idioma")[1].split("</script>")[0]
