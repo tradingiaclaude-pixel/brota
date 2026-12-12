@@ -5,7 +5,9 @@ use crate::cuentas::{self, Error, LimiteNuevos};
 use crate::datos::Datos;
 use crate::{google, medios};
 use serde_json::{json, Value};
-use std::io::Read;
+use std::collections::HashMap;
+use std::io::{Read, Write};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -24,6 +26,10 @@ pub struct Peticion {
 }
 
 impl Peticion {
+    #[cfg(test)]
+    fn clone_para_prueba(&self) -> Peticion {
+        Peticion { metodo: self.metodo.clone(), ruta: self.ruta.clone(), cabeceras: self.cabeceras.clone(), cuerpo: self.cuerpo.clone(), ip: self.ip.clone(), puerto: self.puerto }
+    }
     fn cab(&self, nombre: &str) -> Option<&str> {
         self.cabeceras.iter().find(|(k, _)| k.eq_ignore_ascii_case(nombre)).map(|(_, v)| v.as_str())
     }
@@ -34,14 +40,16 @@ pub struct Respuesta {
     pub tipo: &'static str,
     pub cuerpo: Vec<u8>,
     pub cookie: Option<String>,
+    /// Cabeceras propias de esta respuesta (ETag, Content-Encoding...).
+    pub extra: Vec<(&'static str, String)>,
 }
 
 fn vacio(codigo: u16) -> Respuesta {
-    Respuesta { codigo, tipo: "text/plain; charset=utf-8", cuerpo: Vec::new(), cookie: None }
+    Respuesta { codigo, tipo: "text/plain; charset=utf-8", cuerpo: Vec::new(), cookie: None, extra: Vec::new() }
 }
 
 fn json_con(codigo: u16, v: &Value, cookie: Option<String>) -> Respuesta {
-    Respuesta { codigo, tipo: "application/json", cuerpo: serde_json::to_vec(v).unwrap_or_default(), cookie }
+    Respuesta { codigo, tipo: "application/json", cuerpo: serde_json::to_vec(v).unwrap_or_default(), cookie, extra: Vec::new() }
 }
 
 /// Pregunta a Google por un token de «Iniciar sesion con Google»: 400 y similares = falso; sin red = aviso aparte.
@@ -63,11 +71,86 @@ pub struct Estado {
     pub lan_ip: Option<String>,
     pub limite: Mutex<LimiteNuevos>,
     pub consultar: ConsultaGoogle,
+    /// Carpeta con `index.html`, `hoja.png`, `logo.svg`, `manifest.json` e `inter.woff2` (lo unico que se sirve como archivo).
+    pub carpeta_web: Option<PathBuf>,
+    golpes: Mutex<HashMap<String, Vec<i64>>>,
+    pagina: Mutex<Option<Pagina>>,
+}
+
+/// `index.html` ya leida: el archivo, su version comprimida y su ETag; se rehace sola si el archivo cambia.
+struct Pagina {
+    cambio: std::time::SystemTime,
+    crudo: Arc<Vec<u8>>,
+    gz: Arc<Vec<u8>>,
+    etag: String,
+}
+
+/// Lo unico que se sirve como archivo (nunca los datos): ruta -> (nombre del archivo, tipo).
+const ESTATICOS: [(&str, &str, &str); 6] = [
+    ("/", "index.html", "text/html; charset=utf-8"),
+    ("/index.html", "index.html", "text/html; charset=utf-8"),
+    ("/hoja.png", "hoja.png", "image/png"),
+    ("/logo.svg", "logo.svg", "image/svg+xml"),
+    ("/manifest.json", "manifest.json", "application/json"),
+    ("/inter.woff2", "inter.woff2", "font/woff2"),
+];
+
+/// La direccion de este ordenador en la red de casa (conectar un socket UDP no envia nada).
+pub fn ip_de_red() -> Option<String> {
+    let s = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    s.connect("10.255.255.255:1").ok()?;
+    let ip = s.local_addr().ok()?.ip();
+    if ip.is_unspecified() || ip.is_loopback() { None } else { Some(ip.to_string()) }
 }
 
 impl Estado {
     pub fn nuevo(datos: Datos, version: &str) -> Estado {
-        Estado { datos, version: version.to_string(), lan_ip: None, limite: Mutex::new(LimiteNuevos::default()), consultar: Box::new(consultar_google_real) }
+        Estado { datos, version: version.to_string(), lan_ip: None, limite: Mutex::new(LimiteNuevos::default()), consultar: Box::new(consultar_google_real),
+                 carpeta_web: None, golpes: Mutex::new(HashMap::new()), pagina: Mutex::new(None) }
+    }
+
+    /// Dice dónde están los archivos de la web.
+    pub fn con_web(mut self, carpeta: PathBuf) -> Estado {
+        self.carpeta_web = Some(carpeta);
+        self
+    }
+
+    /// Averigua la direccion de red de este ordenador para aceptar `Host: 192.168.x.x:puerto`.
+    pub fn con_red(mut self) -> Estado {
+        self.lan_ip = ip_de_red();
+        self
+    }
+
+    /// Tope por invitado y minuto (como `guest_cupo` de Python): `false` = se pasó, contestar 429.
+    fn cupo(&self, ip: &str, tope: usize, ahora_ms: i64) -> bool {
+        let mut g = self.golpes.lock().unwrap_or_else(|x| x.into_inner());
+        let mut h: Vec<i64> = g.get(ip).map(|v| v.iter().copied().filter(|t| ahora_ms - t < 60_000).collect()).unwrap_or_default();
+        if h.len() >= tope {
+            g.insert(ip.to_string(), h);
+            return false;
+        }
+        h.push(ahora_ms);
+        g.insert(ip.to_string(), h);
+        if g.len() > 2000 { // no crece sin fin
+            g.retain(|_, v| v.last().is_some_and(|t| ahora_ms - t < 60_000));
+        }
+        true
+    }
+
+    /// `index.html` con su ETag y comprimida en gzip, releida solo si el archivo cambia.
+    fn pagina(&self) -> Option<(Arc<Vec<u8>>, Arc<Vec<u8>>, String)> {
+        let ruta = self.carpeta_web.as_ref()?.join("index.html");
+        let cambio = std::fs::metadata(&ruta).ok()?.modified().ok()?;
+        let mut c = self.pagina.lock().unwrap_or_else(|x| x.into_inner());
+        if c.as_ref().map_or(true, |p| p.cambio != cambio) {
+            let crudo = std::fs::read(&ruta).ok()?;
+            let mut z = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::new(6));
+            z.write_all(&crudo).ok()?;
+            let gz = z.finish().ok()?;
+            let hex: String = { use sha2::{Digest, Sha256}; Sha256::digest(&crudo) }.iter().take(10).map(|b| format!("{b:02x}")).collect();
+            *c = Some(Pagina { cambio, crudo: Arc::new(crudo), gz: Arc::new(gz), etag: format!("\"{hex}\"") });
+        }
+        c.as_ref().map(|p| (p.crudo.clone(), p.gz.clone(), p.etag.clone()))
     }
 
     fn cfg(&self) -> Value {
@@ -117,8 +200,19 @@ fn ruta_sola(p: &Peticion) -> &str {
 /// El corazon del servidor: una peticion entra, una respuesta sale. `ahora_ms` se pasa de fuera para poder probar el tiempo.
 pub fn responder(e: &Estado, p: &Peticion, ahora_ms: i64) -> Respuesta {
     let ruta = ruta_sola(p);
+    if matches!(p.metodo.as_str(), "GET" | "HEAD") {
+        if let Some((_, nombre, tipo)) = ESTATICOS.iter().find(|(r, _, _)| *r == ruta) {
+            return estatico(e, p, nombre, tipo);
+        }
+    }
     if !ruta.starts_with("/api/") {
         return vacio(404);
+    }
+    if p.metodo == "GET" && matches!(ruta, "/api/search" | "/api/video" | "/api/stream") && e.invitado(p) {
+        // lo que va a YouTube: tope por invitado
+        if !e.cupo(&p.ip, if ruta == "/api/stream" { 300 } else { 40 }, ahora_ms) {
+            return vacio(429);
+        }
     }
     if !e.host_ok(p) {
         return vacio(403);
@@ -128,6 +222,29 @@ pub fn responder(e: &Estado, p: &Peticion, ahora_ms: i64) -> Respuesta {
         ("POST", "/api/login" | "/api/perfil" | "/api/logout") => post(e, p, ruta, ahora_ms),
         ("GET" | "POST", _) => vacio(404),
         _ => vacio(405),
+    }
+}
+
+/// Un archivo de la lista de `ESTATICOS`. La pagina va con ETag (304 si no cambió) y en gzip si el navegador lo acepta.
+fn estatico(e: &Estado, p: &Peticion, nombre: &str, tipo: &'static str) -> Respuesta {
+    let cabeza = p.metodo == "HEAD";
+    if nombre == "index.html" {
+        let Some((crudo, gz, etag)) = e.pagina() else { return vacio(404) };
+        if p.cab("if-none-match") == Some(etag.as_str()) {
+            return Respuesta { codigo: 304, extra: vec![("ETag", etag)], ..vacio(304) };
+        }
+        let usar = p.cab("accept-encoding").unwrap_or("").to_lowercase().contains("gzip");
+        let mut extra = vec![("ETag", etag), ("Vary", "Accept-Encoding".to_string())];
+        if usar {
+            extra.push(("Content-Encoding", "gzip".to_string()));
+        }
+        let cuerpo = if cabeza { Vec::new() } else if usar { gz.to_vec() } else { crudo.to_vec() };
+        return Respuesta { codigo: 200, tipo, cuerpo, cookie: None, extra };
+    }
+    let Some(carpeta) = e.carpeta_web.as_ref() else { return vacio(404) };
+    match std::fs::read(carpeta.join(nombre)) {
+        Ok(b) => Respuesta { codigo: 200, tipo, cuerpo: if cabeza { Vec::new() } else { b }, cookie: None, extra: Vec::new() },
+        Err(_) => vacio(404),
     }
 }
 
@@ -281,6 +398,9 @@ fn atender(e: &Estado, mut rq: tiny_http::Request, puerto: u16) {
     let r = if largo > MAX_CUERPO { vacio(413) } else { responder(e, &p, ahora_ms()) };
     let mut resp = tiny_http::Response::from_data(r.cuerpo).with_status_code(r.codigo);
     resp.add_header(cabecera("Content-Type", r.tipo));
+    for (k, v) in &r.extra {
+        resp.add_header(cabecera(k, v));
+    }
     resp.add_header(cabecera("Cache-Control", "no-cache")); // que el navegador coja siempre la ultima version
     resp.add_header(cabecera("X-Content-Type-Options", "nosniff"));
     resp.add_header(cabecera("Content-Security-Policy", "frame-ancestors 'self'"));
@@ -446,5 +566,89 @@ mod pruebas {
         let m = ureq::post(&format!("http://127.0.0.1:{}/api/perfil", s.puerto)).set("Content-Type", "application/json").send_string(r#"{"name":"Ana"}"#).unwrap();
         assert!(m.header("Set-Cookie").unwrap().starts_with("brota="));
         s.parar();
+    }
+
+    fn con_web(texto: &str) -> (tempfile::TempDir, tempfile::TempDir, Estado) {
+        let (t, e) = estado(sin_google());
+        let w = tempfile::tempdir().unwrap();
+        std::fs::write(w.path().join("index.html"), texto).unwrap();
+        std::fs::write(w.path().join("logo.svg"), "<svg/>").unwrap();
+        std::fs::write(w.path().join("secreto.txt"), "no").unwrap();
+        let e = e.con_web(w.path().to_path_buf());
+        (t, w, e)
+    }
+
+    #[test]
+    fn sirve_la_pagina_y_los_archivos_de_la_lista() {
+        let (_t, _w, e) = con_web("<html>hola</html>");
+        for ruta in ["/", "/index.html"] {
+            let r = responder(&e, &pet("GET", ruta, "", None), 0);
+            assert_eq!((r.codigo, r.tipo), (200, "text/html; charset=utf-8"));
+            assert_eq!(r.cuerpo, b"<html>hola</html>");
+        }
+        let r = responder(&e, &pet("GET", "/logo.svg", "", None), 0);
+        assert_eq!((r.codigo, r.tipo), (200, "image/svg+xml"));
+        // lo que existe en la carpeta pero no esta en la lista, no se sirve; ni subir de carpeta
+        for ruta in ["/secreto.txt", "/../config.json", "/hoja.png", "/api"] {
+            assert_eq!(responder(&e, &pet("GET", ruta, "", None), 0).codigo, 404, "{ruta}");
+        }
+        let h = responder(&e, &pet("HEAD", "/", "", None), 0);
+        assert_eq!(h.codigo, 200);
+        assert!(h.cuerpo.is_empty());
+    }
+
+    #[test]
+    fn la_pagina_va_en_gzip_y_con_etag() {
+        let (_t, _w, e) = con_web(&"<p>hola</p>".repeat(200));
+        let mut p = pet("GET", "/", "", None);
+        let r = responder(&e, &p, 0);
+        let etag = r.extra.iter().find(|(k, _)| *k == "ETag").unwrap().1.clone();
+        assert!(!r.extra.iter().any(|(k, _)| *k == "Content-Encoding"));
+        p.cabeceras.push(("Accept-Encoding".into(), "gzip, deflate".into()));
+        let z = responder(&e, &p, 0);
+        assert!(z.extra.iter().any(|(k, v)| *k == "Content-Encoding" && v == "gzip"));
+        assert!(z.cuerpo.len() < r.cuerpo.len());
+        let mut sin = Vec::new();
+        flate2::read::GzDecoder::new(&z.cuerpo[..]).read_to_end(&mut sin).unwrap();
+        assert_eq!(sin, r.cuerpo);
+        p.cabeceras.push(("If-None-Match".into(), etag));
+        assert_eq!(responder(&e, &p, 0).codigo, 304);
+    }
+
+    #[test]
+    fn un_invitado_tiene_tope_por_minuto() {
+        let (_t, e) = estado(sin_google());
+        let mut ajeno = pet("GET", "/api/search?q=a", "", None);
+        ajeno.ip = "192.168.1.50".into();
+        ajeno.cabeceras[0].1 = "127.0.0.1:8092".into();
+        for i in 0..40 {
+            assert_ne!(responder(&e, &ajeno, i).codigo, 429, "peticion {i}");
+        }
+        assert_eq!(responder(&e, &ajeno, 41).codigo, 429);
+        // otro invitado no se ve afectado, y pasado el minuto se libera
+        let mut otro = ajeno.clone_para_prueba();
+        otro.ip = "192.168.1.51".into();
+        assert_ne!(responder(&e, &otro, 42).codigo, 429);
+        assert_ne!(responder(&e, &ajeno, 61_000).codigo, 429);
+        // el dueño, desde su ordenador, no tiene tope
+        let propio = pet("GET", "/api/search?q=a", "", None);
+        for i in 0..100 {
+            assert_ne!(responder(&e, &propio, i).codigo, 429);
+        }
+    }
+
+    #[test]
+    fn host_de_la_red_de_casa() {
+        let (_t, mut e) = estado(sin_google());
+        let mut p = pet("GET", "/api/config", "", None);
+        p.ip = "192.168.1.50".into();
+        p.cabeceras[0].1 = "192.168.1.20:8092".into();
+        assert_eq!(responder(&e, &p, 0).codigo, 403); // sin conocer la direccion de red, se rechaza
+        e.lan_ip = Some("192.168.1.20".into());
+        let r = responder(&e, &p, 0);
+        assert_eq!(r.codigo, 200);
+        assert_eq!(cuerpo(&r)["guest"], true); // y entra como invitado
+        p.cabeceras[0].1 = "192.168.1.99:8092".into(); // otra direccion distinta: no
+        assert_eq!(responder(&e, &p, 0).codigo, 403);
     }
 }
