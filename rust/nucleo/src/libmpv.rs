@@ -32,7 +32,7 @@ pub fn extraer_dll(archivo_7z: &[u8], destino: &Path) -> Result<(), String> {
     std::fs::create_dir_all(carpeta).map_err(|e| e.to_string())?;
     let tmp = carpeta.join(format!("{NOMBRE_DLL}.tmp"));
     let mut hallada = false;
-    let mut lector = sevenz_rust::SevenZReader::new(std::io::Cursor::new(archivo_7z), archivo_7z.len() as u64, sevenz_rust::Password::empty())
+    let mut lector = sevenz_rust2::ArchiveReader::new(std::io::Cursor::new(archivo_7z), sevenz_rust2::Password::empty())
         .map_err(|e| e.to_string())?;
     lector
         .for_each_entries(|entrada, datos| {
