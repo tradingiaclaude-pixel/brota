@@ -85,7 +85,7 @@ fn en_texto(v: &[Value]) -> Vec<String> {
 }
 
 /// Quien eres (y se apunta que se te ha visto: «en linea»).
-fn yo(e: &Estado, p: &Peticion, ahora_ms: i64) -> Result<Option<Value>, Error> {
+pub(crate) fn yo(e: &Estado, p: &Peticion, ahora_ms: i64) -> Result<Option<Value>, Error> {
     let tk = token(p);
     let u = cuentas::quien(&e.datos, tk.as_deref())?;
     if let Some(sub) = u.as_ref().and_then(|u| u.get("sub")).and_then(|s| s.as_str()) {
@@ -121,7 +121,7 @@ fn borrar_media(d: &Datos, nombre: &str) {
 }
 
 /// `int(x or 0)` de Python.
-fn entero(v: Option<&Value>) -> Result<i64, Error> {
+pub(crate) fn entero(v: Option<&Value>) -> Result<i64, Error> {
     if !verdad(v) {
         return Ok(0);
     }

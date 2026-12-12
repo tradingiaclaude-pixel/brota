@@ -5,6 +5,7 @@
 //! Diferencias a proposito: la cache de imagenes usa sha256 en vez de sha1 (es solo una cache, se rehace sola);
 //! las preguntas del curso reparten las opciones con un azar propio (fijo para cada video), no el de Python;
 //! las tildes se quitan con una tabla de letras latinas (sin libreria de normalizacion Unicode).
+use crate::canales;
 use crate::cuentas::{self, sha256_hex, Error};
 use crate::servidor::{json_con, same_site, token, vacio, Estado, Peticion, Respuesta};
 use crate::web::*;
@@ -635,7 +636,7 @@ pub(crate) fn r_img(e: &Estado, p: &Peticion) -> Result<Respuesta, Error> {
     }
     let yo = cuentas::quien(&e.datos, token(p).as_deref())?;
     let cuerpo = imagen(e, u, !e.invitado(p) || yo.is_some()).map_err(error_de)?;
-    Ok(Respuesta { codigo: 200, tipo: "image/jpeg", cuerpo, cookie: None, extra: vec![("Cache-Control", "max-age=604800".to_string())] })
+    Ok(Respuesta { codigo: 200, tipo: "image/jpeg", cuerpo, cookie: None, extra: vec![("Cache-Control", "max-age=604800".to_string())], archivo: None })
 }
 
 pub(crate) fn r_channel(e: &Estado, p: &Peticion, ahora_ms: i64) -> Result<Respuesta, Error> {
@@ -664,6 +665,17 @@ pub(crate) fn r_canal(e: &Estado, p: &Peticion) -> Result<Respuesta, Error> {
     }
     if (q.contains_key("empezar") || q.contains_key("repos")) && !same_site(p) {
         return Ok(vacio(403)); // otra web no puede lanzar analisis contra YouTube desde tu navegador
+    }
+    if q.contains_key("empezar") && !e.invitado(p) {
+        let tanda = match q.get("max") {
+            None => canales::TANDA,
+            Some(m) if !m.is_empty() && m.bytes().all(|b| b.is_ascii_digit()) => (m.parse::<usize>().unwrap_or(usize::MAX)).clamp(1, canales::TANDA),
+            Some(_) => canales::TANDA,
+        };
+        canales::lanzar_analisis(e, cid, tanda);
+    }
+    if q.contains_key("repos") && !e.invitado(p) {
+        canales::repos_info(e, cid); // la explicacion de sus repositorios, para el prompt para Claude
     }
     if let Some(texto) = q.get("q") {
         return Ok(json_con(200, &buscar(e, cid, texto), None));
