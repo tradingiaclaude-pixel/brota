@@ -31,14 +31,25 @@ jobs:
         run: python herramientas/crear_datos_prueba.py "$RUNNER_TEMP/entrada"
       - name: "Cuentas: el servidor Python real crea perfiles y sesiones (datos de prueba)"
         run: python herramientas/cuentas_python.py preparar "$RUNNER_TEMP/cuentas-entrada"
-      - name: "Probar (cargo test), lee, guarda y compara byte a byte"
+      - uses: taiki-e/install-action@nextest
+      - name: "Probar (cargo nextest: el fallo primero; reintentos solo de lo que usa la red), lee, guarda y compara byte a byte"
         env:
           BROTA_PRUEBA_ENTRADA: ${{ runner.temp }}/entrada
           BROTA_PRUEBA_SALIDA: ${{ runner.temp }}/salida
           BROTA_CUENTAS_ENTRADA: ${{ runner.temp }}/cuentas-entrada
           BROTA_CUENTAS_SALIDA: ${{ runner.temp }}/cuentas-salida
-        run: cargo test -p nucleo
+        run: cargo nextest run -p nucleo --config-file .config/nextest.toml --no-tests=fail
       - name: Python lee lo que escribió Rust (mismo contenido y mismos bytes)
         run: python herramientas/comparar_json.py "$RUNNER_TEMP/entrada" "$RUNNER_TEMP/salida" --bytes
       - name: "Cuentas: Python comprueba lo que Rust continuo (auditoria firmada, sesiones, clave intacta)"
         run: python herramientas/cuentas_python.py comprobar "$RUNNER_TEMP/cuentas-entrada" "$RUNNER_TEMP/cuentas-salida"
+  deny:
+    # Avisos de seguridad, licencias y origen de las dependencias (cargo-deny). Sin permisos de escritura.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          manifest-path: rust/Cargo.toml
+          arguments: --config rust/deny.toml
+          command: check advisories licenses bans sources
