@@ -92,3 +92,6 @@ err-copiar = 无法复制你的数据：{ $texto }
 err-ytdlp = 在 Brota 旁边找不到 yt-dlp（{ $texto }）。
 err-youtube = YouTube 没有响应。请稍后再试。
 err-respuesta = 我无法理解 yt-dlp 的返回结果。
+exportar-subs = 导出订阅（CSV）
+subs-guardadas = 订阅已保存到：{ $texto }
+subs-ninguna = 你还没有订阅。

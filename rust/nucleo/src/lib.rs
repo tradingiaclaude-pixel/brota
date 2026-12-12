@@ -10,3 +10,4 @@ pub mod idiomas;
 pub mod jsonpy;
 pub mod medios;
 pub mod servidor;
+pub mod suscripciones;

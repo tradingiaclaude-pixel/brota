@@ -181,6 +181,7 @@ export component Main inherits Window {
     callback entrar-biblioteca();
     callback abrir-lista(int);
     callback descargar-datos();
+    callback exportar-subs();
     callback borrar-historial();
 
     property <length> margen: 32px;
@@ -335,6 +336,7 @@ export component Main inherits Window {
                         Boton { ancho: 240px; primario: true; texto: L.t(L.idioma, "descargar-datos"); pulsado => { root.descargar-datos(); } }
                         if !root.confirmar-borrar : Boton { ancho: 180px; texto: L.t(L.idioma, "borrar-historial"); color-texto: T.aviso; pulsado => { root.confirmar-borrar = true; } }
                     }
+                    Boton { ancho: 300px; texto: L.t(L.idioma, "exportar-subs"); pulsado => { root.exportar-subs(); } }
                     if root.confirmar-borrar : Text { text: L.t(L.idioma, "borrar-confirmar"); font-size: 17px; color: T.aviso; wrap: word-wrap; }
                     if root.confirmar-borrar : HorizontalLayout {
                         height: 40px; spacing: 12px; alignment: start;

@@ -92,3 +92,6 @@ err-copiar = データをコピーできませんでした: { $texto }
 err-ytdlp = Brota の隣に yt-dlp が見つかりません（{ $texto }）。
 err-youtube = YouTube から応答がありません。しばらくしてからお試しください。
 err-respuesta = yt-dlp の応答を理解できませんでした。
+exportar-subs = 登録チャンネルをエクスポート（CSV）
+subs-guardadas = 登録チャンネルを保存しました: { $texto }
+subs-ninguna = 登録チャンネルはまだありません。

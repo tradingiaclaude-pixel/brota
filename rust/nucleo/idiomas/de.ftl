@@ -96,3 +96,6 @@ err-copiar = Ich konnte deine Daten nicht kopieren: { $texto }
 err-ytdlp = Ich finde yt-dlp nicht neben Brota ({ $texto }).
 err-youtube = YouTube hat nicht geantwortet. Bitte versuch es gleich noch einmal.
 err-respuesta = Ich habe die Antwort von yt-dlp nicht verstanden.
+exportar-subs = Abos exportieren (CSV)
+subs-guardadas = Abos gespeichert in: { $texto }
+subs-ninguna = Du hast noch keine Abos.
