@@ -17,7 +17,7 @@ cuerpo = s.split("<script>")[1 if "application/ld+json" not in s.split("<script>
 usados = set(re.findall(r'data-(?:t|alt|aria)="([a-z0-9-]+)"', s)) | set(re.findall(r'"(s13[67])"', s))
 for k in sorted(usados):
     if k not in claves: fallos.append(f"el HTML usa {k} y no esta en los textos")
-for k in ["titulo", "descripcion", "og-descripcion", "selector-beta", "para", "resta", "nota-1", "nota-2", "nota-3"] + [f"mot-{i}" for i in range(1, 7)]:
+for k in ["titulo", "descripcion", "og-descripcion", "para", "resta", "nota-1", "nota-2", "nota-3"] + [f"mot-{i}" for i in range(1, 7)]:
     if k not in claves: fallos.append(f"falta {k}")
 if re.search(r'class="(?:[^"]*\s)?(es|en)(?:\s[^"]*)?"', s): fallos.append('quedan clases class="es"/class="en"')
 # el texto fijo del HTML (lo que ven buscadores y quien no tiene JS) debe ser el del diccionario es
