@@ -12,6 +12,7 @@ pub mod instalar;
 pub mod jsonpy;
 pub mod lectura;
 pub mod medios;
+pub mod libmpv;
 pub mod motor;
 pub mod servidor;
 pub mod canales;
