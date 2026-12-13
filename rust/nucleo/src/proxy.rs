@@ -24,7 +24,7 @@ const MAX_RENOVACIONES: u32 = 3;
 
 /// Da una direccion nueva para la misma pista (vuelve a preguntar a yt-dlp). `None` = no se pudo.
 pub type Renovar = Arc<dyn Fn() -> Option<String> + Send + Sync>;
-/// Decide si una direccion de salida esta permitida.
+/// Excepcion SOLO para pruebas (YouTube simulado en 127.0.0.1). En produccion siempre dice que no.
 pub type Permiso = Arc<dyn Fn(&str) -> bool + Send + Sync>;
 
 /// Solo `https://<algo>.googlevideo.com/...` o `youtube.com`: sin usuario, sin puerto, sin trucos.
@@ -64,6 +64,11 @@ struct Trozo {
     tipo: String,
 }
 
+/// Regla unica de salida: la lista de hosts de YouTube, mas la excepcion de pruebas.
+fn saliente_ok(url: &str, excepcion: &Permiso) -> bool {
+    host_permitido(url) || excepcion(url)
+}
+
 fn cabecera(k: &str, v: &str) -> tiny_http::Header {
     tiny_http::Header::from_bytes(k.as_bytes(), v.as_bytes()).unwrap_or_else(|_| tiny_http::Header::from_bytes(&b"X-Brota"[..], &b"1"[..]).unwrap())
 }
@@ -79,6 +84,9 @@ fn pedir(url: &str, a: u64, b: u64) -> Result<Trozo, u16> {
         return Err(502);
     }
     let total = r.header("Content-Range").and_then(|h| h.rsplit('/').next()).and_then(|t| t.trim().parse::<u64>().ok()).ok_or(502u16)?;
+    if total == 0 || a >= total {
+        return Err(502);
+    }
     let tipo = r.header("Content-Type").unwrap_or("application/octet-stream").to_string();
     let mut datos = Vec::new();
     r.into_reader().take(b - a + 1).read_to_end(&mut datos).map_err(|_| 0u16)?;
@@ -91,7 +99,7 @@ fn pedir(url: &str, a: u64, b: u64) -> Result<Trozo, u16> {
 /// Pide un trozo; si la direccion caduco (403), pide una nueva (con tope) y lo intenta otra vez.
 fn traer(tabla: &Tabla, permiso: &Permiso, token: &str, a: u64, b: u64) -> Result<Trozo, u16> {
     let url = tabla.lock().unwrap_or_else(|e| e.into_inner()).get(token).map(|e| e.url.clone()).ok_or(404u16)?;
-    if !permiso(&url) {
+    if !saliente_ok(&url, permiso) {
         return Err(403);
     }
     match pedir(&url, a, b) {
@@ -106,7 +114,7 @@ fn traer(tabla: &Tabla, permiso: &Permiso, token: &str, a: u64, b: u64) -> Resul
                 e.renovar.clone()
             };
             let nueva = renovar.and_then(|f| f()).ok_or(403u16)?;
-            if !permiso(&nueva) {
+            if !saliente_ok(&nueva, permiso) {
                 return Err(403);
             }
             if let Some(e) = tabla.lock().unwrap_or_else(|e| e.into_inner()).get_mut(token) {
@@ -193,7 +201,7 @@ fn atender(rq: tiny_http::Request, puerto: u16, tabla: Tabla, permiso: Permiso) 
             None => return contestar(rq, 416),
         },
     };
-    let tope = b.map_or(a + TROZO - 1, |b| b.min(a + TROZO - 1));
+    let tope = if es_head { a } else { b.map_or(a + TROZO - 1, |b| b.min(a + TROZO - 1)) };
     let primero = match traer(&tabla, &permiso, &token, a, tope) {
         Ok(t) => t,
         Err(404) => return contestar(rq, 404),
@@ -212,18 +220,28 @@ fn atender(rq: tiny_http::Request, puerto: u16, tabla: Tabla, permiso: Permiso) 
     } else {
         200
     };
+    if es_head {
+        let mut r = tiny_http::Response::new(tiny_http::StatusCode(codigo), cabs, std::io::empty(), Some(0), None);
+        r.add_header(cabecera("Content-Length", &largo.to_string()));
+        let _ = rq.respond(r);
+        return;
+    }
     let mut corrido = Corrido { tabla, permiso, token, pos: a, fin, actual: Vec::new(), desde: 0 };
     // el primer trozo ya esta pedido: se recorta a lo que cubre el rango
     let sirve = primero.datos.len().min(largo as usize);
     corrido.actual = primero.datos[..sirve].to_vec();
     corrido.pos = a + sirve as u64;
     let _ = rq.respond(tiny_http::Response::new(tiny_http::StatusCode(codigo), cabs, corrido, Some(largo as usize), None));
-    let _ = es_head;
 }
 
 impl Proxy {
-    /// Arranca el proxy en `127.0.0.1` con un puerto libre. `permiso` decide a que direcciones se puede salir.
-    pub fn arrancar(permiso: Permiso) -> std::io::Result<Proxy> {
+    /// Arranca el proxy en `127.0.0.1` con un puerto libre. Solo sale a los hosts de `host_permitido`.
+    pub fn arrancar() -> std::io::Result<Proxy> {
+        Self::arrancar_con(Arc::new(|_| false))
+    }
+
+    /// Como `arrancar`, con una excepcion extra (solo la usan las pruebas).
+    fn arrancar_con(permiso: Permiso) -> std::io::Result<Proxy> {
         let srv = Arc::new(tiny_http::Server::http("127.0.0.1:0").map_err(|e| std::io::Error::new(std::io::ErrorKind::AddrInUse, e.to_string()))?);
         let puerto = srv.server_addr().to_ip().map(|a| a.port()).ok_or_else(|| std::io::Error::other("sin puerto"))?;
         let tabla: Tabla = Arc::new(Mutex::new(HashMap::new()));
@@ -252,7 +270,7 @@ impl Proxy {
 
     /// Da la direccion local con la que el motor pide esta pista. `renovar` vuelve a sacar la direccion de YouTube si caduca.
     pub fn registrar(&self, url: &str, renovar: Option<Renovar>) -> Result<String, String> {
-        if !(self.permiso)(url) {
+        if !saliente_ok(url, &self.permiso) {
             return Err("direccion no permitida".into());
         }
         let mut b = [0u8; 12];
@@ -355,6 +373,70 @@ mod tests {
     }
 
     #[test]
+    fn el_modulo_aplica_la_lista_de_hosts_aunque_la_excepcion_diga_si() {
+        let p = Proxy::arrancar_con(Arc::new(|_| true)).unwrap();
+        assert!(p.registrar("https://evil.com/x", None).is_ok(), "la excepcion de pruebas deja pasar");
+        let p = Proxy::arrancar().unwrap();
+        assert!(p.registrar("https://evil.com/x", None).is_err());
+        assert!(p.registrar("http://127.0.0.1:1/x", None).is_err());
+    }
+
+    #[test]
+    fn una_renovacion_a_otro_host_se_rechaza() {
+        let f = falso();
+        let renovar: Renovar = Arc::new(|| Some("https://evil.com/x".to_string()));
+        let p = Proxy::arrancar_con(todo_permitido()).unwrap();
+        let u = p.registrar(&format!("http://127.0.0.1:{}/viejo", f.puerto), Some(renovar)).unwrap();
+        // evil.com no esta en la lista y la excepcion de pruebas solo deja 127.0.0.1
+        let (c, _, _) = pedir_al_proxy(&u, Some("bytes=0-9")).unwrap();
+        assert_eq!(c, 502);
+    }
+
+    #[test]
+    fn total_cero_o_rango_fuera_no_desborda() {
+        let srv = tiny_http::Server::http("127.0.0.1:0").unwrap();
+        let puerto = srv.server_addr().to_ip().unwrap().port();
+        std::thread::spawn(move || {
+            for rq in srv.incoming_requests() {
+                let r = tiny_http::Response::from_data(vec![1u8]).with_status_code(206).with_header(cabecera("Content-Range", "bytes 0-0/0"));
+                let _ = rq.respond(r);
+            }
+        });
+        let p = Proxy::arrancar_con(todo_permitido()).unwrap();
+        let u = p.registrar(&format!("http://127.0.0.1:{puerto}/x"), None).unwrap();
+        let (c, _, _) = pedir_al_proxy(&u, Some("bytes=0-")).unwrap();
+        assert_eq!(c, 502);
+    }
+
+    #[test]
+    fn head_no_baja_datos_y_dice_el_largo() {
+        let f = falso();
+        let p = Proxy::arrancar_con(todo_permitido()).unwrap();
+        let u = p.registrar(&format!("http://127.0.0.1:{}/ok", f.puerto), None).unwrap();
+        let antes = f.peticiones.load(Ordering::SeqCst);
+        let r = ureq::head(&u).set("Range", "bytes=0-").call().unwrap();
+        assert_eq!(r.status(), 206);
+        assert_eq!(r.header("Content-Range").unwrap(), format!("bytes 0-{}/{TOTAL}", TOTAL - 1));
+        assert_eq!(f.peticiones.load(Ordering::SeqCst), antes + 1);
+    }
+
+    #[test]
+    fn al_soltar_el_proxy_se_libera_el_puerto() {
+        let p = Proxy::arrancar().unwrap();
+        let puerto = p.puerto();
+        drop(p);
+        let mut libre = false;
+        for _ in 0..50 {
+            if std::net::TcpListener::bind(("127.0.0.1", puerto)).is_ok() {
+                libre = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        assert!(libre, "el puerto sigue ocupado");
+    }
+
+    #[test]
     fn rangos_bien_y_mal_formados() {
         assert_eq!(parse_rango("bytes=0-"), Some((0, None)));
         assert_eq!(parse_rango("bytes=5-9"), Some((5, Some(9))));
@@ -367,7 +449,7 @@ mod tests {
     #[test]
     fn rango_abierto_se_sirve_de_corrido_con_los_mismos_bytes() {
         let f = falso();
-        let p = Proxy::arrancar(todo_permitido()).unwrap();
+        let p = Proxy::arrancar_con(todo_permitido()).unwrap();
         let u = p.registrar(&format!("http://127.0.0.1:{}/ok", f.puerto), None).unwrap();
         let (c, v, cr) = pedir_al_proxy(&u, Some("bytes=1000000-")).unwrap();
         assert_eq!(c, 206);
@@ -379,7 +461,7 @@ mod tests {
     #[test]
     fn rango_cerrado_y_sin_rango() {
         let f = falso();
-        let p = Proxy::arrancar(todo_permitido()).unwrap();
+        let p = Proxy::arrancar_con(todo_permitido()).unwrap();
         let u = p.registrar(&format!("http://127.0.0.1:{}/ok", f.puerto), None).unwrap();
         let (c, v, _) = pedir_al_proxy(&u, Some("bytes=10-19")).unwrap();
         assert_eq!((c, v), (206, (10..20).map(byte).collect::<Vec<u8>>()));
@@ -392,7 +474,7 @@ mod tests {
     #[test]
     fn rechaza_host_raro_metodo_raro_y_token_desconocido() {
         let f = falso();
-        let p = Proxy::arrancar(todo_permitido()).unwrap();
+        let p = Proxy::arrancar_con(todo_permitido()).unwrap();
         let u = p.registrar(&format!("http://127.0.0.1:{}/ok", f.puerto), None).unwrap();
         let ruta = u.strip_prefix(&format!("http://127.0.0.1:{}", p.puerto())).unwrap().to_string();
         let crudo = |peticion: String| -> String {
@@ -412,7 +494,7 @@ mod tests {
 
     #[test]
     fn no_registra_direcciones_no_permitidas() {
-        let p = Proxy::arrancar(Arc::new(host_permitido)).unwrap();
+        let p = Proxy::arrancar().unwrap();
         assert!(p.registrar("https://evil.com/x", None).is_err());
         assert!(p.registrar("http://127.0.0.1:1/x", None).is_err());
         assert!(p.registrar("https://rr1.googlevideo.com/videoplayback", None).is_ok());
@@ -428,7 +510,7 @@ mod tests {
             l.fetch_add(1, Ordering::SeqCst);
             Some(nueva.clone())
         });
-        let p = Proxy::arrancar(todo_permitido()).unwrap();
+        let p = Proxy::arrancar_con(todo_permitido()).unwrap();
         let u = p.registrar(&format!("http://127.0.0.1:{}/viejo", f.puerto), Some(renovar)).unwrap();
         let (c, v, _) = pedir_al_proxy(&u, Some("bytes=0-99")).unwrap();
         assert_eq!((c, v.len()), (206, 100));
@@ -449,7 +531,7 @@ mod tests {
             l.fetch_add(1, Ordering::SeqCst);
             Some(v.clone())
         });
-        let p = Proxy::arrancar(todo_permitido()).unwrap();
+        let p = Proxy::arrancar_con(todo_permitido()).unwrap();
         let u = p.registrar(&viejo, Some(renovar)).unwrap();
         for _ in 0..6 {
             let (c, _, _) = pedir_al_proxy(&u, Some("bytes=0-9")).unwrap();
@@ -461,7 +543,7 @@ mod tests {
     #[test]
     fn hacia_fuera_no_salen_cookies_ni_datos() {
         let f = falso();
-        let p = Proxy::arrancar(todo_permitido()).unwrap();
+        let p = Proxy::arrancar_con(todo_permitido()).unwrap();
         let u = p.registrar(&format!("http://127.0.0.1:{}/ok", f.puerto), None).unwrap();
         let mut r = ureq::get(&u).set("Range", "bytes=0-9").set("Cookie", "sesion=secreta").set("Authorization", "Bearer x").set("Referer", "http://127.0.0.1/");
         r = r.timeout(Duration::from_secs(10));
