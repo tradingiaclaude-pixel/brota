@@ -151,7 +151,7 @@ export component Main inherits Window {
     in property <string> version;
     in property <string> carpeta;
     in property <string> error;
-    in property <string> aviso;
+    in-out property <string> aviso;
     in property <bool> cargando;
     in-out property <bool> confirmar-borrar;
     in-out property <bool> acerca; // panel «Acerca de» (atribución de Slint)
@@ -438,7 +438,7 @@ export component Main inherits Window {
         if root.error == "" && root.pantalla == 5 : Rectangle {
             Titulo { text: L.t(L.idioma, "ajustes-titulo"); }
             ScrollView {
-                y: 56px; height: parent.height - 56px; viewport-width: parent.width; viewport-y: -root.ajustes-y * 1px;
+                y: 56px; height: parent.height - 56px; viewport-width: parent.width; content-y: -root.ajustes-y * 1px;
                 VerticalLayout {
                     width: parent.width; spacing: 12px; alignment: start;
                     Boton { ancho: 200px; texto: L.t(L.idioma, "ajustes-acerca"); pulsado => { root.acerca = true; } }
