@@ -446,7 +446,6 @@ fn buscar_en_hilo(ui: &Main, cache: Cache, consulta: String, reciente: bool, des
     let w = ui.as_weak();
     std::thread::spawn(move || {
         let mut r = buscar_combinado(&consulta, reciente);
-        let con_resultados = matches!(&r, Ok(v) if !v.is_empty());
         if destino == 0 {
             let f = DURACION.load(Ordering::Relaxed);
             r = r.map(|v| por_duracion(v, f));
@@ -468,8 +467,8 @@ fn buscar_en_hilo(ui: &Main, cache: Cache, consulta: String, reciente: bool, des
                 Err(e) => u.set_aviso(e.into()),
             }
         });
-        // «Quizas quisiste decir»: despues de los resultados, para no retrasarlos
-        if destino == 0 && con_resultados && sugerencias_permitidas() {
+        // «Quizas quisiste decir»: despues de los resultados, para no retrasarlos; tambien sin resultados (un error de tecleo)
+        if destino == 0 && sugerencias_permitidas() {
             let o: nucleo::web::Obtener = Box::new(nucleo::web::obtener_real);
             let l = nucleo::sugerencias::pedir(&consulta, &o);
             if let Some(c) = nucleo::sugerencias::quisiste_decir(&consulta, &l) {
@@ -653,7 +652,7 @@ fn main() {
         move |texto| {
             let t = texto.trim().to_string();
             let n = SUGERIR.fetch_add(1, Ordering::Relaxed) + 1;
-            if t.is_empty() || !sugerencias_permitidas() {
+            if t.is_empty() {
                 w.upgrade().unwrap().set_sugerencias(modelo_textos(vec![]));
                 return;
             }
@@ -661,8 +660,8 @@ fn main() {
             std::thread::spawn(move || {
                 // espera a que la persona pare de teclear; si escribio algo mas, esta peticion ya no vale
                 std::thread::sleep(std::time::Duration::from_millis(200));
-                if SUGERIR.load(Ordering::Relaxed) != n {
-                    return;
+                if SUGERIR.load(Ordering::Relaxed) != n || !sugerencias_permitidas() {
+                    return; // (config.json se lee aqui, no en el hilo de la interfaz)
                 }
                 let o: nucleo::web::Obtener = Box::new(nucleo::web::obtener_real);
                 let l = nucleo::sugerencias::pedir(&t, &o);

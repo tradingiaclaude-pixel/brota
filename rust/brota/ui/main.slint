@@ -273,7 +273,7 @@ export component Main inherits Window {
                     single-line: true;
                     edited => { root.sugerir(self.text); }
                     accepted => { root.sugerencias = []; root.buscar(self.text, root.reciente); }
-                    key-pressed(e) => { if (e.text == Key.Escape) { root.sugerencias = []; return accept; } return reject; }
+                    key-pressed(e) => { if (e.text == Key.Escape) { root.sugerencias = []; root.sugerir(""); return accept; } return reject; }
                 }
                 Text { x: 20px; height: parent.height; vertical-alignment: center; visible: campo.text == ""; text: L.t(L.idioma, "buscar-campo"); font-size: 17px; color: T.apagado; }
             }
