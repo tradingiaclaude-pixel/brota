@@ -23,6 +23,14 @@ if re.search(r'class="(?:[^"]*\s)?(es|en)(?:\s[^"]*)?"', s): fallos.append('qued
 # el texto fijo del HTML (lo que ven buscadores y quien no tiene JS) debe ser el del diccionario es
 for k, t in re.findall(r'<span[^>]*data-t="(s\d+)"[^>]*>([^<]*)</span>', s):
     if k in claves and t != T["es"][k]: fallos.append(f"HTML estatico de {k} distinto del diccionario es")
+# la version sale de UN sitio (VERSION) y debe coincidir con el JSON de buscadores, los textos fijos y version.txt
+vers = re.search(r'const VERSION = "([0-9.]+)"', s).group(1)
+if re.search(r'"softwareVersion":"([0-9.]+)"', s).group(1) != vers: fallos.append("softwareVersion no coincide con VERSION")
+if set(re.findall(r"<span data-v>([^<]*)</span>", s)) != {vers}: fallos.append("algun data-v no coincide con VERSION")
+for l in IDIOMAS:
+    if f"<span data-v>{vers}</span>" not in T[l]["s010"]: fallos.append(f"{l}: s010 no lleva la version {vers}")
+vt = open(os.path.join(os.path.dirname(ruta), "..", "version.txt"), encoding="utf-8").read()
+if f"StringStruct('ProductVersion', '{vers}')" not in vt: fallos.append(f"VERSION {vers} no coincide con version.txt")
 if "data-i=\"s" in s: fallos.append("queda data-i=\"s…\" (choca con los botones de capturas)")
 if '3.7' in T["es"].get("s043", ""): fallos.append("s043 dice 3.7")
 js = "//" + s.split("<script>\n// Idioma")[1].split("</script>")[0]
