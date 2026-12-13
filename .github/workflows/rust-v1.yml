@@ -44,6 +44,9 @@ jobs:
       - name: Compilar Brota (release)
         working-directory: rust
         run: cargo build --release -p brota
+      - name: Pruebas de la pantalla (cargo test -p brota)
+        working-directory: rust
+        run: cargo test --release -p brota
       - name: Bajar yt-dlp (el mismo que fija la 3.8; solo para las pruebas, la app lo baja sola)
         run: |
           mkdir -p paquete
