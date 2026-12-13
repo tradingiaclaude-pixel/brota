@@ -127,3 +127,30 @@ cat-canarias = Canarias
 quisiste-decir = Quizás quisiste decir
 ajustes-sugerencias = Sugerencias de búsqueda
 ajustes-sugerencias-nota = Mientras escribes, Brota pide sugerencias a YouTube y le envía lo que escribes (también para «Quizás quisiste decir»). Apagado, no se envía nada.
+nav-suscripciones = Suscripciones
+subs-titulo = Suscripciones
+subs-importar = Importar de YouTube
+subs-ayuda = Para traer tus suscripciones: en Google Takeout elige solo «YouTube» → «suscripciones» y descarga subscriptions.csv. Pega aquí su contenido o la ruta del archivo.
+subs-pega = Pega aquí el contenido de tu subscriptions.csv o la ruta del archivo
+subs-hacer = Importar
+subs-importadas =
+    { $n ->
+        [one] { $n } canal importado
+       *[other] { $n } canales importados
+    }
+subs-ya = Esos canales ya estaban en tus suscripciones.
+subs-csv-no = No encuentro ningún canal ahí. Usa el subscriptions.csv de Google Takeout.
+subs-vacio = Aún no tienes suscripciones. Impórtalas de YouTube o suscríbete desde la página de un canal.
+subs-sin-novedades = Tus canales no tienen vídeos nuevos ahora mismo.
+subs-nuevo = Nuevo
+ir-canal = Ir al canal
+suscribirse = Suscribirse
+suscrito = Suscrito
+subs-no-leido = No se pudo leer el archivo.
+canal-vacio = Este canal no tiene vídeos que mostrar.
+subs-fuera =
+    Brota guarda hasta 3.000 canales: { $n ->
+        [one] { $n } se ha quedado fuera.
+       *[other] { $n } se han quedado fuera.
+    }
+subs-ya-n = Ya estaban: { $n }.

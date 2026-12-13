@@ -126,3 +126,30 @@ cat-canarias = Canaries
 quisiste-decir = Vouliez-vous dire
 ajustes-sugerencias = Suggestions de recherche
 ajustes-sugerencias-nota = Pendant que vous tapez, Brota demande des suggestions à YouTube et lui envoie ce que vous tapez (aussi pour « Vouliez-vous dire »). Désactivé, rien n’est envoyé.
+nav-suscripciones = Abonnements
+subs-titulo = Abonnements
+subs-importar = Importer depuis YouTube
+subs-ayuda = Pour récupérer vos abonnements : dans Google Takeout, choisissez seulement « YouTube » → « abonnements » et téléchargez subscriptions.csv. Collez ici son contenu ou le chemin du fichier.
+subs-pega = Collez ici le contenu de votre subscriptions.csv ou le chemin du fichier
+subs-hacer = Importer
+subs-importadas =
+    { $n ->
+        [one] { $n } chaîne importée
+       *[other] { $n } chaînes importées
+    }
+subs-ya = Ces chaînes étaient déjà dans vos abonnements.
+subs-csv-no = Je ne trouve aucune chaîne ici. Utilisez le subscriptions.csv de Google Takeout.
+subs-vacio = Vous n’avez pas encore d’abonnements. Importez-les depuis YouTube ou abonnez-vous depuis la page d’une chaîne.
+subs-sin-novedades = Vos chaînes n’ont pas de nouvelles vidéos pour le moment.
+subs-nuevo = Nouveau
+ir-canal = Aller à la chaîne
+suscribirse = S’abonner
+suscrito = Abonné
+subs-no-leido = Le fichier n’a pas pu être lu.
+canal-vacio = Cette chaîne n’a aucune vidéo à afficher.
+subs-fuera =
+    Brota garde jusqu’à 3 000 chaînes : { $n ->
+        [one] { $n } est restée de côté.
+       *[other] { $n } sont restées de côté.
+    }
+subs-ya-n = Déjà présentes : { $n }.

@@ -56,9 +56,10 @@ component Boton inherits Rectangle {
 component Chip inherits Rectangle {
     in property <string> texto;
     in property <bool> activo;
+    in property <length> ancho: 150px;
     in property <string> familia: ""; // fuente propia (los nombres chino y japones del selector se ven en cualquier idioma)
     callback pulsado();
-    width: 150px;
+    width: root.ancho;
     height: 40px;
     border-radius: 20px;
     background: activo ? T.primario : T.superficie;
@@ -144,14 +145,14 @@ export component Main inherits Window {
     preferred-height: 700px;
     background: T.fondo;
 
-    // 0 Bienvenida, 1 Inicio, 2 Buscar, 3 Ver video, 4 Biblioteca, 5 Ajustes, 6 Explorar
+    // 0 Bienvenida, 1 Inicio, 2 Buscar, 3 Ver video, 4 Biblioteca, 5 Ajustes, 6 Explorar, 7 Suscripciones, 8 Canal
     in-out property <int> pantalla: 1;
     in-out property <int> previa: 1;
     in-out property <int> bsub: -1; // Biblioteca: -1 las tres filas, 0 mas tarde, 1 me gusta, 2 historial
     in property <string> version;
     in property <string> carpeta;
     in property <string> error;
-    in property <string> aviso;
+    in-out property <string> aviso;
     in property <bool> cargando;
     in-out property <bool> confirmar-borrar;
     in-out property <bool> acerca; // panel «Acerca de» (atribución de Slint)
@@ -163,6 +164,17 @@ export component Main inherits Window {
     in property <[Item]> biblio;
     in property <[Tema]> categorias;
     in property <[Item]> explorados;
+    in property <float> ajustes-y: 0; // solo para las capturas: cuanto baja Ajustes (px)
+    in property <[Item]> subs-items; // novedades de las suscripciones
+    in property <int> n-subs;
+    in-out property <bool> importar-abierto; // Suscripciones: panel para pegar el subscriptions.csv
+    in property <string> actual-canal-id; // canal del video abierto (vacio si no se conoce)
+    in property <string> actual-canal;
+    in property <string> canal-id; // pagina de canal
+    in property <string> canal-nombre;
+    in property <int> canal-origen: 7; // pantalla a la que vuelve «Atras»
+    in property <bool> canal-suscrito;
+    in property <[Item]> canal-items;
     in property <Item> actual;
     in property <bool> me-gusta;
     in property <bool> mas-tarde;
@@ -190,6 +202,10 @@ export component Main inherits Window {
     callback me-gusta-alternar();
     callback mas-tarde-alternar();
     callback entrar-biblioteca();
+    callback entrar-suscripciones();
+    callback importar-subs(string); // contenido pegado del subscriptions.csv, o la ruta del archivo
+    callback abrir-canal(string, string); // id y nombre
+    callback suscribir-alternar();
     callback abrir-lista(int);
     callback descargar-datos();
     callback exportar-subs();
@@ -208,6 +224,7 @@ export component Main inherits Window {
             Nav { texto: L.t(L.idioma, "nav-inicio"); activo: root.pantalla == 1; pulsado => { root.pantalla = 1; } }
             Nav { texto: L.t(L.idioma, "nav-explorar"); activo: root.pantalla == 6; pulsado => { root.pantalla = 6; if (root.explorados.length == 0) { root.explorar("Tendencias"); } } }
             Nav { texto: L.t(L.idioma, "nav-buscar"); activo: root.pantalla == 2; pulsado => { root.pantalla = 2; } }
+            Nav { texto: L.t(L.idioma, "nav-suscripciones"); activo: root.pantalla == 7 || root.pantalla == 8; pulsado => { root.importar-abierto = false; root.pantalla = 7; root.entrar-suscripciones(); } }
             Nav { texto: L.t(L.idioma, "nav-biblioteca"); activo: root.pantalla == 4; pulsado => { root.bsub = -1; root.entrar-biblioteca(); root.pantalla = 4; } }
             Nav { texto: L.t(L.idioma, "nav-ajustes"); activo: root.pantalla == 5; pulsado => { root.confirmar-borrar = false; root.acerca = false; root.pantalla = 5; } }
         }
@@ -286,7 +303,7 @@ export component Main inherits Window {
             }
             HorizontalLayout {
                 y: 168px; height: 40px; spacing: 12px; alignment: start;
-                Chip { texto: L.t(L.idioma, "filtro-cualquiera"); activo: root.duracion == 0; pulsado => { root.duracion = 0; root.filtrar(0); if (campo.text != "") { root.buscar(campo.text, root.reciente); } } }
+                Chip { ancho: 180px; texto: L.t(L.idioma, "filtro-cualquiera"); activo: root.duracion == 0; pulsado => { root.duracion = 0; root.filtrar(0); if (campo.text != "") { root.buscar(campo.text, root.reciente); } } }
                 Chip { texto: L.t(L.idioma, "filtro-corto"); activo: root.duracion == 1; pulsado => { root.duracion = 1; root.filtrar(1); if (campo.text != "") { root.buscar(campo.text, root.reciente); } } }
                 Chip { texto: L.t(L.idioma, "filtro-medio"); activo: root.duracion == 2; pulsado => { root.duracion = 2; root.filtrar(2); if (campo.text != "") { root.buscar(campo.text, root.reciente); } } }
                 Chip { texto: L.t(L.idioma, "filtro-largo"); activo: root.duracion == 3; pulsado => { root.duracion = 3; root.filtrar(3); if (campo.text != "") { root.buscar(campo.text, root.reciente); } } }
@@ -330,6 +347,52 @@ export component Main inherits Window {
             }
         }
 
+        // 7 Suscripciones
+        if root.error == "" && root.pantalla == 7 : Rectangle {
+            Titulo { text: L.t(L.idioma, "subs-titulo"); }
+            Boton { x: 0px; y: 56px; ancho: 260px; texto: L.t(L.idioma, "subs-importar"); pulsado => { root.aviso = ""; root.importar-abierto = true; } }
+            Text { x: 0px; y: 116px; visible: root.cargando; text: L.t(L.idioma, "buscando"); font-size: 17px; color: T.apagado; }
+            Text { x: 0px; y: 116px; width: parent.width; visible: !root.cargando && root.aviso != "" && !root.importar-abierto; text: root.aviso; font-size: 17px; color: T.aviso; wrap: word-wrap; }
+            ListaVideos {
+                y: 156px; height: parent.height - 156px;
+                items: root.subs-items; vacio: root.cargando || root.aviso != "" || root.n-subs > 0 ? "" : L.t(L.idioma, "subs-vacio");
+                abrir(id) => { root.abrir(id); }
+            }
+            if root.importar-abierto : Rectangle {
+                background: T.fondo;
+                Titulo { text: L.t(L.idioma, "subs-importar"); }
+                Text { x: 0px; y: 56px; width: parent.width; text: L.t(L.idioma, "subs-ayuda"); font-size: 14px; color: T.apagado; wrap: word-wrap; }
+                Rectangle {
+                    y: 140px; height: 160px; border-radius: 12px; background: T.superficie;
+                    csv := TextInput {
+                        x: 16px; y: 12px; width: parent.width - 32px; height: parent.height - 24px;
+                        font-size: 14px; color: T.texto; single-line: false; wrap: word-wrap;
+                    }
+                    Text { x: 16px; y: 12px; width: parent.width - 32px; visible: csv.text == ""; text: L.t(L.idioma, "subs-pega"); font-size: 14px; color: T.apagado; wrap: word-wrap; }
+                }
+                HorizontalLayout {
+                    y: 316px; height: 48px; spacing: 12px; alignment: start;
+                    Boton { ancho: 160px; primario: true; texto: L.t(L.idioma, "subs-hacer"); pulsado => { root.importar-subs(csv.text); } }
+                    Boton { ancho: 140px; texto: L.t(L.idioma, "cancelar"); pulsado => { root.importar-abierto = false; root.aviso = ""; } }
+                }
+                Text { x: 0px; y: 380px; width: parent.width; text: root.aviso; font-size: 17px; color: T.aviso; wrap: word-wrap; }
+            }
+        }
+
+        // 8 Canal
+        if root.error == "" && root.pantalla == 8 : Rectangle {
+            Boton { x: 0px; y: 0px; ancho: 120px; texto: "‹ " + L.t(L.idioma, "atras"); pulsado => { root.pantalla = root.canal-origen; } }
+            Text { x: 140px; y: 0px; width: parent.width - 140px; height: 40px; vertical-alignment: center; text: root.canal-nombre; font-size: 22px; font-weight: 600; color: T.texto; overflow: elide; }
+            Boton { x: 0px; y: 56px; ancho: 220px; primario: !root.canal-suscrito; texto: root.canal-suscrito ? "✓ " + L.t(L.idioma, "suscrito") : L.t(L.idioma, "suscribirse"); pulsado => { root.suscribir-alternar(); } }
+            Text { x: 0px; y: 128px; visible: root.cargando; text: L.t(L.idioma, "buscando"); font-size: 17px; color: T.apagado; }
+            Text { x: 0px; y: 128px; visible: !root.cargando && root.aviso != "" && root.canal-items.length == 0; text: root.aviso; font-size: 17px; color: T.aviso; }
+            ListaVideos {
+                y: 128px; height: parent.height - 128px;
+                items: root.canal-items; vacio: "";
+                abrir(id) => { root.abrir(id); }
+            }
+        }
+
         // 3 Ver video
         if root.error == "" && root.pantalla == 3 : Rectangle {
             Boton { x: 0px; y: 0px; ancho: 120px; texto: "‹ " + L.t(L.idioma, "atras"); pulsado => { root.pantalla = root.previa; } }
@@ -345,8 +408,9 @@ export component Main inherits Window {
                 Boton { ancho: 130px; texto: (root.me-gusta ? "♥ " : "♡ ") + L.t(L.idioma, "me-gusta"); pulsado => { root.me-gusta-alternar(); } }
                 Boton { ancho: 170px; texto: (root.mas-tarde ? "✓ " : "") + L.t(L.idioma, "ver-mas-tarde"); pulsado => { root.mas-tarde-alternar(); } }
             }
-            Text { x: 0px; y: 466px; text: root.aviso; font-size: 14px; color: T.apagado; }
-            Text { x: 0px; y: 496px; text: L.t(L.idioma, "comentarios-proximamente"); font-size: 14px; color: T.apagado; }
+            if root.actual-canal-id != "" : Boton { x: 0px; y: 456px; ancho: 220px; texto: L.t(L.idioma, "ir-canal") + ": " + root.actual-canal; pulsado => { root.abrir-canal(root.actual-canal-id, root.actual-canal); } }
+            Text { x: 0px; y: 512px; text: root.aviso; font-size: 14px; color: T.apagado; }
+            Text { x: 0px; y: 540px; text: L.t(L.idioma, "comentarios-proximamente"); font-size: 14px; color: T.apagado; }
         }
 
         // 4 Biblioteca
@@ -375,7 +439,7 @@ export component Main inherits Window {
         if root.error == "" && root.pantalla == 5 : Rectangle {
             Titulo { text: L.t(L.idioma, "ajustes-titulo"); }
             ScrollView {
-                y: 56px; height: parent.height - 56px; viewport-width: parent.width;
+                y: 56px; height: parent.height - 56px; viewport-width: parent.width; content-y: -root.ajustes-y * 1px;
                 VerticalLayout {
                     width: parent.width; spacing: 12px; alignment: start;
                     Boton { ancho: 200px; texto: L.t(L.idioma, "ajustes-acerca"); pulsado => { root.acerca = true; } }
