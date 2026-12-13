@@ -119,3 +119,4 @@ cat-peliculas = 电影
 cat-comedia = 喜剧
 cat-cocina = 烹饪
 cat-canarias = 加那利群岛
+quisiste-decir = 你是不是想找

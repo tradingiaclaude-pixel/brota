@@ -171,6 +171,8 @@ export component Main inherits Window {
     in property <int> n-hist;
     in property <int> n-elegidos;
     in-out property <bool> reciente;
+    in-out property <[string]> sugerencias; // predictor del campo de Buscar
+    in-out property <string> quisiste; // corrector: «Quizás quisiste decir …»
     in-out property <int> duracion: 0; // filtro de Buscar: 0 cualquiera, 1 menos de 4 min, 2 de 4 a 20, 3 mas de 20
 
     callback idioma-elegir(int);
@@ -179,6 +181,7 @@ export component Main inherits Window {
     callback feed(string); // recibe la clave (nombre en espanol) del tema
     callback buscar(string, bool);
     callback filtrar(int); // duracion de los resultados de Buscar
+    callback sugerir(string); // el texto del campo cambio: pedir sugerencias
     callback explorar(string); // recibe la clave (nombre en espanol) de la categoria
     callback abrir(string);
     callback reproducir();
@@ -260,6 +263,7 @@ export component Main inherits Window {
 
         // 2 Buscar
         if root.error == "" && root.pantalla == 2 : Rectangle {
+            property <length> base: root.quisiste != "" ? 252px : 220px; // la lista baja si hay «quisiste decir»
             Titulo { text: L.t(L.idioma, "buscar-titulo"); }
             Rectangle {
                 y: 56px; height: 52px; border-radius: 26px; background: T.superficie;
@@ -267,7 +271,9 @@ export component Main inherits Window {
                     x: 20px; width: parent.width - 40px; height: parent.height;
                     vertical-alignment: center; font-size: 17px; color: T.texto;
                     single-line: true;
-                    accepted => { root.buscar(self.text, root.reciente); }
+                    edited => { root.sugerir(self.text); }
+                    accepted => { root.sugerencias = []; root.buscar(self.text, root.reciente); }
+                    key-pressed(e) => { if (e.text == Key.Escape) { root.sugerencias = []; root.sugerir(""); return accept; } return reject; }
                 }
                 Text { x: 20px; height: parent.height; vertical-alignment: center; visible: campo.text == ""; text: L.t(L.idioma, "buscar-campo"); font-size: 17px; color: T.apagado; }
             }
@@ -283,12 +289,26 @@ export component Main inherits Window {
                 Chip { texto: L.t(L.idioma, "filtro-medio"); activo: root.duracion == 2; pulsado => { root.duracion = 2; root.filtrar(2); if (campo.text != "") { root.buscar(campo.text, root.reciente); } } }
                 Chip { texto: L.t(L.idioma, "filtro-largo"); activo: root.duracion == 3; pulsado => { root.duracion = 3; root.filtrar(3); if (campo.text != "") { root.buscar(campo.text, root.reciente); } } }
             }
-            Text { x: 0px; y: 220px; visible: root.cargando; text: L.t(L.idioma, "buscando"); font-size: 17px; color: T.apagado; }
-            Text { x: 0px; y: 220px; visible: !root.cargando && root.aviso != "" && root.resultados.length == 0; text: root.aviso; font-size: 17px; color: T.aviso; }
+            if root.quisiste != "" : Rectangle {
+                y: 216px; height: 28px;
+                Text { x: 0px; height: parent.height; vertical-alignment: center; text: L.t(L.idioma, "quisiste-decir") + " " + root.quisiste; font-size: 17px; color: T.primario; }
+                TouchArea { clicked => { campo.text = root.quisiste; root.sugerencias = []; root.buscar(root.quisiste, root.reciente); } }
+            }
+            Text { x: 0px; y: base; visible: root.cargando; text: L.t(L.idioma, "buscando"); font-size: 17px; color: T.apagado; }
+            Text { x: 0px; y: base; visible: !root.cargando && root.aviso != "" && root.resultados.length == 0; text: root.aviso; font-size: 17px; color: T.aviso; }
             ListaVideos {
-                y: 220px; height: parent.height - 220px;
+                y: base; height: parent.height - base;
                 items: root.resultados; vacio: "";
                 abrir(id) => { root.abrir(id); }
+            }
+            // el predictor va encima de todo (se dibuja el ultimo)
+            if root.sugerencias.length > 0 : Rectangle {
+                y: 112px; height: root.sugerencias.length * 40px; border-radius: 12px; background: T.elevada;
+                for s[i] in root.sugerencias : Rectangle {
+                    y: i * 40px; height: 40px;
+                    Text { x: 20px; height: parent.height; vertical-alignment: center; text: s; font-size: 17px; color: T.texto; overflow: elide; width: parent.width - 40px; }
+                    TouchArea { clicked => { campo.text = s; root.sugerencias = []; root.buscar(s, root.reciente); } }
+                }
             }
         }
 

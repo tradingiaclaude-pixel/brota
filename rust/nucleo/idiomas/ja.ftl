@@ -119,3 +119,4 @@ cat-peliculas = 映画
 cat-comedia = コメディ
 cat-cocina = 料理
 cat-canarias = カナリア諸島
+quisiste-decir = もしかして:

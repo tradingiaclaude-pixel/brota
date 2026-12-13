@@ -124,3 +124,4 @@ cat-peliculas = Películas
 cat-comedia = Comedia
 cat-cocina = Cocina
 cat-canarias = Canarias
+quisiste-decir = Quizás quisiste decir
