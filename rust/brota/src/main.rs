@@ -452,7 +452,7 @@ fn llego_miniatura(id: String, img: slint::Image) {
     });
 }
 
-/// Pide en segundo plano las miniaturas que aun no estan (hasta 4 a la vez). Se llama desde el hilo de la ventana.
+/// Pide en segundo plano las miniaturas que aun no estan (hasta 4 hilos por tanda). Se llama desde el hilo de la ventana.
 fn pedir_miniaturas(ids: Vec<String>) {
     if sin_red() {
         return;

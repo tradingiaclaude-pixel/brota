@@ -9,7 +9,7 @@ use std::path::Path;
 use std::time::Duration;
 
 /// Lo unico de donde Brota acepta imagenes.
-const DOMINIOS: [&str; 5] = ["i.ytimg.com", "i9.ytimg.com", "yt3.ggpht.com", "yt3.googleusercontent.com", "lh3.googleusercontent.com"];
+const DOMINIOS: [&str; 4] = ["i.ytimg.com", "yt3.ggpht.com", "yt3.googleusercontent.com", "lh3.googleusercontent.com"];
 /// Tope de lo que se descarga por imagen (un banner grande ronda 300 KB).
 const MAX_BYTES: u64 = 3 * 1024 * 1024;
 /// Tope de lado al decodificar: evita imagenes «bomba» (poco peso, enorme al abrirse).
@@ -148,6 +148,9 @@ mod tests {
     fn solo_dominios_de_imagenes_de_youtube() {
         assert!(url_permitida("https://i.ytimg.com/vi/abc/mqdefault.jpg"));
         assert!(url_permitida("https://yt3.ggpht.com/a=s88"));
+        assert!(url_permitida("https://yt3.googleusercontent.com/a=s88"));
+        assert!(url_permitida("https://lh3.googleusercontent.com/a=s88"));
+        assert!(!url_permitida("https://i9.ytimg.com/vi/abc/mqdefault.jpg"));
         assert!(!url_permitida("http://i.ytimg.com/vi/abc/mqdefault.jpg"));
         assert!(!url_permitida("https://evil.com/i.ytimg.com/x.jpg"));
         assert!(!url_permitida("https://i.ytimg.com@evil.com/x.jpg"));

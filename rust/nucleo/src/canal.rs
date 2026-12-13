@@ -233,6 +233,10 @@ mod pruebas {
         let f = ficha(&json!({"channel": " Canal X ", "uploader_id": "@canalx", "channel_follower_count": 1234, "description": "hola"}));
         assert_eq!(f, Ficha { nombre: "Canal X".into(), handle: "@canalx".into(), seguidores: Some(1234), descripcion: "hola".into(), ..Default::default() });
 
+        assert_eq!(ficha(&json!({})), Ficha::default());
+        assert_eq!(ficha(&json!({"channel_follower_count": null})).seguidores, None);
+    }
+
     #[test]
     fn avatar_y_banner_salen_con_el_tamano_pedido() {
         let d = serde_json::json!({"channel": "X", "thumbnails": [
@@ -250,9 +254,6 @@ mod pruebas {
     fn con_tamano_no_toca_el_dominio() {
         assert_eq!(con_tamano("https://yt3.ggpht.com/a=b=c", "s88"), "https://yt3.ggpht.com/a=s88");
         assert_eq!(con_tamano("https://yt3.ggpht.com/a", "s88"), "https://yt3.ggpht.com/a=s88");
-    }
-        assert_eq!(ficha(&json!({})), Ficha::default());
-        assert_eq!(ficha(&json!({"channel_follower_count": null})).seguidores, None);
     }
 
     #[test]
