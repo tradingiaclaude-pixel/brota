@@ -219,6 +219,8 @@ fn ytdlp_ruta() -> std::path::PathBuf {
 
 /// La ruta de yt-dlp; si no esta en ningun sitio, lo baja ahora (con huella comprobada) y espera: asi la primera busqueda no falla.
 static DESCARGA: Mutex<()> = Mutex::new(());
+/// Lista propia abierta en Biblioteca (para «Borrar lista»).
+static LISTA_ACTUAL: Mutex<String> = Mutex::new(String::new());
 fn ytdlp_asegurado() -> std::path::PathBuf {
     let r = ytdlp_ruta();
     if r.is_absolute() {
@@ -323,6 +325,11 @@ fn dur(v: &Value) -> String {
     }
 }
 
+/// Los canales que no interesan (por nombre, como la 3.8).
+fn bloqueados() -> Vec<Value> {
+    leer().map(|s| lista(&s, "blocked")).unwrap_or_default()
+}
+
 fn item(v: &Value) -> Item {
     let t = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
     let d = v.get("duration").map(dur).unwrap_or_default();
@@ -331,10 +338,11 @@ fn item(v: &Value) -> Item {
 }
 
 fn poner(cache: &Cache, vals: &[Value]) -> ModelRc<Item> {
+    let bloq = bloqueados();
     let mut c = cache.lock().unwrap();
     let its: Vec<Item> = vals
         .iter()
-        .filter(|v| !id_de(v).is_empty())
+        .filter(|v| !id_de(v).is_empty() && nucleo::listas::visible(&bloq, v))
         .map(|v| {
             c.insert(id_de(v).to_string(), v.clone());
             item(v)
@@ -388,6 +396,7 @@ fn aplicar_idioma(u: &Main, idx: usize, eleccion: Option<usize>) {
         }
     }
     u.set_aviso(SharedString::new()); // un aviso viejo seguiria en el otro idioma
+    cuentas(u); // «N vídeos» de las listas propias se compone aqui
 }
 
 /// Varias busquedas de una (separadas por `|`): sus resultados se mezclan uno a uno, sin repetir (Canarias de Explorar).
@@ -619,11 +628,42 @@ fn cargar_canal(ui: &Main, cache: Cache, cid: String) {
     });
 }
 
+/// Las filas del panel «Guardar»: una por lista, marcada si el video de la ficha ya esta dentro.
+fn filas_guardar(u: &Main) {
+    let id = u.get_actual().id.to_string();
+    let Ok(s) = leer() else { return };
+    let ls = lista(&s, "lists");
+    let filas: Vec<Tema> = ls
+        .iter()
+        .map(|l| Tema {
+            nombre: l.get("name").and_then(|n| n.as_str()).unwrap_or("").into(),
+            clave: id_de(l).into(),
+            activo: nucleo::listas::videos(std::slice::from_ref(l), id_de(l)).iter().any(|x| id_de(x) == id),
+        })
+        .collect();
+    u.set_guardar_filas(ModelRc::new(VecModel::from(filas)));
+}
+
 fn cuentas(ui: &Main) {
     if let Ok(s) = leer() {
         ui.set_n_later(lista(&s, "later").len() as i32);
         ui.set_n_liked(lista(&s, "liked").len() as i32);
         ui.set_n_hist(lista(&s, "history").len() as i32);
+        let listas: Vec<Item> = lista(&s, "lists")
+            .iter()
+            .map(|l| Item {
+                id: id_de(l).into(),
+                titulo: l.get("name").and_then(|n| n.as_str()).unwrap_or("").into(),
+                sub: tr_n("n-videos", nucleo::listas::videos(std::slice::from_ref(l), id_de(l)).len() as i64).into(),
+            })
+            .collect();
+        ui.set_listas_items(ModelRc::new(VecModel::from(listas)));
+        let bloq: Vec<Item> = lista(&s, "blocked")
+            .iter()
+            .enumerate()
+            .map(|(i, b)| Item { id: i.to_string().into(), titulo: b.as_str().unwrap_or("").into(), sub: SharedString::new() })
+            .collect();
+        ui.set_bloqueados(ModelRc::new(VecModel::from(bloq)));
     }
 }
 
@@ -709,6 +749,7 @@ fn main() {
     match leer() {
         Err(e) => ui.set_error(e.into()), // datos que no se pueden leer: se avisa y no se arranca "vacio"
         Ok(s) => {
+            cuentas(&ui);
             let mis = temas_de(&s);
             if mis.is_empty() {
                 ui.set_pantalla(0);
@@ -1011,7 +1052,172 @@ fn main() {
 
     ui.on_entrar_biblioteca({
         let w = ui.as_weak();
-        move || cuentas(&w.upgrade().unwrap())
+        move || {
+            let u = w.upgrade().unwrap();
+            u.set_aviso(SharedString::new());
+            cuentas(&u);
+        }
+    });
+
+    ui.on_abrir_lista_propia({
+        let w = ui.as_weak();
+        let cache = cache.clone();
+        move |lid| {
+            let u = w.upgrade().unwrap();
+            match leer() {
+                Ok(s) => {
+                    let ls = lista(&s, "lists");
+                    match nucleo::listas::nombre(&ls, &lid) {
+                        Some(n) => {
+                            *LISTA_ACTUAL.lock().unwrap() = lid.to_string();
+                            u.set_lista_nombre(n.into());
+                            u.set_biblio(poner(&cache, &nucleo::listas::videos(&ls, &lid)));
+                        }
+                        None => {
+                            LISTA_ACTUAL.lock().unwrap().clear();
+                            u.set_lista_nombre(tr("lista-no-existe").into());
+                            u.set_biblio(ModelRc::new(VecModel::from(Vec::<Item>::new())));
+                        }
+                    }
+                }
+                Err(e) => u.set_aviso(e.into()),
+            }
+        }
+    });
+
+    ui.on_crear_lista({
+        let w = ui.as_weak();
+        let cache = cache.clone();
+        move |nombre| {
+            let u = w.upgrade().unwrap();
+            if nucleo::listas::limpiar_nombre(&nombre).is_none() {
+                return; // nombre vacio: no pasa nada (como la 3.8)
+            }
+            // Desde la ficha de un video la lista nace con ese video; desde Biblioteca, vacia
+            let video = if u.get_pantalla() == 3 { cache.lock().unwrap().get(u.get_actual().id.as_str()).map(slim) } else { None };
+            let semilla = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(1);
+            let mut creada = None;
+            let con_video = video.is_some();
+            match cambiar(|s| {
+                let mut ls = lista(s, "lists");
+                creada = nucleo::listas::crear(&mut ls, &nombre, video.clone(), semilla);
+                s.insert("lists".into(), Value::Array(ls));
+            }) {
+                Ok(()) => {
+                    if let Some(n) = creada {
+                        u.set_nueva_abierta(false);
+                        u.set_aviso(tr_t(if con_video { "lista-guardado" } else { "lista-creada" }, &n).into());
+                        cuentas(&u);
+                    }
+                }
+                Err(e) => u.set_aviso(e.into()),
+            }
+        }
+    });
+
+    ui.on_guardar_abrir({
+        let w = ui.as_weak();
+        move || {
+            let u = w.upgrade().unwrap();
+            u.set_aviso(SharedString::new());
+            filas_guardar(&u);
+        }
+    });
+
+    ui.on_guardar_en({
+        let w = ui.as_weak();
+        let cache = cache.clone();
+        move |lid| {
+            let u = w.upgrade().unwrap();
+            let Some(v) = cache.lock().unwrap().get(u.get_actual().id.as_str()).map(slim) else { return };
+            let mut r = None;
+            let mut nombre = String::new();
+            match cambiar(|s| {
+                let mut ls = lista(s, "lists");
+                r = nucleo::listas::alternar_video(&mut ls, &lid, &v);
+                nombre = nucleo::listas::nombre(&ls, &lid).unwrap_or_default();
+                s.insert("lists".into(), Value::Array(ls));
+            }) {
+                Ok(()) => match r {
+                    Some(true) => u.set_aviso(tr_t("lista-guardado", &nombre).into()),
+                    Some(false) => u.set_aviso(tr_t("lista-quitado", &nombre).into()),
+                    None => u.set_aviso(tr("lista-no-existe").into()),
+                },
+                Err(e) => u.set_aviso(e.into()),
+            }
+            filas_guardar(&u);
+            cuentas(&u);
+        }
+    });
+
+    ui.on_borrar_lista({
+        let w = ui.as_weak();
+        move || {
+            let u = w.upgrade().unwrap();
+            let lid = LISTA_ACTUAL.lock().unwrap().clone();
+            match cambiar(|s| {
+                let mut ls = lista(s, "lists");
+                nucleo::listas::borrar(&mut ls, &lid);
+                s.insert("lists".into(), Value::Array(ls));
+            }) {
+                Ok(()) => {
+                    LISTA_ACTUAL.lock().unwrap().clear();
+                    u.set_biblio(ModelRc::new(VecModel::from(Vec::<Item>::new())));
+                    cuentas(&u);
+                }
+                Err(e) => u.set_aviso(e.into()),
+            }
+        }
+    });
+
+    ui.on_bloquear_canal({
+        let w = ui.as_weak();
+        let cache = cache.clone();
+        move || {
+            let u = w.upgrade().unwrap();
+            let canal = u.get_actual_canal().to_string();
+            match cambiar(|s| {
+                let mut b = lista(s, "blocked");
+                nucleo::listas::bloquear(&mut b, &canal);
+                s.insert("blocked".into(), Value::Array(b));
+            }) {
+                Ok(()) => {
+                    // lo que ya esta en pantalla deja de salir al momento
+                    let bloq = bloqueados();
+                    let sin = |m: ModelRc<Item>| -> ModelRc<Item> {
+                        let c = cache.lock().unwrap();
+                        let its: Vec<Item> = (0..m.row_count())
+                            .filter_map(|k| m.row_data(k))
+                            .filter(|i| c.get(i.id.as_str()).map(|v| nucleo::listas::visible(&bloq, v)).unwrap_or(true))
+                            .collect();
+                        ModelRc::new(VecModel::from(its))
+                    };
+                    u.set_inicio(sin(u.get_inicio()));
+                    u.set_resultados(sin(u.get_resultados()));
+                    u.set_explorados(sin(u.get_explorados()));
+                    u.set_subs_items(sin(u.get_subs_items()));
+                    u.set_canal_items(sin(u.get_canal_items()));
+                    cuentas(&u);
+                    u.set_pantalla(1); // como la 3.8: vuelve a Inicio, sin aviso
+                }
+                Err(e) => u.set_aviso(e.into()),
+            }
+        }
+    });
+
+    ui.on_desbloquear({
+        let w = ui.as_weak();
+        move |i| {
+            let u = w.upgrade().unwrap();
+            match cambiar(|s| {
+                let mut b = lista(s, "blocked");
+                nucleo::listas::desbloquear(&mut b, i.max(0) as usize);
+                s.insert("blocked".into(), Value::Array(b));
+            }) {
+                Ok(()) => cuentas(&u),
+                Err(e) => u.set_aviso(e.into()),
+            }
+        }
     });
 
     ui.on_abrir_lista({
@@ -1106,7 +1312,7 @@ fn main() {
     if let Some(ruta) = std::env::var_os("BROTA_CAPTURA") {
         if let Some(n) = std::env::var("BROTA_PANTALLA").ok().and_then(|p| p.parse::<i32>().ok()) {
             // 15: Ajustes desplazado hasta abajo (para ver los ultimos botones); 17: Suscripciones con el panel de importar abierto
-            ui.set_pantalla(match n { 15 => 5, 17 => 7, otro => otro });
+            ui.set_pantalla(match n { 15 => 5, 17 => 7, 19 | 20 => 4, 21 => 3, otro => otro });
             if n == 4 {
                 cuentas(&ui);
             }
@@ -1116,6 +1322,19 @@ fn main() {
             }
             if n == 15 {
                 ui.set_ajustes_y(450.0);
+            }
+            // 19: Biblioteca con dos listas de ejemplo (solo para la captura); 20: con el panel «Nueva lista»; 21: la ficha con el panel «Guardar»
+            if n == 19 || n == 20 {
+                let ej = |id: &str, t: &str, n: i64| Item { id: id.into(), titulo: t.into(), sub: tr_n("n-videos", n).into() };
+                ui.set_listas_items(ModelRc::new(VecModel::from(vec![ej("a", "Música para estudiar", 12), ej("b", "Recetas", 1)])));
+                ui.set_nueva_abierta(n == 20);
+            }
+            if n == 21 {
+                ui.set_actual(Item { id: "x".into(), titulo: "Vídeo de ejemplo".into(), sub: "Canal de ejemplo · 12:34".into() });
+                ui.set_actual_canal("Canal de ejemplo".into());
+                let f = |t: &str, a: bool| Tema { nombre: t.into(), clave: "x".into(), activo: a };
+                ui.set_guardar_filas(ModelRc::new(VecModel::from(vec![f("Música para estudiar", true), f("Recetas", false)])));
+                ui.set_guardar_abierto(true);
             }
         }
         let w = ui.as_weak();

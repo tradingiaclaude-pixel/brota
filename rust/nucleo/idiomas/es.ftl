@@ -86,7 +86,7 @@ idioma-auto = Automático
 idioma-sin-revisar = sin revisar
 tu-algoritmo = Tu algoritmo
 iniciar-google = Iniciar sesión con Google
-explorar-shorts = Explorar, Shorts y Suscripciones
+explorar-shorts = Shorts
 mensajes-comunidades = Mensajes, Comunidades y Muro
 ajustes-pie = Brota { $texto }
 proximamente = Próximamente
@@ -154,3 +154,24 @@ subs-fuera =
        *[other] { $n } se han quedado fuera.
     }
 subs-ya-n = Ya estaban: { $n }.
+
+## Listas propias y canales bloqueados (B5)
+listas-titulo = Tus listas
+lista-nueva = Nueva lista
+listas-ninguna = Aún no tienes listas. En cualquier vídeo, pulsa «Guardar» y elige «Nueva lista».
+lista-nombre-titulo = Nombre de la lista
+lista-nombre-ej = Por ejemplo: música para estudiar
+lista-crear = Crear
+lista-creada = Lista «{ $texto }» creada
+lista-guardado = Guardado en «{ $texto }»
+lista-quitado = Quitado de «{ $texto }»
+lista-borrar = Borrar lista
+lista-borrar-otra = Pulsa otra vez para borrarla
+lista-no-existe = Esta lista ya no existe.
+lista-vacia-ficha = Lista vacía. Añade vídeos con «Guardar».
+guardar = Guardar
+listo = Listo
+bloquear-canal = No me interesa este canal
+bloqueados-titulo = Canales que no te interesan
+desbloquear = Desbloquear
+ninguno = Ninguno.

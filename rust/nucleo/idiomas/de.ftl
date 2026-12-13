@@ -85,7 +85,7 @@ idioma-auto = Automatisch
 idioma-sin-revisar = ungeprüft
 tu-algoritmo = Dein Algorithmus
 iniciar-google = Mit Google anmelden
-explorar-shorts = Entdecken, Shorts und Abos
+explorar-shorts = Shorts
 mensajes-comunidades = Nachrichten, Communitys und Pinnwand
 ajustes-pie = Brota { $texto }
 proximamente = Demnächst
@@ -153,3 +153,24 @@ subs-fuera =
        *[other] { $n } blieben draußen.
     }
 subs-ya-n = Schon vorhanden: { $n }.
+
+## Listas propias y canales bloqueados (B5)
+listas-titulo = Deine Listen
+lista-nueva = Neue Liste
+listas-ninguna = Du hast noch keine Listen. Tippe bei einem Video auf „Speichern“ und wähle „Neue Liste“.
+lista-nombre-titulo = Name der Liste
+lista-nombre-ej = Zum Beispiel: Musik zum Lernen
+lista-crear = Erstellen
+lista-creada = Liste „{ $texto }“ erstellt
+lista-guardado = Gespeichert in „{ $texto }“
+lista-quitado = Aus „{ $texto }“ entfernt
+lista-borrar = Liste löschen
+lista-borrar-otra = Noch einmal tippen zum Löschen
+lista-no-existe = Diese Liste gibt es nicht mehr.
+lista-vacia-ficha = Leere Liste. Füge Videos mit „Speichern“ hinzu.
+guardar = Speichern
+listo = Fertig
+bloquear-canal = Kanal interessiert mich nicht
+bloqueados-titulo = Kanäle, die dich nicht interessieren
+desbloquear = Entsperren
+ninguno = Keine.

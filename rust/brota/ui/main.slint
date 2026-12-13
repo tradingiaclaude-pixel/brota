@@ -181,6 +181,13 @@ export component Main inherits Window {
     in property <int> n-later;
     in property <int> n-liked;
     in property <int> n-hist;
+    in property <[Item]> listas-items; // listas propias (id = id de la lista, sub = cuantos videos)
+    in property <string> lista-nombre; // lista propia abierta en Biblioteca (bsub == 3)
+    in-out property <bool> nueva-abierta; // panel «Nueva lista»
+    in-out property <bool> guardar-abierto; // panel «Guardar» de la ficha del video
+    in-out property <bool> confirmar-lista; // «Borrar lista» en dos pasos
+    in property <[Tema]> guardar-filas; // las listas y si el video esta en cada una (clave = id de la lista)
+    in property <[Item]> bloqueados; // canales que no interesan (id = posicion)
     in property <int> n-elegidos;
     in-out property <bool> reciente;
     in-out property <[string]> sugerencias; // predictor del campo de Buscar
@@ -207,6 +214,13 @@ export component Main inherits Window {
     callback abrir-canal(string, string); // id y nombre
     callback suscribir-alternar();
     callback abrir-lista(int);
+    callback abrir-lista-propia(string);
+    callback crear-lista(string); // nombre; si se crea desde la ficha de un video, nace con ese video
+    callback guardar-abrir(); // prepara las filas del panel «Guardar»
+    callback guardar-en(string); // id de la lista
+    callback borrar-lista();
+    callback bloquear-canal();
+    callback desbloquear(int);
     callback descargar-datos();
     callback exportar-subs();
     callback borrar-historial();
@@ -408,28 +422,64 @@ export component Main inherits Window {
                 Boton { ancho: 130px; texto: (root.me-gusta ? "♥ " : "♡ ") + L.t(L.idioma, "me-gusta"); pulsado => { root.me-gusta-alternar(); } }
                 Boton { ancho: 170px; texto: (root.mas-tarde ? "✓ " : "") + L.t(L.idioma, "ver-mas-tarde"); pulsado => { root.mas-tarde-alternar(); } }
             }
-            if root.actual-canal-id != "" : Boton { x: 0px; y: 456px; ancho: 220px; texto: L.t(L.idioma, "ir-canal") + ": " + root.actual-canal; pulsado => { root.abrir-canal(root.actual-canal-id, root.actual-canal); } }
+            HorizontalLayout {
+                y: 456px; height: 40px; spacing: 12px; alignment: start;
+                Boton { ancho: 150px; texto: L.t(L.idioma, "guardar"); pulsado => { root.guardar-abrir(); root.guardar-abierto = true; } }
+                if root.actual-canal-id != "" : Boton { ancho: 220px; texto: L.t(L.idioma, "ir-canal") + ": " + root.actual-canal; pulsado => { root.abrir-canal(root.actual-canal-id, root.actual-canal); } }
+                if root.actual-canal != "" : Boton { ancho: 260px; texto: L.t(L.idioma, "bloquear-canal"); color-texto: T.aviso; pulsado => { root.bloquear-canal(); } }
+            }
             Text { x: 0px; y: 512px; text: root.aviso; font-size: 14px; color: T.apagado; }
             Text { x: 0px; y: 540px; text: L.t(L.idioma, "comentarios-proximamente"); font-size: 14px; color: T.apagado; }
+            // Panel «Guardar»: Ver mas tarde y una casilla por lista
+            if root.guardar-abierto : Rectangle {
+                background: T.fondo;
+                Titulo { text: L.t(L.idioma, "guardar"); }
+                ScrollView {
+                    y: 56px; height: parent.height - 56px - 64px; viewport-width: parent.width;
+                    VerticalLayout {
+                        width: parent.width; spacing: 8px; alignment: start;
+                        Boton { ancho: 360px; primario: root.mas-tarde; texto: (root.mas-tarde ? "✓ " : "") + L.t(L.idioma, "ver-mas-tarde"); pulsado => { root.mas-tarde-alternar(); } }
+                        for f in root.guardar-filas : Boton { ancho: 360px; primario: f.activo; texto: (f.activo ? "✓ " : "") + f.nombre; pulsado => { root.guardar-en(f.clave); } }
+                    }
+                }
+                HorizontalLayout {
+                    y: parent.height - 48px; height: 48px; spacing: 12px; alignment: start;
+                    Boton { ancho: 180px; texto: "+ " + L.t(L.idioma, "lista-nueva"); pulsado => { root.guardar-abierto = false; root.nueva-abierta = true; } }
+                    Boton { ancho: 140px; primario: true; texto: L.t(L.idioma, "listo"); pulsado => { root.guardar-abierto = false; } }
+                }
+                Text { x: 0px; y: parent.height - 76px; width: parent.width; height: 20px; text: root.aviso; font-size: 14px; color: T.apagado; overflow: elide; }
+            }
         }
 
         // 4 Biblioteca
         if root.error == "" && root.pantalla == 4 : Rectangle {
             Titulo { text: L.t(L.idioma, "biblioteca-titulo"); }
-            if root.bsub == -1 : VerticalLayout {
-                y: 64px; spacing: 8px; alignment: start;
+            if root.bsub == -1 : ScrollView {
+              y: 64px; height: parent.height - 64px; viewport-width: parent.width;
+              VerticalLayout {
+                width: parent.width; spacing: 8px; alignment: start;
                 Fila { dato: { id: "", titulo: L.t(L.idioma, "ver-mas-tarde"), sub: L.tn(L.idioma, "n-videos", root.n-later) }; pulsado => { root.abrir-lista(0); root.bsub = 0; } }
                 Fila { dato: { id: "", titulo: L.t(L.idioma, "me-gusta"), sub: L.tn(L.idioma, "n-videos", root.n-liked) }; pulsado => { root.abrir-lista(1); root.bsub = 1; } }
                 Fila { dato: { id: "", titulo: L.t(L.idioma, "historial"), sub: L.tn(L.idioma, "n-videos", root.n-hist) }; pulsado => { root.abrir-lista(2); root.bsub = 2; } }
-                Proximamente { texto: L.t(L.idioma, "listas-propias"); }
+                Text { text: L.t(L.idioma, "listas-titulo"); font-size: 22px; font-weight: 600; color: T.texto; }
+                Boton { ancho: 200px; texto: "+ " + L.t(L.idioma, "lista-nueva"); pulsado => { root.nueva-abierta = true; } }
+                if root.listas-items.length == 0 : Text { text: L.t(L.idioma, "listas-ninguna"); font-size: 14px; color: T.apagado; wrap: word-wrap; }
+                if root.aviso != "" : Text { text: root.aviso; font-size: 14px; color: T.apagado; wrap: word-wrap; }
+                for l in root.listas-items : Fila { dato: l; pulsado => { root.confirmar-lista = false; root.abrir-lista-propia(l.id); root.bsub = 3; } }
+              }
             }
             if root.bsub != -1 : Rectangle {
                 y: 56px;
                 Boton { x: 0px; y: 0px; ancho: 120px; texto: "‹ " + L.t(L.idioma, "atras"); pulsado => { root.bsub = -1; root.entrar-biblioteca(); } }
-                Text { x: 140px; height: 40px; vertical-alignment: center; text: root.bsub == 0 ? L.t(L.idioma, "ver-mas-tarde") : (root.bsub == 1 ? L.t(L.idioma, "me-gusta") : L.t(L.idioma, "historial")); font-size: 22px; font-weight: 600; color: T.texto; }
+                Text { x: 140px; height: 40px; vertical-alignment: center; text: root.bsub == 0 ? L.t(L.idioma, "ver-mas-tarde") : (root.bsub == 1 ? L.t(L.idioma, "me-gusta") : (root.bsub == 3 ? root.lista-nombre : L.t(L.idioma, "historial"))); font-size: 22px; font-weight: 600; color: T.texto; }
+                if root.bsub == 3 : Boton {
+                    x: parent.width - self.width; y: 0px; ancho: 260px; color-texto: T.aviso;
+                    texto: root.confirmar-lista ? L.t(L.idioma, "lista-borrar-otra") : L.t(L.idioma, "lista-borrar");
+                    pulsado => { if (root.confirmar-lista) { root.confirmar-lista = false; root.borrar-lista(); root.bsub = -1; } else { root.confirmar-lista = true; } }
+                }
                 ListaVideos {
                     y: 56px; height: parent.height - 56px;
-                    items: root.biblio; vacio: L.t(L.idioma, "lista-vacia");
+                    items: root.biblio; vacio: root.bsub == 3 ? L.t(L.idioma, "lista-vacia-ficha") : L.t(L.idioma, "lista-vacia");
                     abrir(id) => { root.abrir(id); }
                 }
             }
@@ -475,6 +525,13 @@ export component Main inherits Window {
                     }
                     Boton { ancho: 360px; primario: root.sugerencias-on; texto: (root.sugerencias-on ? "✓ " : "") + L.t(L.idioma, "ajustes-sugerencias"); pulsado => { root.sugerencias-alternar(); } }
                     Text { text: L.t(L.idioma, "ajustes-sugerencias-nota"); font-size: 14px; color: T.apagado; wrap: word-wrap; }
+                    Text { text: L.t(L.idioma, "bloqueados-titulo"); font-size: 22px; font-weight: 600; color: T.texto; }
+                    if root.bloqueados.length == 0 : Text { text: L.t(L.idioma, "ninguno"); font-size: 14px; color: T.apagado; }
+                    for b[i] in root.bloqueados : Rectangle {
+                        height: 48px;
+                        Text { x: 0px; width: parent.width - 180px; height: parent.height; vertical-alignment: center; text: b.titulo; font-size: 17px; color: T.texto; overflow: elide; }
+                        Boton { x: parent.width - 170px; y: 4px; ancho: 170px; texto: L.t(L.idioma, "desbloquear"); pulsado => { root.desbloquear(i); } }
+                    }
                     Proximamente { texto: L.t(L.idioma, "tu-algoritmo"); }
                     Proximamente { texto: L.t(L.idioma, "iniciar-google"); }
                     Proximamente { texto: L.t(L.idioma, "explorar-shorts"); }
@@ -492,6 +549,27 @@ export component Main inherits Window {
                     AboutSlint { height: 200px; }
                     Boton { ancho: 140px; primario: true; texto: L.t(L.idioma, "cerrar"); pulsado => { root.acerca = false; } }
                 }
+            }
+        }
+
+        // Panel «Nueva lista» (desde Biblioteca o desde «Guardar» de un video)
+        if root.error == "" && root.nueva-abierta : Rectangle {
+            background: T.fondo;
+            Titulo { text: L.t(L.idioma, "lista-nombre-titulo"); }
+            Rectangle {
+                y: 64px; height: 52px; border-radius: 26px; background: T.superficie;
+                nombre := TextInput {
+                    x: 20px; width: parent.width - 40px; height: parent.height;
+                    vertical-alignment: center; font-size: 17px; color: T.texto; single-line: true;
+                    accepted => { root.crear-lista(self.text); }
+                    init => { self.focus(); }
+                }
+                Text { x: 20px; height: parent.height; vertical-alignment: center; visible: nombre.text == ""; text: L.t(L.idioma, "lista-nombre-ej"); font-size: 17px; color: T.apagado; }
+            }
+            HorizontalLayout {
+                y: 132px; height: 48px; spacing: 12px; alignment: start;
+                Boton { ancho: 160px; primario: true; texto: L.t(L.idioma, "lista-crear"); pulsado => { root.crear-lista(nombre.text); } }
+                Boton { ancho: 140px; texto: L.t(L.idioma, "cancelar"); pulsado => { root.nueva-abierta = false; } }
             }
         }
     }
