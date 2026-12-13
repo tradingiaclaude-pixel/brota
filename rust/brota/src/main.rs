@@ -367,12 +367,12 @@ fn buscar_combinado(consulta: &str, reciente: bool) -> Result<Vec<Value>, String
     Ok(fuera)
 }
 
-/// Como la 3.8, Buscar esconde los Shorts (menos de 62 s). Despues se queda con la duracion pedida
+/// Como la 3.8, «cualquiera» esconde los Shorts (menos de 62 s); «menos de 4 min» los deja. Se queda con la duracion pedida
 /// (los de duracion desconocida, como los directos, solo salen con «cualquiera»).
 fn por_duracion(v: Vec<Value>, filtro: i32) -> Vec<Value> {
     v.into_iter()
         .filter(|e| match e["duration"].as_f64() {
-            Some(s) if s < 62.0 => false,
+            Some(s) if filtro == 0 && s < 62.0 => false,
             Some(s) => match filtro {
                 1 => s < 240.0,
                 2 => (240.0..=1200.0).contains(&s),
@@ -399,7 +399,7 @@ mod pruebas {
     #[test]
     fn los_limites_de_240_y_1200_segundos() {
         let todo = con(&[61.0, 62.0, 239.0, 240.0, 1200.0, 1201.0]);
-        assert_eq!(duraciones(&por_duracion(todo.clone(), 1)), vec![62.0, 239.0]);
+        assert_eq!(duraciones(&por_duracion(todo.clone(), 1)), vec![61.0, 62.0, 239.0]);
         assert_eq!(duraciones(&por_duracion(todo.clone(), 2)), vec![240.0, 1200.0]);
         assert_eq!(duraciones(&por_duracion(todo, 3)), vec![1201.0]);
     }
