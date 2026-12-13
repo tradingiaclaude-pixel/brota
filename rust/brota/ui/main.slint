@@ -172,6 +172,7 @@ export component Main inherits Window {
     in property <int> n-elegidos;
     in-out property <bool> reciente;
     in-out property <[string]> sugerencias; // predictor del campo de Buscar
+    in-out property <bool> sugerencias-on; // ajuste «Sugerencias de búsqueda» (apagado de fábrica)
     in-out property <string> quisiste; // corrector: «Quizás quisiste decir …»
     in-out property <int> duracion: 0; // filtro de Buscar: 0 cualquiera, 1 menos de 4 min, 2 de 4 a 20, 3 mas de 20
 
@@ -181,6 +182,7 @@ export component Main inherits Window {
     callback feed(string); // recibe la clave (nombre en espanol) del tema
     callback buscar(string, bool);
     callback filtrar(int); // duracion de los resultados de Buscar
+    callback sugerencias-alternar();
     callback sugerir(string); // el texto del campo cambio: pedir sugerencias
     callback explorar(string); // recibe la clave (nombre en espanol) de la categoria
     callback abrir(string);
@@ -407,6 +409,8 @@ export component Main inherits Window {
                             pulsado => { root.idioma-elegir(i); }
                         }
                     }
+                    Boton { ancho: 360px; primario: root.sugerencias-on; texto: (root.sugerencias-on ? "✓ " : "") + L.t(L.idioma, "ajustes-sugerencias"); pulsado => { root.sugerencias-alternar(); } }
+                    Text { text: L.t(L.idioma, "ajustes-sugerencias-nota"); font-size: 14px; color: T.apagado; wrap: word-wrap; }
                     Proximamente { texto: L.t(L.idioma, "tu-algoritmo"); }
                     Proximamente { texto: L.t(L.idioma, "iniciar-google"); }
                     Proximamente { texto: L.t(L.idioma, "explorar-shorts"); }

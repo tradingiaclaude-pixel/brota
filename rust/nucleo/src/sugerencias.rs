@@ -30,6 +30,22 @@ pub fn pedir(q: &str, obtener: &Obtener) -> Vec<String> {
     }
 }
 
+/// Como `pedir`, pero con el ajuste «Sugerencias de busqueda»: apagado, no llama a la red ni mira el texto.
+pub fn pedir_si(activo: bool, q: &str, obtener: &Obtener) -> Vec<String> {
+    if !activo {
+        return vec![];
+    }
+    pedir(q, obtener)
+}
+
+/// «Quizas quisiste decir» de una busqueda: pide las sugerencias y corrige. Apagado el ajuste, no sale nada de Brota.
+pub fn corregir_si(activo: bool, q: &str, obtener: &Obtener) -> Option<String> {
+    if !activo {
+        return None;
+    }
+    quisiste_decir(q, &pedir(q, obtener))
+}
+
 /// Minusculas y sin tildes (las letras latinas de uso comun), como `norm` de la 3.8.
 pub fn norm(t: &str) -> String {
     t.trim()
@@ -116,6 +132,23 @@ mod pruebas {
         assert_eq!(pedir("x", &o), vec!["a"]);
         assert!(pedir("x", &falso(Err(None))).is_empty());
         assert!(pedir("x", &falso(Err(Some(500)))).is_empty());
+    }
+
+    #[test]
+    fn con_el_ajuste_apagado_no_sale_nada_hacia_youtube() {
+        let llamadas = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let l = llamadas.clone();
+        let o: Obtener = Box::new(move |_, _, _, _| {
+            l.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            Ok(b"[\"x\",[\"quevedo\"]]".to_vec())
+        });
+        assert!(pedir_si(false, "quevdo", &o).is_empty());
+        assert_eq!(corregir_si(false, "quevdo", &o), None);
+        assert_eq!(llamadas.load(std::sync::atomic::Ordering::Relaxed), 0, "con el ajuste apagado no debe haber ni una peticion");
+        // encendido, si funcionan
+        assert_eq!(pedir_si(true, "quevdo", &o), vec!["quevedo"]);
+        assert_eq!(corregir_si(true, "quevdo", &o), Some("quevedo".into()));
+        assert_eq!(llamadas.load(std::sync::atomic::Ordering::Relaxed), 2);
     }
 
     #[test]

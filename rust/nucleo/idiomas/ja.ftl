@@ -120,3 +120,5 @@ cat-comedia = コメディ
 cat-cocina = 料理
 cat-canarias = カナリア諸島
 quisiste-decir = もしかして:
+ajustes-sugerencias = 検索候補
+ajustes-sugerencias-nota = 入力中、Brota は入力した文字を YouTube に送って候補を取得します（「もしかして」にも使います）。オフにすると何も送信されません。

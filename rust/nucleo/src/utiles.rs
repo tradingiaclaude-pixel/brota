@@ -295,6 +295,22 @@ pub fn ytdlp_descarga_permitida(d: &Datos) -> bool {
     !ytdlp_apagado(&d.leer("config.json", json!({})).unwrap_or_else(|_| json!({})))
 }
 
+/// Ajuste «Sugerencias de busqueda» (config.json, clave `sugerencias`): apagado de fabrica. Solo con `true` se
+/// envia a YouTube lo que se escribe en Buscar (predictor y «Quizas quisiste decir»).
+pub fn sugerencias_activas(d: &Datos) -> bool {
+    d.leer("config.json", json!({})).ok().and_then(|c| c.get("sugerencias").and_then(Value::as_bool)).unwrap_or(false)
+}
+
+/// Enciende o apaga el ajuste sin tocar el resto de config.json. Si config.json no se puede leer, no lo sobrescribe.
+pub fn poner_sugerencias(d: &Datos, activo: bool) -> std::io::Result<()> {
+    let mut c = d.leer("config.json", json!({}))?;
+    let Some(o) = c.as_object_mut() else {
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "config.json no es un objeto"));
+    };
+    o.insert("sugerencias".into(), Value::Bool(activo));
+    d.guardar("config.json", &c)
+}
+
 /// `ytd_info`: la version que usa Brota (la fijada), si esta en automatico, y si ya se bajo.
 pub fn ytdlp_info(e: &Estado) -> Value {
     let bajada = ytdlp::ruta_local(&e.datos.raiz, cfg!(windows)).exists();
@@ -570,6 +586,35 @@ mod pruebas {
         assert!(!ytdlp_descarga_permitida(&d));
         d.guardar("config.json", &json!({"ytdlp_ok": true})).unwrap();
         assert!(ytdlp_descarga_permitida(&d));
+    }
+
+    #[test]
+    fn el_ajuste_de_sugerencias_esta_apagado_de_fabrica_y_conserva_el_resto() {
+        let t = tempfile::tempdir().unwrap();
+        let d = Datos::en(t.path()).unwrap();
+        assert!(!sugerencias_activas(&d));
+        d.guardar("config.json", &json!({"ytdlp_ok": false, "otra": 1})).unwrap();
+        assert!(!sugerencias_activas(&d));
+        poner_sugerencias(&d, true).unwrap();
+        assert!(sugerencias_activas(&d));
+        let c = d.leer("config.json", json!({})).unwrap();
+        assert_eq!(c["ytdlp_ok"], json!(false));
+        assert_eq!(c["otra"], json!(1));
+        poner_sugerencias(&d, false).unwrap();
+        assert!(!sugerencias_activas(&d));
+        // solo `true` lo enciende
+        d.guardar("config.json", &json!({"sugerencias": "si"})).unwrap();
+        assert!(!sugerencias_activas(&d));
+    }
+
+    #[test]
+    fn un_config_roto_no_se_sobrescribe_al_cambiar_el_ajuste() {
+        let t = tempfile::tempdir().unwrap();
+        let d = Datos::en(t.path()).unwrap();
+        std::fs::write(t.path().join("config.json"), b"{roto").unwrap();
+        assert!(!sugerencias_activas(&d));
+        assert!(poner_sugerencias(&d, true).is_err());
+        assert_eq!(std::fs::read(t.path().join("config.json")).unwrap(), b"{roto");
     }
 
     #[test]
