@@ -64,7 +64,6 @@ n-videos =
         [one] { $n } video
        *[other] { $n } videos
     }
-listas-propias = My lists
 lista-vacia = Nothing here yet.
 
 ## Settings
@@ -85,7 +84,7 @@ idioma-auto = Automatic
 idioma-sin-revisar = unreviewed
 tu-algoritmo = Your algorithm
 iniciar-google = Sign in with Google
-explorar-shorts = Explore, Shorts and Subscriptions
+explorar-shorts = Shorts
 mensajes-comunidades = Messages, Communities and Wall
 ajustes-pie = Brota { $texto }
 proximamente = Coming soon
@@ -153,3 +152,25 @@ subs-fuera =
        *[other] { $n } were left out.
     }
 subs-ya-n = Already there: { $n }.
+
+## Listas propias y canales bloqueados (B5)
+listas-titulo = Your lists
+lista-nueva = New list
+listas-ninguna = You have no lists yet. On any video, press “Save” and choose “New list”.
+lista-nombre-titulo = List name
+lista-nombre-ej = For example: music to study to
+lista-crear = Create
+lista-creada = List “{ $texto }” created
+lista-guardado = Saved to “{ $texto }”
+lista-quitado = Removed from “{ $texto }”
+lista-borrar = Delete list
+lista-borrar-otra = Press again to delete it
+lista-no-existe = This list no longer exists.
+lista-vacia-ficha = Empty list. Add videos with “Save”.
+guardar = Save
+listo = Done
+bloquear-canal = Not interested in this channel
+bloqueados-titulo = Channels you are not interested in
+desbloquear = Unblock
+ninguno = None.
+ajustes-sin-shorts = Hide Shorts in lists

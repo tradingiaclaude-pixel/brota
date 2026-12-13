@@ -60,7 +60,6 @@ error-navegador = 無法開啟瀏覽器：{ $texto }
 biblioteca-titulo = 收藏庫
 historial = 歷史紀錄
 n-videos = { $n } 部影片
-listas-propias = 我的清單
 lista-vacia = 這裡還沒有內容。
 
 ## 設定
@@ -81,7 +80,7 @@ idioma-auto = 自動
 idioma-sin-revisar = 未審校
 tu-algoritmo = 你的演算法
 iniciar-google = 使用 Google 登入
-explorar-shorts = 探索、Shorts 和訂閱
+explorar-shorts = Shorts
 mensajes-comunidades = 訊息、社群和動態牆
 ajustes-pie = Brota { $texto }
 proximamente = 即將推出
@@ -141,3 +140,25 @@ subs-no-leido = 無法讀取該檔案。
 canal-vacio = 此頻道沒有可顯示的影片。
 subs-fuera = Brota 最多儲存 3,000 個頻道：有 { $n } 個沒有放進去。
 subs-ya-n = 已存在：{ $n }
+
+## Listas propias y canales bloqueados (B5)
+listas-titulo = 你的清單
+lista-nueva = 新增清單
+listas-ninguna = 你還沒有清單。在任何影片上點「儲存」，然後選擇「新增清單」。
+lista-nombre-titulo = 清單名稱
+lista-nombre-ej = 例如：讀書時聽的音樂
+lista-crear = 建立
+lista-creada = 已建立清單「{ $texto }」
+lista-guardado = 已儲存到「{ $texto }」
+lista-quitado = 已從「{ $texto }」移除
+lista-borrar = 刪除清單
+lista-borrar-otra = 再點一次即可刪除
+lista-no-existe = 這個清單已不存在。
+lista-vacia-ficha = 清單是空的。用「儲存」加入影片。
+guardar = 儲存
+listo = 完成
+bloquear-canal = 對這個頻道沒興趣
+bloqueados-titulo = 你沒興趣的頻道
+desbloquear = 解除封鎖
+ninguno = 無。
+ajustes-sin-shorts = 在清單中隱藏 Shorts

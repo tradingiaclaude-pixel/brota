@@ -211,7 +211,7 @@ mod pruebas {
             i.formatear(idx, k, Some(&a))
         };
         // textos que pueden ser iguales al español en otros idiomas (nombres propios, marcas, formas internacionales)
-        let iguales_permitidos = ["historial", "idioma-auto", "tema-humor", "tema-cine", "tema-musica", "buscar-titulo", "ajustes-pie", "cat-podcasts"];
+        let iguales_permitidos = ["historial", "idioma-auto", "tema-humor", "tema-cine", "tema-musica", "buscar-titulo", "ajustes-pie", "cat-podcasts", "explorar-shorts"];
         for k in base.keys() {
             let es = con_todo(0, k);
             assert!(!es.replace("DATO", "").trim().is_empty(), "es: «{k}» vacia");
