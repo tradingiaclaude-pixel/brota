@@ -148,5 +148,9 @@ suscribirse = Suscribirse
 suscrito = Suscrito
 subs-no-leido = No se pudo leer el archivo.
 canal-vacio = Este canal no tiene vídeos que mostrar.
-subs-fuera = Brota guarda hasta 3.000 canales: { $n } se han quedado fuera.
+subs-fuera =
+    Brota guarda hasta 3.000 canales: { $n ->
+        [one] { $n } se ha quedado fuera.
+       *[other] { $n } se han quedado fuera.
+    }
 subs-ya-n = Ya estaban: { $n }.

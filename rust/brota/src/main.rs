@@ -525,14 +525,17 @@ fn mis_subs() -> Vec<Value> {
 
 /// Carga las novedades de las suscripciones: los 8 ultimos videos de los primeros 20 canales (en 4 hilos), mezclados por turnos.
 /// «Nuevo»: lo que no se habia visto en una carga anterior (la primera vez no se marca nada). Lo que llega tarde se tira.
-fn cargar_subs(ui: &Main, cache: Cache) {
+/// `limpiar_aviso`: `false` en la recarga pendiente, para no borrar el aviso de una importacion hecha mientras cargaba.
+fn cargar_subs(ui: &Main, cache: Cache, limpiar_aviso: bool) {
     if SUBS_CORRIENDO.swap(true, Ordering::AcqRel) {
         SUBS_PENDIENTE.store(true, Ordering::Release); // ya hay una carga en marcha: se repite al terminar
         return;
     }
     let subs = mis_subs();
     ui.set_n_subs(nucleo::suscripciones::contar(&subs) as i32);
-    ui.set_aviso(SharedString::new());
+    if limpiar_aviso {
+        ui.set_aviso(SharedString::new());
+    }
     let n_carga = SUBS_CARGA.fetch_add(1, Ordering::Relaxed) + 1;
     if subs.is_empty() {
         SUBS_CORRIENDO.store(false, Ordering::Release);
@@ -565,7 +568,7 @@ fn cargar_subs(ui: &Main, cache: Cache) {
         let _ = w.upgrade_in_event_loop(move |u| {
             SUBS_CORRIENDO.store(false, Ordering::Release);
             if SUBS_PENDIENTE.swap(false, Ordering::AcqRel) {
-                cargar_subs(&u, cache2); // alguien pidio otra mientras corria esta (por ejemplo, tras importar)
+                cargar_subs(&u, cache2, false); // alguien pidio otra mientras corria esta (por ejemplo, tras importar)
                 return;
             }
             if SUBS_CARGA.load(Ordering::Relaxed) != n_carga {
@@ -580,10 +583,13 @@ fn cargar_subs(ui: &Main, cache: Cache) {
                 }
             }
             u.set_subs_items(m);
-            if !hay_algo {
-                u.set_aviso(tr("err-youtube").into());
-            } else if mezcla.is_empty() {
-                u.set_aviso(tr("subs-sin-novedades").into());
+            // sin pisar un aviso que ya haya (por ejemplo, el de una importacion)
+            if u.get_aviso().is_empty() {
+                if !hay_algo {
+                    u.set_aviso(tr("err-youtube").into());
+                } else if mezcla.is_empty() {
+                    u.set_aviso(tr("subs-sin-novedades").into());
+                }
             }
         });
     });
@@ -914,7 +920,7 @@ fn main() {
     ui.on_entrar_suscripciones({
         let w = ui.as_weak();
         let cache = cache.clone();
-        move || cargar_subs(&w.upgrade().unwrap(), cache.clone())
+        move || cargar_subs(&w.upgrade().unwrap(), cache.clone(), true)
     });
 
     ui.on_importar_subs({
@@ -949,7 +955,7 @@ fn main() {
             match r {
                 Ok((imp, ya, fuera)) => {
                     u.set_importar_abierto(false);
-                    cargar_subs(&u, cache.clone());
+                    cargar_subs(&u, cache.clone(), true);
                     let mut partes: Vec<String> = Vec::new();
                     if imp > 0 {
                         partes.push(tr_n("subs-importadas", imp as i64));

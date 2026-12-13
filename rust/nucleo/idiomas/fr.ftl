@@ -147,5 +147,9 @@ suscribirse = S’abonner
 suscrito = Abonné
 subs-no-leido = Le fichier n’a pas pu être lu.
 canal-vacio = Cette chaîne n’a aucune vidéo à afficher.
-subs-fuera = Brota garde jusqu’à 3 000 chaînes : { $n } sont restées de côté.
+subs-fuera =
+    Brota garde jusqu’à 3 000 chaînes : { $n ->
+        [one] { $n } est restée de côté.
+       *[other] { $n } sont restées de côté.
+    }
 subs-ya-n = Déjà présentes : { $n }.
