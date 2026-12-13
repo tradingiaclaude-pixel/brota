@@ -424,9 +424,10 @@ mod pruebas {
     }
 }
 
-/// Las sugerencias y el corrector hablan con el predictor de YouTube: solo si la persona no apago YouTube en Ajustes.
+/// Las sugerencias y el corrector hablan con el predictor de YouTube: solo si la persona encendio «Sugerencias de
+/// busqueda» en Ajustes (apagado de fabrica) y no apago YouTube. Si no se puede leer la configuracion, no.
 fn sugerencias_permitidas() -> bool {
-    datos().map(|d| nucleo::utiles::ytdlp_descarga_permitida(&d)).unwrap_or(true)
+    datos().map(|d| nucleo::utiles::sugerencias_activas(&d) && nucleo::utiles::ytdlp_descarga_permitida(&d)).unwrap_or(false)
 }
 
 fn modelo_textos(l: Vec<String>) -> ModelRc<SharedString> {
@@ -470,8 +471,7 @@ fn buscar_en_hilo(ui: &Main, cache: Cache, consulta: String, reciente: bool, des
         // «Quizas quisiste decir»: despues de los resultados, para no retrasarlos; tambien sin resultados (un error de tecleo)
         if destino == 0 && sugerencias_permitidas() {
             let o: nucleo::web::Obtener = Box::new(nucleo::web::obtener_real);
-            let l = nucleo::sugerencias::pedir(&consulta, &o);
-            if let Some(c) = nucleo::sugerencias::quisiste_decir(&consulta, &l) {
+            if let Some(c) = nucleo::sugerencias::corregir_si(true, &consulta, &o) {
                 let _ = w.upgrade_in_event_loop(move |u| {
                     if BUSQUEDA.load(Ordering::Relaxed) == n_busqueda {
                         u.set_quisiste(c.into());
@@ -664,13 +664,34 @@ fn main() {
                     return; // (config.json se lee aqui, no en el hilo de la interfaz)
                 }
                 let o: nucleo::web::Obtener = Box::new(nucleo::web::obtener_real);
-                let l = nucleo::sugerencias::pedir(&t, &o);
+                let l = nucleo::sugerencias::pedir_si(true, &t, &o);
                 let _ = w.upgrade_in_event_loop(move |u| {
                     if SUGERIR.load(Ordering::Relaxed) == n {
                         u.set_sugerencias(modelo_textos(l));
                     }
                 });
             });
+        }
+    });
+
+    ui.set_sugerencias_on(datos().map(|d| nucleo::utiles::sugerencias_activas(&d)).unwrap_or(false));
+    ui.on_sugerencias_alternar({
+        let w = ui.as_weak();
+        move || {
+            let u = w.upgrade().unwrap();
+            let nuevo = !u.get_sugerencias_on();
+            match datos().and_then(|d| nucleo::utiles::poner_sugerencias(&d, nuevo).map_err(|e| e.to_string())) {
+                Ok(()) => {
+                    u.set_sugerencias_on(nuevo);
+                    if !nuevo {
+                        SUGERIR.fetch_add(1, Ordering::Relaxed); // lo que llegue ahora ya no vale
+                        BUSQUEDA.fetch_add(1, Ordering::Relaxed);
+                        u.set_sugerencias(modelo_textos(vec![]));
+                        u.set_quisiste(SharedString::new());
+                    }
+                }
+                Err(e) => u.set_aviso(e.into()),
+            }
         }
     });
 

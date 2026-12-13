@@ -124,3 +124,5 @@ cat-comedia = Comedy
 cat-cocina = Cooking
 cat-canarias = Canary Islands
 quisiste-decir = Did you mean
+ajustes-sugerencias = Search suggestions
+ajustes-sugerencias-nota = While you type, Brota asks YouTube for suggestions and sends it what you type (also for “Did you mean”). When off, nothing is sent.

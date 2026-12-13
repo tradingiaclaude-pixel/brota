@@ -120,3 +120,5 @@ cat-comedia = 喜劇
 cat-cocina = 烹飪
 cat-canarias = 加那利群島
 quisiste-decir = 你是不是想找
+ajustes-sugerencias = 搜尋建議
+ajustes-sugerencias-nota = 輸入時，Brota 會把你輸入的內容傳送給 YouTube 以取得建議（「你是不是想找」也一樣）。關閉後不會傳送任何內容。

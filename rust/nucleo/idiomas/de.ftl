@@ -124,3 +124,5 @@ cat-comedia = Comedy
 cat-cocina = Kochen
 cat-canarias = Kanaren
 quisiste-decir = Meintest du
+ajustes-sugerencias = Suchvorschläge
+ajustes-sugerencias-nota = Während du tippst, fragt Brota YouTube nach Vorschlägen und sendet dorthin, was du tippst (auch für „Meintest du“). Ausgeschaltet wird nichts gesendet.

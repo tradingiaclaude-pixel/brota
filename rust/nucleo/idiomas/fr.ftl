@@ -124,3 +124,5 @@ cat-comedia = Comédie
 cat-cocina = Cuisine
 cat-canarias = Canaries
 quisiste-decir = Vouliez-vous dire
+ajustes-sugerencias = Suggestions de recherche
+ajustes-sugerencias-nota = Pendant que vous tapez, Brota demande des suggestions à YouTube et lui envoie ce que vous tapez (aussi pour « Vouliez-vous dire »). Désactivé, rien n’est envoyé.

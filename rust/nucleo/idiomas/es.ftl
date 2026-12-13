@@ -125,3 +125,5 @@ cat-comedia = Comedia
 cat-cocina = Cocina
 cat-canarias = Canarias
 quisiste-decir = Quizás quisiste decir
+ajustes-sugerencias = Sugerencias de búsqueda
+ajustes-sugerencias-nota = Mientras escribes, Brota pide sugerencias a YouTube y le envía lo que escribes (también para «Quizás quisiste decir»). Apagado, no se envía nada.
