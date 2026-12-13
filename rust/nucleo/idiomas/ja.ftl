@@ -60,7 +60,6 @@ error-navegador = ブラウザを開けませんでした: { $texto }
 biblioteca-titulo = ライブラリ
 historial = 履歴
 n-videos = 動画 { $n } 本
-listas-propias = 自分のリスト
 lista-vacia = まだ何もありません。
 
 ## 設定

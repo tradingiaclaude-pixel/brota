@@ -60,7 +60,6 @@ error-navegador = 無法開啟瀏覽器：{ $texto }
 biblioteca-titulo = 收藏庫
 historial = 歷史紀錄
 n-videos = { $n } 部影片
-listas-propias = 我的清單
 lista-vacia = 這裡還沒有內容。
 
 ## 設定

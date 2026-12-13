@@ -64,7 +64,6 @@ n-videos =
         [one] { $n } vidéo
        *[other] { $n } vidéos
     }
-listas-propias = Mes listes
 lista-vacia = Rien ici pour l'instant.
 
 ## Réglages

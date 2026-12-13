@@ -60,7 +60,6 @@ error-navegador = 无法打开浏览器：{ $texto }
 biblioteca-titulo = 收藏库
 historial = 历史记录
 n-videos = { $n } 个视频
-listas-propias = 我的列表
 lista-vacia = 这里还没有内容。
 
 ## 设置
