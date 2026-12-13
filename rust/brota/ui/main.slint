@@ -26,7 +26,7 @@ export global L {
     pure callback tn(int, string, int) -> string;
 }
 
-export struct Item { id: string, titulo: string, sub: string }
+export struct Item { id: string, titulo: string, sub: string, mini: bool, miniatura: image }
 // nombre: lo que se ve (en el idioma activo); clave: lo que se guarda y se busca (el nombre en espanol, como en la 3.8)
 // (en el panel «Guardar», clave es el id de la lista)
 export struct Tema { nombre: string, clave: string, activo: bool }
@@ -101,11 +101,17 @@ component Nav inherits Rectangle {
 component Fila inherits Rectangle {
     in property <Item> dato;
     callback pulsado();
-    height: 64px;
+    height: root.dato.mini ? 70px : 64px;
     border-radius: 12px;
     background: ta.has-hover ? T.elevada : T.superficie;
-    Text { x: 16px; y: 8px; width: parent.width - 56px; height: 26px; text: root.dato.titulo; font-size: 17px; color: T.texto; overflow: elide; }
-    Text { x: 16px; y: 36px; width: parent.width - 56px; height: 18px; text: root.dato.sub; font-size: 12px; color: T.apagado; overflow: elide; }
+    property <length> sangria: root.dato.mini ? 116px : 16px;
+    // miniatura de 16:9; mientras llega se ve un cuadro apagado
+    if root.dato.mini : Rectangle {
+        x: 8px; y: 8px; width: 96px; height: 54px; border-radius: 6px; background: T.elevada; clip: true;
+        Image { source: root.dato.miniatura; width: parent.width; height: parent.height; image-fit: cover; }
+    }
+    Text { x: root.sangria; y: root.dato.mini ? 10px : 8px; width: parent.width - root.sangria - 40px; height: 26px; text: root.dato.titulo; font-size: 17px; color: T.texto; overflow: elide; }
+    Text { x: root.sangria; y: root.dato.mini ? 38px : 36px; width: parent.width - root.sangria - 40px; height: 18px; text: root.dato.sub; font-size: 12px; color: T.apagado; overflow: elide; }
     Text { x: parent.width - 36px; height: parent.height; text: "›"; font-size: 22px; vertical-alignment: center; color: T.apagado; }
     ta := TouchArea { clicked => { root.pulsado(); } }
 }
@@ -187,6 +193,10 @@ export component Main inherits Window {
     in property <string> canal-datos; // «@handle · N suscriptores»; vacio si no hay ninguno de los dos
     in property <string> canal-descripcion; // dos lineas como mucho
     in property <string> canal-inicial; // letra del avatar
+    in property <image> canal-avatar;
+    in property <bool> canal-tiene-avatar;
+    in property <image> canal-banner;
+    in property <bool> canal-tiene-banner;
     in property <int> canal-pestana; // 0 videos, 1 shorts, 2 directos
     in property <bool> canal-404; // YouTube confirma que el canal ya no existe
     in property <string> insignia; // globo junto a «Suscripciones»: vacio, 1..9 o «9+»
@@ -422,21 +432,26 @@ export component Main inherits Window {
                 if root.canal-suscrito : Boton { x: 0px; y: 140px; ancho: 160px; primario: true; texto: L.t(L.idioma, "canal-quitar"); pulsado => { root.canal-quitar(); } }
             }
             if !root.canal-404 : Rectangle {
-                Rectangle { x: 0px; y: 52px; width: 64px; height: 64px; border-radius: 32px; background: T.elevada;
-                    Text { text: root.canal-inicial; font-size: 28px; font-weight: 600; color: T.texto; horizontal-alignment: center; vertical-alignment: center; } }
-                Text { x: 80px; y: 52px; width: parent.width - 80px; height: 36px; vertical-alignment: center; text: root.canal-nombre; font-size: 24px; font-weight: 600; color: T.texto; overflow: elide; }
-                Text { x: 80px; y: 90px; width: parent.width - 80px; height: 22px; visible: root.canal-datos != ""; text: root.canal-datos; font-size: 14px; color: T.apagado; overflow: elide; }
-                Text { x: 0px; y: 124px; width: parent.width; height: 40px; text: root.canal-descripcion; font-size: 13px; color: T.apagado; wrap: word-wrap; overflow: elide; }
-                Boton { x: 0px; y: 172px; ancho: 220px; primario: !root.canal-suscrito; texto: root.canal-suscrito ? "✓ " + L.t(L.idioma, "suscrito") : L.t(L.idioma, "suscribirse"); pulsado => { root.suscribir-alternar(); } }
-                Chip { x: 0px; y: 236px; ancho: 130px; texto: L.t(L.idioma, "canal-videos"); activo: root.canal-pestana == 0; pulsado => { root.canal-pestana-elegir(0); } }
-                Chip { x: 142px; y: 236px; ancho: 130px; texto: L.t(L.idioma, "explorar-shorts"); activo: root.canal-pestana == 1; pulsado => { root.canal-pestana-elegir(1); } }
-                Chip { x: 284px; y: 236px; ancho: 130px; texto: L.t(L.idioma, "canal-directos"); activo: root.canal-pestana == 2; pulsado => { root.canal-pestana-elegir(2); } }
-                Text { x: 0px; y: 292px; visible: root.cargando; text: L.t(L.idioma, "buscando"); font-size: 17px; color: T.apagado; }
-                Text { x: 0px; y: 292px; width: parent.width; visible: !root.cargando && root.aviso != "" && root.canal-items.length == 0; text: root.aviso; font-size: 17px; color: T.aviso; wrap: word-wrap; }
-                ListaVideos {
-                    y: 292px; height: parent.height - 292px;
-                    items: root.canal-items; vacio: "";
-                    abrir(id) => { root.abrir(id); }
+                if root.canal-tiene-banner : Rectangle { x: 0px; y: 48px; width: parent.width; height: 72px; border-radius: 12px; background: T.elevada; clip: true;
+                    Image { source: root.canal-banner; width: parent.width; height: parent.height; image-fit: cover; } }
+                Rectangle { y: root.canal-tiene-banner ? 80px : 0px; height: parent.height - self.y;
+                    Rectangle { x: 0px; y: 52px; width: 64px; height: 64px; border-radius: 32px; background: T.elevada; clip: true;
+                        Text { visible: !root.canal-tiene-avatar; text: root.canal-inicial; font-size: 28px; font-weight: 600; color: T.texto; horizontal-alignment: center; vertical-alignment: center; }
+                        if root.canal-tiene-avatar : Image { source: root.canal-avatar; width: parent.width; height: parent.height; image-fit: cover; } }
+                    Text { x: 80px; y: 52px; width: parent.width - 80px; height: 36px; vertical-alignment: center; text: root.canal-nombre; font-size: 24px; font-weight: 600; color: T.texto; overflow: elide; }
+                    Text { x: 80px; y: 90px; width: parent.width - 80px; height: 22px; visible: root.canal-datos != ""; text: root.canal-datos; font-size: 14px; color: T.apagado; overflow: elide; }
+                    Text { x: 0px; y: 124px; width: parent.width; height: 40px; text: root.canal-descripcion; font-size: 13px; color: T.apagado; wrap: word-wrap; overflow: elide; }
+                    Boton { x: 0px; y: 172px; ancho: 220px; primario: !root.canal-suscrito; texto: root.canal-suscrito ? "✓ " + L.t(L.idioma, "suscrito") : L.t(L.idioma, "suscribirse"); pulsado => { root.suscribir-alternar(); } }
+                    Chip { x: 0px; y: 236px; ancho: 130px; texto: L.t(L.idioma, "canal-videos"); activo: root.canal-pestana == 0; pulsado => { root.canal-pestana-elegir(0); } }
+                    Chip { x: 142px; y: 236px; ancho: 130px; texto: L.t(L.idioma, "explorar-shorts"); activo: root.canal-pestana == 1; pulsado => { root.canal-pestana-elegir(1); } }
+                    Chip { x: 284px; y: 236px; ancho: 130px; texto: L.t(L.idioma, "canal-directos"); activo: root.canal-pestana == 2; pulsado => { root.canal-pestana-elegir(2); } }
+                    Text { x: 0px; y: 292px; visible: root.cargando; text: L.t(L.idioma, "buscando"); font-size: 17px; color: T.apagado; }
+                    Text { x: 0px; y: 292px; width: parent.width; visible: !root.cargando && root.aviso != "" && root.canal-items.length == 0; text: root.aviso; font-size: 17px; color: T.aviso; wrap: word-wrap; }
+                    ListaVideos {
+                        y: 292px; height: parent.height - 292px;
+                        items: root.canal-items; vacio: "";
+                        abrir(id) => { root.abrir(id); }
+                    }
                 }
             }
         }
@@ -492,9 +507,9 @@ export component Main inherits Window {
               y: 64px; height: parent.height - 64px; viewport-width: parent.width;
               VerticalLayout {
                 width: parent.width; spacing: 8px; alignment: start;
-                Fila { dato: { id: "", titulo: L.t(L.idioma, "ver-mas-tarde"), sub: L.tn(L.idioma, "n-videos", root.n-later) }; pulsado => { root.abrir-lista(0); root.bsub = 0; } }
-                Fila { dato: { id: "", titulo: L.t(L.idioma, "me-gusta"), sub: L.tn(L.idioma, "n-videos", root.n-liked) }; pulsado => { root.abrir-lista(1); root.bsub = 1; } }
-                Fila { dato: { id: "", titulo: L.t(L.idioma, "historial"), sub: L.tn(L.idioma, "n-videos", root.n-hist) }; pulsado => { root.abrir-lista(2); root.bsub = 2; } }
+                Fila { dato: { id: "", mini: false, miniatura: @image-url("../../../hoja.png"), titulo: L.t(L.idioma, "ver-mas-tarde"), sub: L.tn(L.idioma, "n-videos", root.n-later) }; pulsado => { root.abrir-lista(0); root.bsub = 0; } }
+                Fila { dato: { id: "", mini: false, miniatura: @image-url("../../../hoja.png"), titulo: L.t(L.idioma, "me-gusta"), sub: L.tn(L.idioma, "n-videos", root.n-liked) }; pulsado => { root.abrir-lista(1); root.bsub = 1; } }
+                Fila { dato: { id: "", mini: false, miniatura: @image-url("../../../hoja.png"), titulo: L.t(L.idioma, "historial"), sub: L.tn(L.idioma, "n-videos", root.n-hist) }; pulsado => { root.abrir-lista(2); root.bsub = 2; } }
                 Text { text: L.t(L.idioma, "listas-titulo"); font-size: 22px; font-weight: 600; color: T.texto; }
                 Boton { ancho: 200px; texto: "+ " + L.t(L.idioma, "lista-nueva"); pulsado => { root.nueva-abierta = true; } }
                 if root.listas-items.length == 0 : Text { text: L.t(L.idioma, "listas-ninguna"); font-size: 14px; color: T.apagado; wrap: word-wrap; }

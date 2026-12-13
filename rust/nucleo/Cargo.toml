@@ -27,6 +27,8 @@ sys-locale = "0.3"
 libloading = "0.8"
 # 7z para sacar libmpv-2.dll del archivo fijado (solo LZMA/LZMA2 y filtros; sin cifrado ni compresion)
 sevenz-rust2 = { version = "0.28", default-features = false }
+# Imagenes (I1): miniaturas, avatar y banner; solo JPEG y PNG (lo que sirve YouTube sin pedir otra cosa)
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 
 [dev-dependencies]
 tempfile = "3"

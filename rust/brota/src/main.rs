@@ -366,7 +366,9 @@ fn item(v: &Value) -> Item {
     let t = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
     let d = v.get("duration").map(dur).unwrap_or_default();
     let sub = [t("channel"), d].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · ");
-    Item { id: t("id").into(), titulo: t("title").into(), sub: sub.into() }
+    let id = t("id");
+    let miniatura = mini_guardada(&id);
+    Item { mini: true, miniatura: miniatura.unwrap_or_default(), id: id.into(), titulo: t("title").into(), sub: sub.into() }
 }
 
 fn poner(cache: &Cache, vals: &[Value]) -> ModelRc<Item> {
@@ -380,7 +382,123 @@ fn poner(cache: &Cache, vals: &[Value]) -> ModelRc<Item> {
             item(v)
         })
         .collect();
-    ModelRc::new(VecModel::from(its))
+    let ids: Vec<String> = its.iter().map(|i| i.id.to_string()).collect();
+    let modelo = std::rc::Rc::new(VecModel::from(its));
+    registrar(&modelo);
+    pedir_miniaturas(ids);
+    ModelRc::from(modelo)
+}
+
+// ---------- imagenes (I1): miniaturas, avatar y banner ----------
+// Solo de los dominios de imagenes de YouTube (nucleo::imagenes), con copia en disco para no bajarlas dos veces.
+// Brota no manda nada: solo pide la imagen publica. En las capturas y en las pruebas no se sale a internet.
+
+/// Cuantas miniaturas decodificadas se guardan en memoria (192x108 RGBA ~ 80 KB cada una).
+const MAX_MINIS: usize = 300;
+const ANCHO_MINI: u32 = 192;
+/// Miniaturas que ya se estan bajando (para no pedir la misma dos veces a la vez).
+static IMG_PEDIDAS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+thread_local! {
+    // Solo del hilo de la ventana: las imagenes de Slint no viajan entre hilos
+    static MINIS: std::cell::RefCell<HashMap<String, slint::Image>> = std::cell::RefCell::new(HashMap::new());
+    static MODELOS: std::cell::RefCell<Vec<std::rc::Weak<VecModel<Item>>>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+fn sin_red() -> bool {
+    std::env::var_os("BROTA_CAPTURA").is_some() || std::env::var_os("BROTA_SALIR").is_some()
+}
+
+fn carpeta_imagenes() -> std::path::PathBuf {
+    nucleo::datos::carpeta_datos().join("imagenes")
+}
+
+fn a_imagen(i: nucleo::imagenes::Rgba) -> slint::Image {
+    slint::Image::from_rgba8(slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(&i.datos, i.ancho, i.alto))
+}
+
+fn mini_guardada(id: &str) -> Option<slint::Image> {
+    MINIS.with(|m| m.borrow().get(id).cloned())
+}
+
+fn registrar(m: &std::rc::Rc<VecModel<Item>>) {
+    MODELOS.with(|v| {
+        let mut v = v.borrow_mut();
+        v.retain(|w| w.strong_count() > 0);
+        v.push(std::rc::Rc::downgrade(m));
+    });
+}
+
+/// Llego una miniatura: se guarda y se pone en todas las filas visibles de ese video.
+fn llego_miniatura(id: String, img: slint::Image) {
+    MINIS.with(|m| {
+        let mut m = m.borrow_mut();
+        if m.len() >= MAX_MINIS {
+            m.clear();
+        }
+        m.insert(id.clone(), img.clone());
+    });
+    MODELOS.with(|v| {
+        for m in v.borrow().iter().filter_map(|w| w.upgrade()) {
+            for i in 0..m.row_count() {
+                if let Some(mut it) = m.row_data(i) {
+                    if it.id.as_str() == id {
+                        it.miniatura = img.clone();
+                        m.set_row_data(i, it);
+                    }
+                }
+            }
+        }
+    });
+}
+
+/// Pide en segundo plano las miniaturas que aun no estan (hasta 4 hilos por tanda). Se llama desde el hilo de la ventana.
+fn pedir_miniaturas(ids: Vec<String>) {
+    if sin_red() {
+        return;
+    }
+    let mut nuevos: Vec<String> = Vec::new();
+    {
+        let mut p = IMG_PEDIDAS.lock().unwrap_or_else(|e| e.into_inner());
+        for id in ids {
+            if nucleo::imagenes::url_miniatura(&id).is_some() && mini_guardada(&id).is_none() && !p.contains(&id) && !nuevos.contains(&id) {
+                p.push(id.clone());
+                nuevos.push(id);
+            }
+        }
+    }
+    if nuevos.is_empty() {
+        return;
+    }
+    let trozo = nuevos.len().div_ceil(4).max(1);
+    for parte in nuevos.chunks(trozo) {
+        let parte = parte.to_vec();
+        std::thread::spawn(move || {
+            let cache = carpeta_imagenes();
+            for id in parte {
+                let img = nucleo::imagenes::url_miniatura(&id).and_then(|u| nucleo::imagenes::cargar(&u, ANCHO_MINI, Some(&cache)));
+                IMG_PEDIDAS.lock().unwrap_or_else(|e| e.into_inner()).retain(|x| x != &id);
+                if let Some(i) = img {
+                    let _ = slint::invoke_from_event_loop(move || llego_miniatura(id, a_imagen(i)));
+                }
+            }
+        });
+    }
+}
+
+/// Avatar o banner de un canal: se baja aparte y se pone si sigue siendo el mismo canal en pantalla.
+fn traer_imagen(url: String, ancho: u32, w: slint::Weak<Main>, n_carga: u64, destino: fn(&Main, slint::Image)) {
+    if url.is_empty() || sin_red() {
+        return;
+    }
+    std::thread::spawn(move || {
+        let Some(i) = nucleo::imagenes::cargar(&url, ancho, Some(&carpeta_imagenes())) else { return };
+        let _ = w.upgrade_in_event_loop(move |u| {
+            if CANAL_CARGA.load(Ordering::Relaxed) == n_carga {
+                destino(&u, a_imagen(i));
+            }
+        });
+    });
 }
 
 /// `claves`: los nombres guardados (en español). Lo que se ve sale del idioma activo.
@@ -713,6 +831,8 @@ fn cargar_canal(ui: &Main, cache: Cache, cid: String, pestana_n: i32) {
     ui.set_canal_pestana(pestana_n);
     ui.set_canal_suscrito(mis_subs().iter().any(|c| id_de(c) == cid));
     ui.set_canal_items(ModelRc::new(VecModel::from(Vec::<Item>::new())));
+    ui.set_canal_tiene_avatar(false);
+    ui.set_canal_tiene_banner(false);
     ui.set_canal_404(false);
     ui.set_aviso(SharedString::new());
     ui.set_cargando(true);
@@ -727,6 +847,14 @@ fn cargar_canal(ui: &Main, cache: Cache, cid: String, pestana_n: i32) {
             match r {
                 Pagina::Ok((f, v)) => {
                     poner_ficha(&u, &f);
+                    traer_imagen(f.avatar.clone(), 176, u.as_weak(), n_carga, |u, i| {
+                        u.set_canal_avatar(i);
+                        u.set_canal_tiene_avatar(true);
+                    });
+                    traer_imagen(f.banner.clone(), 1060, u.as_weak(), n_carga, |u, i| {
+                        u.set_canal_banner(i);
+                        u.set_canal_tiene_banner(true);
+                    });
                     u.set_canal_inicial(inicial(u.get_canal_nombre().as_str()).into());
                     if v.is_empty() {
                         u.set_aviso(tr("canal-vacio").into());
@@ -738,6 +866,18 @@ fn cargar_canal(ui: &Main, cache: Cache, cid: String, pestana_n: i32) {
             }
         });
     });
+}
+
+/// Una imagen de un solo color con degradado, solo para las capturas de la CI.
+fn imagen_de_prueba(ancho: u32, alto: u32, (r, g, b): (u8, u8, u8)) -> slint::Image {
+    let mut datos = Vec::with_capacity((ancho * alto * 4) as usize);
+    for y in 0..alto {
+        let k = 255 - (y * 120 / alto.max(1)) as u16;
+        for _ in 0..ancho {
+            datos.extend_from_slice(&[(r as u16 * k / 255) as u8, (g as u16 * k / 255) as u8, (b as u16 * k / 255) as u8, 255]);
+        }
+    }
+    slint::Image::from_rgba8(slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(&datos, ancho, alto))
 }
 
 /// El globo junto a «Suscripciones»: cuantos videos nuevos hay; vacio si ninguno.
@@ -828,13 +968,14 @@ fn cuentas(ui: &Main) {
                 id: id_de(l).into(),
                 titulo: l.get("name").and_then(|n| n.as_str()).unwrap_or("").into(),
                 sub: tr_n("n-videos", nucleo::listas::videos(std::slice::from_ref(l), id_de(l)).len() as i64).into(),
+                ..Default::default()
             })
             .collect();
         ui.set_listas_items(ModelRc::new(VecModel::from(listas)));
         let bloq: Vec<Item> = lista(&s, "blocked")
             .iter()
             .enumerate()
-            .map(|(i, b)| Item { id: i.to_string().into(), titulo: b.as_str().unwrap_or("").into(), sub: SharedString::new() })
+            .map(|(i, b)| Item { id: i.to_string().into(), titulo: b.as_str().unwrap_or("").into(), sub: SharedString::new(), ..Default::default() })
             .collect();
         ui.set_bloqueados(ModelRc::new(VecModel::from(bloq)));
     }
@@ -1563,7 +1704,7 @@ fn main() {
             }
             // 19: Biblioteca con dos listas de ejemplo (solo para la captura); 20: con el panel «Nueva lista»; 21: la ficha con el panel «Guardar»
             if n == 19 || n == 20 {
-                let ej = |id: &str, t: &str, n: i64| Item { id: id.into(), titulo: t.into(), sub: tr_n("n-videos", n).into() };
+                let ej = |id: &str, t: &str, n: i64| Item { id: id.into(), titulo: t.into(), sub: tr_n("n-videos", n).into(), ..Default::default() };
                 ui.set_listas_items(ModelRc::new(VecModel::from(vec![ej("a", "Música para estudiar", 12), ej("b", "Recetas", 1)])));
                 ui.set_nueva_abierta(n == 20);
             }
@@ -1576,9 +1717,14 @@ fn main() {
                     ui.set_canal_suscrito(true);
                     ui.set_canal_404(true);
                 } else {
-                    let f = nucleo::canal::Ficha { nombre: "Canal de ejemplo".into(), handle: "@canaldeejemplo".into(), seguidores: Some(1_234_567), descripcion: "Una descripción de ejemplo del canal.\nSe queda en dos líneas como mucho.".into() };
+                    let f = nucleo::canal::Ficha { nombre: "Canal de ejemplo".into(), handle: "@canaldeejemplo".into(), seguidores: Some(1_234_567), descripcion: "Una descripción de ejemplo del canal.\nSe queda en dos líneas como mucho.".into(), ..Default::default() };
                     poner_ficha(&ui, &f);
-                    let ej = |id: &str, t: &str| Item { id: id.into(), titulo: t.into(), sub: "Canal de ejemplo · 12:34".into() };
+                    // imagenes de ejemplo (degradados): sin internet en las capturas, pero se ve donde van
+                    ui.set_canal_avatar(imagen_de_prueba(64, 64, (48, 209, 88)));
+                    ui.set_canal_tiene_avatar(true);
+                    ui.set_canal_banner(imagen_de_prueba(1060, 175, (10, 132, 255)));
+                    ui.set_canal_tiene_banner(true);
+                    let ej = |id: &str, t: &str| Item { id: id.into(), titulo: t.into(), sub: "Canal de ejemplo · 12:34".into(), mini: true, miniatura: imagen_de_prueba(192, 108, (255, 159, 10)) };
                     ui.set_canal_items(ModelRc::new(VecModel::from(vec![ej("a", "Un vídeo de ejemplo"), ej("b", "Otro vídeo de ejemplo")])));
                 }
             }
@@ -1588,7 +1734,7 @@ fn main() {
                 ui.set_insignia(nucleo::canal::insignia(12).into());
             }
             if n == 21 {
-                ui.set_actual(Item { id: "x".into(), titulo: "Vídeo de ejemplo".into(), sub: "Canal de ejemplo · 12:34".into() });
+                ui.set_actual(Item { id: "x".into(), titulo: "Vídeo de ejemplo".into(), sub: "Canal de ejemplo · 12:34".into(), ..Default::default() });
                 ui.set_actual_canal("Canal de ejemplo".into());
                 let f = |t: &str, a: bool| Tema { nombre: t.into(), clave: "x".into(), activo: a };
                 ui.set_guardar_filas(ModelRc::new(VecModel::from(vec![f("Música para estudiar", true), f("Recetas", false)])));
@@ -1621,6 +1767,10 @@ fn main() {
     }
     if std::env::var_os("BROTA_SALIR").is_none() && std::env::var_os("BROTA_CAPTURA").is_none() {
         vigilar_novedades(ui.as_weak());
+        // las copias de imagenes no pasan de 150 MB: se borra lo mas antiguo
+        std::thread::spawn(|| {
+            nucleo::imagenes::limpiar(&carpeta_imagenes(), 150 * 1024 * 1024);
+        });
     }
     ui.run().unwrap();
 }
