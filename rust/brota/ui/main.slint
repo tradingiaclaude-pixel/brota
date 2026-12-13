@@ -416,10 +416,10 @@ export component Main inherits Window {
         // 8 Canal
         if root.error == "" && root.pantalla == 8 : Rectangle {
             Boton { x: 0px; y: 0px; ancho: 120px; texto: "‹ " + L.t(L.idioma, "atras"); pulsado => { root.pantalla = root.canal-origen; } }
-            // ya no esta en YouTube: lo ve quien abra la pagina, este suscrito o no
+            // ya no esta en YouTube: el aviso lo ve quien abra la pagina, este suscrito o no; «Quitar» solo si lo esta (como la 3.8)
             if root.canal-404 : Rectangle {
                 Text { x: 0px; y: 72px; width: parent.width; text: L.t(L.idioma, "canal-404"); font-size: 22px; font-weight: 600; color: T.texto; wrap: word-wrap; }
-                Boton { x: 0px; y: 140px; ancho: 160px; primario: true; texto: L.t(L.idioma, "canal-quitar"); pulsado => { root.canal-quitar(); } }
+                if root.canal-suscrito : Boton { x: 0px; y: 140px; ancho: 160px; primario: true; texto: L.t(L.idioma, "canal-quitar"); pulsado => { root.canal-quitar(); } }
             }
             if !root.canal-404 : Rectangle {
                 Rectangle { x: 0px; y: 52px; width: 64px; height: 64px; border-radius: 32px; background: T.elevada;
