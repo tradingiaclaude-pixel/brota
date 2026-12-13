@@ -36,6 +36,9 @@ static DURACION: AtomicI32 = AtomicI32::new(0);
 /// Numero de la ultima peticion de sugerencias y de la ultima busqueda: lo que llega tarde se tira.
 static SUGERIR: AtomicU64 = AtomicU64::new(0);
 static BUSQUEDA: AtomicU64 = AtomicU64::new(0);
+/// Numero de la ultima carga de Suscripciones y de la ultima de un canal.
+static SUBS_CARGA: AtomicU64 = AtomicU64::new(0);
+static CANAL_CARGA: AtomicU64 = AtomicU64::new(0);
 
 thread_local! {
     // Fluent no se comparte entre hilos: cada hilo carga el suyo la primera vez que necesita un texto
@@ -44,6 +47,10 @@ thread_local! {
 
 fn tr(clave: &str) -> String {
     TEXTOS.with(|t| t.t(IDIOMA.load(Ordering::Relaxed), clave))
+}
+
+fn tr_n(clave: &str, n: i64) -> String {
+    TEXTOS.with(|t| t.con_n(IDIOMA.load(Ordering::Relaxed), clave, n))
 }
 
 fn tr_t(clave: &str, texto: &str) -> String {
@@ -239,10 +246,10 @@ fn asegurar_ytdlp() {
     });
 }
 
-fn buscar_yt(consulta: &str, reciente: bool) -> Result<Vec<Value>, String> {
-    let pre = if reciente { "ytsearchdate12:" } else { "ytsearch12:" };
+/// Pregunta a yt-dlp por una lista plana de videos (una busqueda o un canal) y la deja con lo justo de cada video.
+fn yt_lista(url: &str, extra: &[&str]) -> Result<Vec<Value>, String> {
     let mut c = std::process::Command::new(ytdlp_asegurado());
-    c.args(["--flat-playlist", "-J", "--no-warnings", "--ignore-errors", "--socket-timeout", "15"]).arg(format!("{pre}{consulta}"));
+    c.args(["--flat-playlist", "-J", "--no-warnings", "--ignore-errors", "--socket-timeout", "15"]).args(extra).arg(url);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -259,13 +266,25 @@ fn buscar_yt(consulta: &str, reciente: bool) -> Result<Vec<Value>, String> {
         if id.len() != 11 {
             continue;
         }
-        let canal = e["channel"].as_str().or(e["uploader"].as_str()).unwrap_or("");
-        fuera.push(json!({
-            "id": id, "title": e["title"].clone(), "channel": canal,
-            "channel_id": e["channel_id"].clone(), "duration": e["duration"].clone()
-        }));
+        // en la lista de un canal los videos a veces vienen sin nombre de canal: se usa el de la lista
+        let canal = e["channel"].as_str().or(e["uploader"].as_str()).or(j["channel"].as_str()).or(j["uploader"].as_str()).unwrap_or("");
+        let cid = if e["channel_id"].is_null() { j["channel_id"].clone() } else { e["channel_id"].clone() };
+        fuera.push(json!({"id": id, "title": e["title"].clone(), "channel": canal, "channel_id": cid, "duration": e["duration"].clone()}));
     }
     Ok(fuera)
+}
+
+fn buscar_yt(consulta: &str, reciente: bool) -> Result<Vec<Value>, String> {
+    let pre = if reciente { "ytsearchdate12:" } else { "ytsearch12:" };
+    yt_lista(&format!("{pre}{consulta}"), &[])
+}
+
+/// Los ultimos `n` videos de un canal. Solo con un id de canal valido (`UC...`): nada raro llega a yt-dlp.
+fn videos_de_canal(cid: &str, n: usize) -> Result<Vec<Value>, String> {
+    if !nucleo::suscripciones::id_valido(cid) {
+        return Err(tr("err-youtube"));
+    }
+    yt_lista(&format!("https://www.youtube.com/channel/{cid}/videos"), &["-I", &format!("1:{n}")])
 }
 
 // ---------- paso de datos a la pantalla ----------
@@ -479,6 +498,90 @@ fn buscar_en_hilo(ui: &Main, cache: Cache, consulta: String, reciente: bool, des
                 });
             }
         }
+    });
+}
+
+/// Las suscripciones de `datos.json` (`[{id, name}]`).
+fn mis_subs() -> Vec<Value> {
+    leer().map(|s| lista(&s, "subs")).unwrap_or_default()
+}
+
+/// Carga las novedades de las suscripciones: los 8 ultimos videos de los primeros 20 canales (en 4 hilos), mezclados por turnos.
+/// «Nuevo»: lo que no se habia visto en una carga anterior (la primera vez no se marca nada). Lo que llega tarde se tira.
+fn cargar_subs(ui: &Main, cache: Cache) {
+    let subs = mis_subs();
+    ui.set_n_subs(nucleo::suscripciones::contar(&subs) as i32);
+    ui.set_aviso(SharedString::new());
+    let n_carga = SUBS_CARGA.fetch_add(1, Ordering::Relaxed) + 1;
+    if subs.is_empty() {
+        ui.set_cargando(false);
+        ui.set_subs_items(ModelRc::new(VecModel::from(Vec::<Item>::new())));
+        return;
+    }
+    ui.set_cargando(true);
+    let w = ui.as_weak();
+    std::thread::spawn(move || {
+        let ids: Vec<String> = subs.iter().filter_map(|c| c["id"].as_str().map(String::from)).filter(|i| nucleo::suscripciones::id_valido(i)).take(20).collect();
+        let listas: Vec<Vec<Value>> = std::thread::scope(|sc| {
+            let manejos: Vec<_> = ids.chunks(5).map(|trozo| sc.spawn(move || trozo.iter().map(|i| videos_de_canal(i, 8).unwrap_or_default()).collect::<Vec<_>>())).collect();
+            manejos.into_iter().flat_map(|m| m.join().unwrap_or_default()).collect()
+        });
+        let hay_algo = listas.iter().any(|l| !l.is_empty());
+        let mezcla = nucleo::suscripciones::mezclar(&listas, 60);
+        let vistos: Vec<String> = leer().map(|s| lista(&s, "subsVistos")).unwrap_or_default().iter().filter_map(|v| v.as_str().map(String::from)).collect();
+        let nuevos: Vec<bool> = mezcla.iter().map(|v| !vistos.is_empty() && !vistos.iter().any(|x| x.as_str() == id_de(v))).collect();
+        if hay_algo {
+            let mut todos = vistos.clone();
+            todos.extend(mezcla.iter().map(|v| id_de(v).to_string()).filter(|i| !vistos.contains(i)));
+            let desde = todos.len().saturating_sub(600); // se queda con los 600 ultimos
+            let todos: Vec<Value> = todos[desde..].iter().map(|i| json!(i)).collect();
+            let _ = cambiar(|s| {
+                s.insert("subsVistos".into(), Value::Array(todos));
+            });
+        }
+        let _ = w.upgrade_in_event_loop(move |u| {
+            if SUBS_CARGA.load(Ordering::Relaxed) != n_carga {
+                return;
+            }
+            u.set_cargando(false);
+            let m = poner(&cache, &mezcla);
+            for (k, nuevo) in nuevos.iter().enumerate() {
+                if let (true, Some(mut it)) = (*nuevo, m.row_data(k)) {
+                    it.sub = format!("{} · {}", tr("subs-nuevo"), it.sub).into();
+                    m.set_row_data(k, it);
+                }
+            }
+            u.set_subs_items(m);
+            if !hay_algo {
+                u.set_aviso(tr("err-youtube").into());
+            } else if mezcla.is_empty() {
+                u.set_aviso(tr("subs-sin-novedades").into());
+            }
+        });
+    });
+}
+
+/// La pagina de un canal: sus ultimos 24 videos, y si estas suscrito.
+fn cargar_canal(ui: &Main, cache: Cache, cid: String) {
+    let n_carga = CANAL_CARGA.fetch_add(1, Ordering::Relaxed) + 1;
+    ui.set_canal_suscrito(mis_subs().iter().any(|c| id_de(c) == cid));
+    ui.set_canal_items(ModelRc::new(VecModel::from(Vec::<Item>::new())));
+    ui.set_aviso(SharedString::new());
+    ui.set_cargando(true);
+    let w = ui.as_weak();
+    std::thread::spawn(move || {
+        let r = videos_de_canal(&cid, 24);
+        let _ = w.upgrade_in_event_loop(move |u| {
+            if CANAL_CARGA.load(Ordering::Relaxed) != n_carga {
+                return;
+            }
+            u.set_cargando(false);
+            match r {
+                Ok(v) if v.is_empty() => u.set_aviso(tr("canal-vacio").into()),
+                Ok(v) => u.set_canal_items(poner(&cache, &v)),
+                Err(e) => u.set_aviso(e.into()),
+            }
+        });
     });
 }
 
@@ -721,6 +824,9 @@ fn main() {
                 u.set_me_gusta(s.as_ref().map(|s| tiene(s, "liked", id_de(&v))).unwrap_or(false));
                 u.set_mas_tarde(s.as_ref().map(|s| tiene(s, "later", id_de(&v))).unwrap_or(false));
                 u.set_actual(item(&v));
+                let cid = v.get("channel_id").and_then(|x| x.as_str()).unwrap_or("");
+                u.set_actual_canal_id(if nucleo::suscripciones::id_valido(cid) { cid.into() } else { SharedString::new() });
+                u.set_actual_canal(v.get("channel").and_then(|x| x.as_str()).unwrap_or("").into());
                 u.set_aviso(SharedString::new());
                 u.set_previa(u.get_pantalla());
                 u.set_pantalla(3);
@@ -773,6 +879,86 @@ fn main() {
                     Ok(ahora) => u.set_mas_tarde(ahora),
                     Err(e) => u.set_aviso(e.into()),
                 }
+            }
+        }
+    });
+
+    ui.on_entrar_suscripciones({
+        let w = ui.as_weak();
+        let cache = cache.clone();
+        move || cargar_subs(&w.upgrade().unwrap(), cache.clone())
+    });
+
+    ui.on_importar_subs({
+        let w = ui.as_weak();
+        let cache = cache.clone();
+        move |texto| {
+            let u = w.upgrade().unwrap();
+            // una sola linea que es un archivo .csv: se lee de ahi; si no, es el contenido pegado
+            let t = texto.trim().trim_matches('"').to_string();
+            let p = std::path::Path::new(&t);
+            let es_archivo = !t.contains('\n') && t.to_lowercase().ends_with(".csv") && p.is_file();
+            let contenido = if es_archivo {
+                match std::fs::metadata(p) {
+                    Ok(m) if m.len() <= 3_000_000 => std::fs::read_to_string(p).map_err(|_| tr("subs-no-leido")),
+                    _ => Err(tr("subs-no-leido")),
+                }
+            } else {
+                Ok(texto.to_string())
+            };
+            let r = contenido.and_then(|c| {
+                // primero se mira que el texto valga: un texto malo no toca el archivo de datos
+                nucleo::suscripciones::importar(&mis_subs(), &c).map_err(|_| tr("subs-csv-no"))?;
+                let mut contados = (0, 0);
+                cambiar(|s| {
+                    if let Ok((subs, imp, ya)) = nucleo::suscripciones::importar(&lista(s, "subs"), &c) {
+                        s.insert("subs".into(), Value::Array(subs));
+                        contados = (imp, ya);
+                    }
+                })?;
+                Ok(contados)
+            });
+            match r {
+                Ok((imp, ya)) => {
+                    u.set_importar_abierto(false);
+                    cargar_subs(&u, cache.clone());
+                    let m = if imp > 0 { tr_n("subs-importadas", imp as i64) } else if ya > 0 { tr("subs-ya") } else { String::new() };
+                    u.set_aviso(m.into());
+                }
+                Err(e) => u.set_aviso(e.into()),
+            }
+        }
+    });
+
+    ui.on_abrir_canal({
+        let w = ui.as_weak();
+        let cache = cache.clone();
+        move |id, nombre| {
+            let u = w.upgrade().unwrap();
+            if !nucleo::suscripciones::id_valido(id.as_str()) {
+                return;
+            }
+            u.set_canal_id(id.clone());
+            u.set_canal_nombre(nombre);
+            u.set_canal_origen(u.get_pantalla());
+            u.set_pantalla(8);
+            cargar_canal(&u, cache.clone(), id.to_string());
+        }
+    });
+
+    ui.on_suscribir_alternar({
+        let w = ui.as_weak();
+        move || {
+            let u = w.upgrade().unwrap();
+            let (id, nombre) = (u.get_canal_id().to_string(), u.get_canal_nombre().to_string());
+            let mut ahora = false;
+            match cambiar(|s| {
+                let mut subs = lista(s, "subs");
+                ahora = nucleo::suscripciones::alternar(&mut subs, &id, &nombre);
+                s.insert("subs".into(), Value::Array(subs));
+            }) {
+                Ok(()) => u.set_canal_suscrito(ahora),
+                Err(e) => u.set_aviso(e.into()),
             }
         }
     });
@@ -870,12 +1056,20 @@ fn main() {
         }
     });
 
-    // Captura de pantalla (CI): BROTA_CAPTURA=<archivo.ppm> BROTA_PANTALLA=<0-6> guarda como se ve esa pantalla y sale.
+    // Captura de pantalla (CI): BROTA_CAPTURA=<archivo.ppm> BROTA_PANTALLA=<0-7, 15 o 17> guarda como se ve esa pantalla y sale.
     if let Some(ruta) = std::env::var_os("BROTA_CAPTURA") {
         if let Some(n) = std::env::var("BROTA_PANTALLA").ok().and_then(|p| p.parse::<i32>().ok()) {
-            ui.set_pantalla(n);
+            // 15: Ajustes desplazado hasta abajo (para ver los ultimos botones); 17: Suscripciones con el panel de importar abierto
+            ui.set_pantalla(match n { 15 => 5, 17 => 7, otro => otro });
             if n == 4 {
                 cuentas(&ui);
+            }
+            if n == 7 || n == 17 {
+                ui.set_n_subs(nucleo::suscripciones::contar(&mis_subs()) as i32);
+                ui.set_importar_abierto(n == 17);
+            }
+            if n == 15 {
+                ui.set_ajustes_y(700.0);
             }
         }
         let w = ui.as_weak();

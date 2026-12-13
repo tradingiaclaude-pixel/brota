@@ -32,6 +32,57 @@ pub fn contar(subs: &[Value]) -> usize {
     subs.iter().filter(|c| c.get("id").and_then(|i| i.as_str()).is_some_and(|i| !i.trim().is_empty())).count()
 }
 
+/// Mezcla las ultimas novedades de cada canal por turnos (un video de cada canal, luego otro de cada uno...), sin repetir ids
+/// y sin pasar de `tope`. Asi un canal que sube mucho no tapa a los demas.
+pub fn mezclar(listas: &[Vec<Value>], tope: usize) -> Vec<Value> {
+    let mut vistos: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut fuera: Vec<Value> = Vec::new();
+    let max = listas.iter().map(Vec::len).max().unwrap_or(0);
+    'turnos: for i in 0..max {
+        for l in listas {
+            let Some(v) = l.get(i) else { continue };
+            let id = v.get("id").and_then(|x| x.as_str()).unwrap_or("");
+            if id.is_empty() || !vistos.insert(id.to_string()) {
+                continue;
+            }
+            fuera.push(v.clone());
+            if fuera.len() >= tope {
+                break 'turnos;
+            }
+        }
+    }
+    fuera
+}
+
+/// Suma a las suscripciones los canales de un `subscriptions.csv`. Devuelve (lista nueva, importados, que ya estaban).
+/// `Err` si el texto no tiene ningun canal valido o es demasiado grande.
+pub fn importar(actuales: &[Value], texto: &str) -> Result<(Vec<Value>, usize, usize), String> {
+    let (nuevos, _malas) = crate::utiles::leer_subs_csv(texto).map_err(|_| "csv".to_string())?;
+    let (subs, importados, ya, _fuera) = crate::utiles::unir_subs(actuales, &nuevos);
+    Ok((subs, importados, ya))
+}
+
+/// `true` si es un id de canal de YouTube (`UC` y 22 caracteres): el unico que se pone en una direccion de yt-dlp.
+pub fn id_valido(id: &str) -> bool {
+    crate::web::es_id_canal(id)
+}
+
+/// Anade (`true`) o quita (`false`) un canal de la lista; devuelve si ahora esta suscrito. Sin `id` valido no cambia nada.
+pub fn alternar(subs: &mut Vec<Value>, id: &str, nombre: &str) -> bool {
+    if !id_valido(id) {
+        return false;
+    }
+    let antes = subs.len();
+    subs.retain(|c| c.get("id").and_then(|i| i.as_str()) != Some(id));
+    if subs.len() < antes {
+        return false;
+    }
+    let n: String = nombre.chars().filter(|c| !c.is_control()).take(100).collect();
+    let n = n.trim();
+    subs.push(serde_json::json!({"id": id, "name": if n.is_empty() { id } else { n }}));
+    true
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -60,5 +111,40 @@ mod pruebas {
     #[test]
     fn vacio_solo_cabecera() {
         assert_eq!(exportar_csv(&[]), "Channel Id,Channel Url,Channel Title\r\n");
+    }
+
+    #[test]
+    fn mezclar_por_turnos_sin_repetir() {
+        let v = |i: &str| json!({"id": i});
+        let a = vec![v("a1"), v("a2"), v("a3")];
+        let b = vec![v("b1"), v("a1"), v("b3")];
+        let m = mezclar(&[a, b], 10);
+        let ids: Vec<&str> = m.iter().map(|x| x["id"].as_str().unwrap()).collect();
+        assert_eq!(ids, ["a1", "b1", "a2", "a3", "b3"]);
+        assert_eq!(mezclar(&[vec![v("x"), v("y")], vec![v("z")]], 2).len(), 2);
+        assert!(mezclar(&[], 5).is_empty());
+    }
+
+    #[test]
+    fn importar_suma_y_cuenta_los_que_ya_estaban() {
+        let a = "UCaaaaaaaaaaaaaaaaaaaaaa";
+        let b = "UCbbbbbbbbbbbbbbbbbbbbbb";
+        let csv = format!("Channel Id,Channel Url,Channel Title\r\n{a},http://x,Uno\r\n{b},http://x,Dos\r\n");
+        let (subs, imp, ya) = importar(&[json!({"id": a, "name": "Uno"})], &csv).unwrap();
+        assert_eq!((subs.len(), imp, ya), (2, 1, 1));
+        assert!(importar(&[], "esto no es un csv").is_err());
+        assert!(importar(&[], "").is_err());
+    }
+
+    #[test]
+    fn suscribirse_y_dejarlo() {
+        let a = "UCaaaaaaaaaaaaaaaaaaaaaa";
+        let mut subs = vec![];
+        assert!(alternar(&mut subs, a, "  Canal\n A "));
+        assert_eq!(subs[0]["name"], "Canal A");
+        assert!(!alternar(&mut subs, a, "Canal A"));
+        assert!(subs.is_empty());
+        assert!(!alternar(&mut subs, "no es un id", "x") && subs.is_empty());
+        assert!(!alternar(&mut subs, "UCaaaaaaaaaaaaaaaaaaaaa/../", "x"));
     }
 }

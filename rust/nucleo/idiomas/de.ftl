@@ -126,3 +126,24 @@ cat-canarias = Kanaren
 quisiste-decir = Meintest du
 ajustes-sugerencias = Suchvorschläge
 ajustes-sugerencias-nota = Während du tippst, fragt Brota YouTube nach Vorschlägen und sendet dorthin, was du tippst (auch für „Meintest du“). Ausgeschaltet wird nichts gesendet.
+nav-suscripciones = Abos
+subs-titulo = Abos
+subs-importar = Von YouTube importieren
+subs-ayuda = So holst du deine Abos: Wähle in Google Takeout nur „YouTube“ → „Abos“ und lade subscriptions.csv herunter. Füge hier den Inhalt oder den Dateipfad ein.
+subs-pega = Füge hier den Inhalt deiner subscriptions.csv oder den Dateipfad ein
+subs-hacer = Importieren
+subs-importadas =
+    { $n ->
+        [one] { $n } Kanal importiert
+       *[other] { $n } Kanäle importiert
+    }
+subs-ya = Diese Kanäle waren schon in deinen Abos.
+subs-csv-no = Ich finde dort keinen Kanal. Nimm die subscriptions.csv von Google Takeout.
+subs-vacio = Du hast noch keine Abos. Importiere sie von YouTube oder abonniere auf der Seite eines Kanals.
+subs-sin-novedades = Deine Kanäle haben gerade keine neuen Videos.
+subs-nuevo = Neu
+ir-canal = Zum Kanal
+suscribirse = Abonnieren
+suscrito = Abonniert
+subs-no-leido = Die Datei konnte nicht gelesen werden.
+canal-vacio = Dieser Kanal hat keine Videos zum Anzeigen.
