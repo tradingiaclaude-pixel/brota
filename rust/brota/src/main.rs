@@ -45,6 +45,12 @@ static SUBS_PENDIENTE: AtomicBool = AtomicBool::new(false);
 /// Ultimos videos de cada canal ya pedidos: se guardan 10 minutos para no repetir 20 llamadas a yt-dlp en cada visita (y evitar los 429).
 static VIDEOS_CANAL: std::sync::LazyLock<Mutex<HashMap<(String, usize), (std::time::Instant, Vec<Value>)>>> = std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
 const CACHE_CANAL: std::time::Duration = std::time::Duration::from_secs(600);
+/// La pagina de cada canal y pestana (ficha y 36 videos), tambien 10 minutos; y lo que YouTube dijo de si un canal existe.
+type PaginaCanal = (nucleo::canal::Ficha, Vec<Value>);
+static PAGINAS_CANAL: std::sync::LazyLock<Mutex<HashMap<(String, &'static str), (std::time::Instant, PaginaCanal)>>> = std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
+static EXISTE_CANAL: std::sync::LazyLock<Mutex<HashMap<String, (std::time::Instant, nucleo::canal::Existe)>>> = std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
+/// Videos nuevos por canal desde la ultima vez que se abrio Suscripciones (solo en memoria, como en la 3.8). Es lo que cuenta el globo.
+static NOVEDADES: std::sync::LazyLock<Mutex<HashMap<String, Vec<String>>>> = std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
 
 thread_local! {
     // Fluent no se comparte entre hilos: cada hilo carga el suyo la primera vez que necesita un texto
@@ -254,8 +260,8 @@ fn asegurar_ytdlp() {
     });
 }
 
-/// Pregunta a yt-dlp por una lista plana de videos (una busqueda o un canal) y la deja con lo justo de cada video.
-fn yt_lista(url: &str, extra: &[&str]) -> Result<Vec<Value>, String> {
+/// Pregunta a yt-dlp por una lista plana (una busqueda o un canal) y devuelve su JSON tal cual.
+fn yt_json(url: &str, extra: &[&str]) -> Result<Value, String> {
     let mut c = std::process::Command::new(ytdlp_asegurado());
     c.args(["--flat-playlist", "-J", "--no-warnings", "--ignore-errors", "--socket-timeout", "15"]).args(extra).arg(url);
     #[cfg(windows)]
@@ -267,7 +273,11 @@ fn yt_lista(url: &str, extra: &[&str]) -> Result<Vec<Value>, String> {
     if o.stdout.is_empty() {
         return Err(tr("err-youtube"));
     }
-    let j: Value = serde_json::from_slice(&o.stdout).map_err(|_| tr("err-respuesta"))?;
+    serde_json::from_slice(&o.stdout).map_err(|_| tr("err-respuesta"))
+}
+
+/// Los videos de una lista plana de yt-dlp, con lo justo de cada uno.
+fn videos_planos(j: &Value) -> Vec<Value> {
     let mut fuera = vec![];
     for e in j["entries"].as_array().cloned().unwrap_or_default() {
         let id = e["id"].as_str().unwrap_or("");
@@ -279,7 +289,12 @@ fn yt_lista(url: &str, extra: &[&str]) -> Result<Vec<Value>, String> {
         let cid = if e["channel_id"].is_null() { j["channel_id"].clone() } else { e["channel_id"].clone() };
         fuera.push(json!({"id": id, "title": e["title"].clone(), "channel": canal, "channel_id": cid, "duration": e["duration"].clone()}));
     }
-    Ok(fuera)
+    fuera
+}
+
+/// Pregunta a yt-dlp por una lista plana de videos (una busqueda o un canal) y la deja con lo justo de cada video.
+fn yt_lista(url: &str, extra: &[&str]) -> Result<Vec<Value>, String> {
+    Ok(videos_planos(&yt_json(url, extra)?))
 }
 
 fn buscar_yt(consulta: &str, reciente: bool) -> Result<Vec<Value>, String> {
@@ -621,28 +636,169 @@ fn cargar_subs(ui: &Main, cache: Cache, limpiar_aviso: bool) {
     });
 }
 
-/// La pagina de un canal: sus ultimos 24 videos, y si estas suscrito.
-fn cargar_canal(ui: &Main, cache: Cache, cid: String) {
+/// Lo que se ve al abrir un canal.
+enum Pagina {
+    Ok(PaginaCanal),
+    /// YouTube confirma con un 404 que el canal ya no existe
+    NoExiste,
+    Fallo,
+}
+
+/// Si YouTube conoce el canal (10 minutos en memoria; «no se sabe» no se guarda).
+fn existe_en_youtube(cid: &str) -> nucleo::canal::Existe {
+    if let Some((cuando, e)) = EXISTE_CANAL.lock().unwrap_or_else(|x| x.into_inner()).get(cid) {
+        if cuando.elapsed() < CACHE_CANAL {
+            return *e;
+        }
+    }
+    let e = nucleo::canal::youtube_responde(cid);
+    if e != nucleo::canal::Existe::Desconocido {
+        EXISTE_CANAL.lock().unwrap_or_else(|x| x.into_inner()).insert(cid.to_string(), (std::time::Instant::now(), e));
+    }
+    e
+}
+
+/// La ficha y los primeros 36 videos de una pestana del canal (`videos`, `shorts` o `streams`).
+fn pagina_canal(cid: &str, pestana: &'static str) -> Pagina {
+    if !nucleo::suscripciones::id_valido(cid) {
+        return Pagina::Fallo;
+    }
+    let clave = (cid.to_string(), pestana);
+    if let Some((cuando, p)) = PAGINAS_CANAL.lock().unwrap_or_else(|e| e.into_inner()).get(&clave) {
+        if cuando.elapsed() < CACHE_CANAL {
+            return Pagina::Ok(p.clone());
+        }
+    }
+    let r = yt_json(&format!("https://www.youtube.com/channel/{cid}/{pestana}"), &["-I", "1:36"]);
+    let (ficha, videos) = match &r {
+        Ok(j) => (nucleo::canal::ficha(j), videos_planos(j)),
+        Err(_) => (nucleo::canal::Ficha::default(), vec![]),
+    };
+    let hay_algo = !ficha.nombre.is_empty() || !videos.is_empty();
+    match nucleo::canal::veredicto(pestana == "videos", r.is_ok(), hay_algo, || existe_en_youtube(cid)) {
+        nucleo::canal::Veredicto::Mostrar => {
+            if hay_algo {
+                PAGINAS_CANAL.lock().unwrap_or_else(|e| e.into_inner()).insert(clave, (std::time::Instant::now(), (ficha.clone(), videos.clone())));
+            }
+            Pagina::Ok((ficha, videos))
+        }
+        nucleo::canal::Veredicto::NoExiste => Pagina::NoExiste,
+        nucleo::canal::Veredicto::Fallo => Pagina::Fallo,
+    }
+}
+
+fn coma_decimal() -> bool {
+    matches!(nucleo::idiomas::IDIOMAS.get(IDIOMA.load(Ordering::Relaxed)).map(|i| i.0), Some("es" | "fr" | "de"))
+}
+
+/// Pone la ficha del canal: nombre, «@handle · N suscriptores», descripcion en dos lineas y la inicial del avatar.
+fn poner_ficha(u: &Main, f: &nucleo::canal::Ficha) {
+    if !f.nombre.is_empty() {
+        u.set_canal_nombre(f.nombre.clone().into());
+    }
+    let suscriptores = f.seguidores.map(|n| tr_t("canal-suscriptores", &nucleo::canal::compacto(n, coma_decimal())));
+    u.set_canal_datos(nucleo::canal::linea_datos(&f.handle, suscriptores).into());
+    u.set_canal_descripcion(nucleo::canal::resumen(&f.descripcion).into());
+}
+
+fn inicial(nombre: &str) -> String {
+    nombre.chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().collect()).unwrap_or_default()
+}
+
+/// La pagina de un canal: su ficha, 36 videos de la pestana y si estas suscrito.
+/// Si YouTube confirma que ya no existe, se avisa a quien la abra (este suscrito o no).
+fn cargar_canal(ui: &Main, cache: Cache, cid: String, pestana_n: i32) {
+    let Some(pestana) = nucleo::canal::pestana(pestana_n) else { return };
     let n_carga = CANAL_CARGA.fetch_add(1, Ordering::Relaxed) + 1;
+    ui.set_canal_pestana(pestana_n);
     ui.set_canal_suscrito(mis_subs().iter().any(|c| id_de(c) == cid));
     ui.set_canal_items(ModelRc::new(VecModel::from(Vec::<Item>::new())));
+    ui.set_canal_404(false);
     ui.set_aviso(SharedString::new());
     ui.set_cargando(true);
     let w = ui.as_weak();
     std::thread::spawn(move || {
-        let r = videos_de_canal(&cid, 24);
+        let r = pagina_canal(&cid, pestana);
         let _ = w.upgrade_in_event_loop(move |u| {
             if CANAL_CARGA.load(Ordering::Relaxed) != n_carga {
                 return;
             }
             u.set_cargando(false);
             match r {
-                Ok(v) if v.is_empty() => u.set_aviso(tr("canal-vacio").into()),
-                Ok(v) => u.set_canal_items(poner(&cache, &v)),
-                Err(e) => u.set_aviso(e.into()),
+                Pagina::Ok((f, v)) => {
+                    poner_ficha(&u, &f);
+                    u.set_canal_inicial(inicial(u.get_canal_nombre().as_str()).into());
+                    if v.is_empty() {
+                        u.set_aviso(tr("canal-vacio").into());
+                    }
+                    u.set_canal_items(poner(&cache, &v));
+                }
+                Pagina::NoExiste => u.set_canal_404(true),
+                Pagina::Fallo => u.set_aviso(tr("canal-fallo").into()),
             }
         });
     });
+}
+
+/// El globo junto a «Suscripciones»: cuantos videos nuevos hay; vacio si ninguno.
+fn pintar_insignia(u: &Main) {
+    let n = nucleo::canal::contar(&NOVEDADES.lock().unwrap_or_else(|e| e.into_inner()));
+    u.set_insignia_n(n as i32);
+    u.set_insignia(nucleo::canal::insignia(n).into());
+}
+
+/// Mira los 5 ultimos videos de los primeros 30 canales (de uno en uno: cada canal queda 10 minutos en memoria)
+/// y apunta cuales no habias visto. La primera vez que se mira un canal nada cuenta como nuevo.
+fn revisar_novedades() {
+    let subs = mis_subs();
+    let mut vistos: Map<String, Value> = leer().ok().and_then(|s| s.get("subsSeen").and_then(|v| v.as_object().cloned())).unwrap_or_default();
+    let mut nuevos = NOVEDADES.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    nuevos.retain(|cid, _| subs.iter().any(|c| id_de(c) == cid));
+    for c in subs.iter().take(30) {
+        let cid = id_de(c);
+        let Ok(v) = videos_de_canal(cid, 5) else { continue };
+        let ids: Vec<String> = v.iter().map(|x| id_de(x).to_string()).filter(|i| !i.is_empty()).collect();
+        if ids.is_empty() {
+            continue;
+        }
+        let n = nucleo::canal::novedades_de(&mut vistos, cid, &ids);
+        if n.is_empty() {
+            nuevos.remove(cid);
+        } else {
+            nuevos.insert(cid.to_string(), n);
+        }
+    }
+    let _ = cambiar(|s| {
+        s.insert("subsSeen".into(), Value::Object(vistos));
+    });
+    *NOVEDADES.lock().unwrap_or_else(|e| e.into_inner()) = nuevos;
+}
+
+/// 5 segundos despues de abrir y luego cada 30 minutos, en un hilo aparte.
+fn vigilar_novedades(w: slint::Weak<Main>) {
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(5));
+        loop {
+            revisar_novedades();
+            if w.upgrade_in_event_loop(|u| pintar_insignia(&u)).is_err() {
+                return; // la ventana ya se cerro
+            }
+            std::thread::sleep(std::time::Duration::from_secs(30 * 60));
+        }
+    });
+}
+
+/// Al abrir Suscripciones, lo que habia de nuevo pasa a visto y el globo se va.
+fn marcar_novedades_vistas(u: &Main) {
+    let nuevos = std::mem::take(&mut *NOVEDADES.lock().unwrap_or_else(|e| e.into_inner()));
+    if !nuevos.is_empty() {
+        let _ = cambiar(|s| {
+            let mut vistos: Map<String, Value> = s.get("subsSeen").and_then(|v| v.as_object().cloned()).unwrap_or_default();
+            nucleo::canal::marcar_vistos(&mut vistos, &nuevos);
+            s.insert("subsSeen".into(), Value::Object(vistos));
+        });
+    }
+    pintar_insignia(u);
 }
 
 /// Las filas del panel «Guardar»: una por lista, marcada si el video de la ficha ya esta dentro.
@@ -993,7 +1149,11 @@ fn main() {
     ui.on_entrar_suscripciones({
         let w = ui.as_weak();
         let cache = cache.clone();
-        move || cargar_subs(&w.upgrade().unwrap(), cache.clone(), true)
+        move || {
+            let u = w.upgrade().unwrap();
+            marcar_novedades_vistas(&u);
+            cargar_subs(&u, cache.clone(), true);
+        }
     });
 
     ui.on_importar_subs({
@@ -1061,7 +1221,42 @@ fn main() {
             u.set_canal_nombre(nombre);
             u.set_canal_origen(u.get_pantalla());
             u.set_pantalla(8);
-            cargar_canal(&u, cache.clone(), id.to_string());
+            cargar_canal(&u, cache.clone(), id.to_string(), 0);
+        }
+    });
+
+    ui.on_canal_pestana_elegir({
+        let w = ui.as_weak();
+        let cache = cache.clone();
+        move |n| {
+            let u = w.upgrade().unwrap();
+            cargar_canal(&u, cache.clone(), u.get_canal_id().to_string(), n);
+        }
+    });
+
+    // «Quitar» (canal que ya no esta en YouTube): se baja de las suscripciones y se vuelve a Suscripciones
+    ui.on_canal_quitar({
+        let w = ui.as_weak();
+        let cache = cache.clone();
+        move || {
+            let u = w.upgrade().unwrap();
+            let id = u.get_canal_id().to_string();
+            match cambiar(|s| {
+                let mut subs = lista(s, "subs");
+                subs.retain(|c| id_de(c) != id);
+                s.insert("subs".into(), Value::Array(subs));
+            }) {
+                Ok(()) => {
+                    NOVEDADES.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
+                    pintar_insignia(&u);
+                    u.set_canal_404(false);
+                    u.set_importar_abierto(false);
+                    u.set_pantalla(7);
+                    marcar_novedades_vistas(&u);
+                    cargar_subs(&u, cache.clone(), true);
+                }
+                Err(e) => u.set_aviso(e.into()),
+            }
         }
     });
 
@@ -1076,7 +1271,13 @@ fn main() {
                 ahora = nucleo::suscripciones::alternar(&mut subs, &id, &nombre);
                 s.insert("subs".into(), Value::Array(subs));
             }) {
-                Ok(()) => u.set_canal_suscrito(ahora),
+                Ok(()) => {
+                    u.set_canal_suscrito(ahora);
+                    if !ahora {
+                        NOVEDADES.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
+                        pintar_insignia(&u);
+                    }
+                }
                 Err(e) => u.set_aviso(e.into()),
             }
         }
@@ -1349,7 +1550,7 @@ fn main() {
     if let Some(ruta) = std::env::var_os("BROTA_CAPTURA") {
         if let Some(n) = std::env::var("BROTA_PANTALLA").ok().and_then(|p| p.parse::<i32>().ok()) {
             // 15: Ajustes desplazado hasta abajo (para ver los ultimos botones); 17: Suscripciones con el panel de importar abierto
-            ui.set_pantalla(match n { 15 => 5, 17 => 7, 19 | 20 => 4, 21 => 3, otro => otro });
+            ui.set_pantalla(match n { 15 => 5, 17 | 24 => 7, 19 | 20 => 4, 21 => 3, 22 | 23 => 8, otro => otro });
             if n == 4 {
                 cuentas(&ui);
             }
@@ -1365,6 +1566,26 @@ fn main() {
                 let ej = |id: &str, t: &str, n: i64| Item { id: id.into(), titulo: t.into(), sub: tr_n("n-videos", n).into() };
                 ui.set_listas_items(ModelRc::new(VecModel::from(vec![ej("a", "Música para estudiar", 12), ej("b", "Recetas", 1)])));
                 ui.set_nueva_abierta(n == 20);
+            }
+            // 22: pagina de un canal con su ficha (de ejemplo); 23: canal que ya no esta en YouTube; 24: Suscripciones con el globo de novedades
+            if n == 22 || n == 23 {
+                ui.set_canal_nombre("Canal de ejemplo".into());
+                ui.set_canal_inicial("C".into());
+                ui.set_canal_pestana(0);
+                if n == 23 {
+                    ui.set_canal_suscrito(true);
+                    ui.set_canal_404(true);
+                } else {
+                    let f = nucleo::canal::Ficha { nombre: "Canal de ejemplo".into(), handle: "@canaldeejemplo".into(), seguidores: Some(1_234_567), descripcion: "Una descripción de ejemplo del canal.\nSe queda en dos líneas como mucho.".into() };
+                    poner_ficha(&ui, &f);
+                    let ej = |id: &str, t: &str| Item { id: id.into(), titulo: t.into(), sub: "Canal de ejemplo · 12:34".into() };
+                    ui.set_canal_items(ModelRc::new(VecModel::from(vec![ej("a", "Un vídeo de ejemplo"), ej("b", "Otro vídeo de ejemplo")])));
+                }
+            }
+            if n == 24 {
+                ui.set_n_subs(nucleo::suscripciones::contar(&mis_subs()) as i32);
+                ui.set_insignia_n(12);
+                ui.set_insignia(nucleo::canal::insignia(12).into());
             }
             if n == 21 {
                 ui.set_actual(Item { id: "x".into(), titulo: "Vídeo de ejemplo".into(), sub: "Canal de ejemplo · 12:34".into() });
@@ -1397,6 +1618,9 @@ fn main() {
             let _ = std::fs::write(ruta, "ok");
             let _ = slint::quit_event_loop();
         });
+    }
+    if std::env::var_os("BROTA_SALIR").is_none() && std::env::var_os("BROTA_CAPTURA").is_none() {
+        vigilar_novedades(ui.as_weak());
     }
     ui.run().unwrap();
 }

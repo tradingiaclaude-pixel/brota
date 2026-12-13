@@ -137,7 +137,7 @@ ir-canal = 前往频道
 suscribirse = 订阅
 suscrito = 已订阅
 subs-no-leido = 无法读取该文件。
-canal-vacio = 此频道没有可显示的视频。
+canal-vacio = 这里还没有内容。
 subs-fuera = Brota 最多保存 3,000 个频道：有 { $n } 个没有放进去。
 subs-ya-n = 已存在：{ $n }
 
@@ -162,3 +162,16 @@ bloqueados-titulo = 你不感兴趣的频道
 desbloquear = 取消屏蔽
 ninguno = 无。
 ajustes-sin-shorts = 在列表中隐藏 Shorts
+
+## Pagina del canal y globo de novedades (B3b)
+canal-videos = 视频
+canal-directos = 直播
+canal-suscriptores = { $texto } 位订阅者
+canal-404 = 此频道已不在 YouTube 上。
+canal-quitar = 移除
+canal-fallo = 无法加载该频道。请稍后再试。
+subs-novedades-aria =
+    { $n ->
+        [one] { $n } 个新视频
+       *[other] { $n } 个新视频
+    }

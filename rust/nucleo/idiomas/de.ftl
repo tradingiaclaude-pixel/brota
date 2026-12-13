@@ -145,7 +145,7 @@ ir-canal = Zum Kanal
 suscribirse = Abonnieren
 suscrito = Abonniert
 subs-no-leido = Die Datei konnte nicht gelesen werden.
-canal-vacio = Dieser Kanal hat keine Videos zum Anzeigen.
+canal-vacio = Hier ist noch nichts.
 subs-fuera =
     Brota speichert bis zu 3.000 Kanäle: { $n ->
         [one] { $n } blieb draußen.
@@ -174,3 +174,16 @@ bloqueados-titulo = Kanäle, die dich nicht interessieren
 desbloquear = Entsperren
 ninguno = Keine.
 ajustes-sin-shorts = Shorts in Listen ausblenden
+
+## Pagina del canal y globo de novedades (B3b)
+canal-videos = Videos
+canal-directos = Live
+canal-suscriptores = { $texto } Abonnenten
+canal-404 = Dieser Kanal ist nicht mehr auf YouTube.
+canal-quitar = Entfernen
+canal-fallo = Ich konnte den Kanal nicht laden. Versuche es gleich noch einmal.
+subs-novedades-aria =
+    { $n ->
+        [one] { $n } neues Video
+       *[other] { $n } neue Videos
+    }
