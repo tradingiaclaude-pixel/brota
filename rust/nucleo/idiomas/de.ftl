@@ -123,3 +123,4 @@ cat-peliculas = Filme
 cat-comedia = Comedy
 cat-cocina = Kochen
 cat-canarias = Kanaren
+quisiste-decir = Meintest du

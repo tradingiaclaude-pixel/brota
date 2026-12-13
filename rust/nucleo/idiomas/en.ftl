@@ -123,3 +123,4 @@ cat-peliculas = Movies
 cat-comedia = Comedy
 cat-cocina = Cooking
 cat-canarias = Canary Islands
+quisiste-decir = Did you mean

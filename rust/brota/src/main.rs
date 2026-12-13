@@ -7,7 +7,7 @@ slint::include_modules!();
 use serde_json::{json, Map, Value};
 use slint::{Model, ModelRc, SharedString, VecModel};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicI32, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicI32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 const VERSION: &str = "1.0.0";
@@ -33,6 +33,9 @@ const TEMAS: [(&str, &str); 12] = [
 static IDIOMA: AtomicUsize = AtomicUsize::new(0);
 /// Filtro de duracion de Buscar: 0 cualquiera, 1 menos de 4 min, 2 de 4 a 20, 3 mas de 20.
 static DURACION: AtomicI32 = AtomicI32::new(0);
+/// Numero de la ultima peticion de sugerencias y de la ultima busqueda: lo que llega tarde se tira.
+static SUGERIR: AtomicU64 = AtomicU64::new(0);
+static BUSQUEDA: AtomicU64 = AtomicU64::new(0);
 
 thread_local! {
     // Fluent no se comparte entre hilos: cada hilo carga el suyo la primera vez que necesita un texto
@@ -421,13 +424,29 @@ mod pruebas {
     }
 }
 
+/// Las sugerencias y el corrector hablan con el predictor de YouTube: solo si la persona no apago YouTube en Ajustes.
+fn sugerencias_permitidas() -> bool {
+    datos().map(|d| nucleo::utiles::ytdlp_descarga_permitida(&d)).unwrap_or(true)
+}
+
+fn modelo_textos(l: Vec<String>) -> ModelRc<SharedString> {
+    ModelRc::new(VecModel::from(l.into_iter().map(SharedString::from).collect::<Vec<_>>()))
+}
+
 /// `destino`: 0 resultados de Buscar, 1 Inicio, 2 Explorar.
 fn buscar_en_hilo(ui: &Main, cache: Cache, consulta: String, reciente: bool, destino: u8) {
     ui.set_cargando(true);
     ui.set_aviso(SharedString::new());
+    let n_busqueda = if destino == 0 {
+        ui.set_quisiste(SharedString::new());
+        BUSQUEDA.fetch_add(1, Ordering::Relaxed) + 1
+    } else {
+        0
+    };
     let w = ui.as_weak();
     std::thread::spawn(move || {
         let mut r = buscar_combinado(&consulta, reciente);
+        let con_resultados = matches!(&r, Ok(v) if !v.is_empty());
         if destino == 0 {
             let f = DURACION.load(Ordering::Relaxed);
             r = r.map(|v| por_duracion(v, f));
@@ -449,6 +468,18 @@ fn buscar_en_hilo(ui: &Main, cache: Cache, consulta: String, reciente: bool, des
                 Err(e) => u.set_aviso(e.into()),
             }
         });
+        // «Quizas quisiste decir»: despues de los resultados, para no retrasarlos
+        if destino == 0 && con_resultados && sugerencias_permitidas() {
+            let o: nucleo::web::Obtener = Box::new(nucleo::web::obtener_real);
+            let l = nucleo::sugerencias::pedir(&consulta, &o);
+            if let Some(c) = nucleo::sugerencias::quisiste_decir(&consulta, &l) {
+                let _ = w.upgrade_in_event_loop(move |u| {
+                    if BUSQUEDA.load(Ordering::Relaxed) == n_busqueda {
+                        u.set_quisiste(c.into());
+                    }
+                });
+            }
+        }
     });
 }
 
@@ -617,6 +648,33 @@ fn main() {
 
     ui.on_filtrar(|f| DURACION.store(f.clamp(0, 3), Ordering::Relaxed));
 
+    ui.on_sugerir({
+        let w = ui.as_weak();
+        move |texto| {
+            let t = texto.trim().to_string();
+            let n = SUGERIR.fetch_add(1, Ordering::Relaxed) + 1;
+            if t.is_empty() || !sugerencias_permitidas() {
+                w.upgrade().unwrap().set_sugerencias(modelo_textos(vec![]));
+                return;
+            }
+            let w = w.clone();
+            std::thread::spawn(move || {
+                // espera a que la persona pare de teclear; si escribio algo mas, esta peticion ya no vale
+                std::thread::sleep(std::time::Duration::from_millis(200));
+                if SUGERIR.load(Ordering::Relaxed) != n {
+                    return;
+                }
+                let o: nucleo::web::Obtener = Box::new(nucleo::web::obtener_real);
+                let l = nucleo::sugerencias::pedir(&t, &o);
+                let _ = w.upgrade_in_event_loop(move |u| {
+                    if SUGERIR.load(Ordering::Relaxed) == n {
+                        u.set_sugerencias(modelo_textos(l));
+                    }
+                });
+            });
+        }
+    });
+
     ui.on_buscar({
         let w = ui.as_weak();
         let cache = cache.clone();
@@ -626,6 +684,8 @@ fn main() {
                 return;
             }
             let u = w.upgrade().unwrap();
+            SUGERIR.fetch_add(1, Ordering::Relaxed); // las sugerencias que lleguen ahora ya no valen
+            u.set_sugerencias(modelo_textos(vec![]));
             buscar_en_hilo(&u, cache.clone(), q, reciente, 0);
         }
     });
