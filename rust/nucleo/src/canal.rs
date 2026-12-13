@@ -36,12 +36,45 @@ pub struct Ficha {
     pub handle: String,
     pub seguidores: Option<u64>,
     pub descripcion: String,
+    /// Direcciones (ya con el tamano pedido) del avatar y del banner; vacias si YouTube no las dio.
+    pub avatar: String,
+    pub banner: String,
+}
+
+/// Cambia el tamano que pide una imagen de `yt3.*` (lo que va tras el primer `=` del ultimo tramo); sin `=`, lo anade.
+pub fn con_tamano(url: &str, pedido: &str) -> String {
+    let (ruta, _) = url.rsplit_once('/').unwrap_or((url, ""));
+    let cola = &url[ruta.len()..];
+    match cola.find('=') {
+        Some(i) => format!("{}{}={}", ruta, &cola[..i], pedido),
+        None => format!("{url}={pedido}"),
+    }
+}
+
+fn miniatura_de(d: &Value, id: &str) -> String {
+    d.get("thumbnails")
+        .and_then(|t| t.as_array())
+        .into_iter()
+        .flatten()
+        .find(|t| t.get("id").and_then(|x| x.as_str()) == Some(id))
+        .and_then(|t| t.get("url").and_then(|x| x.as_str()))
+        .unwrap_or("")
+        .to_string()
 }
 
 pub fn ficha(d: &Value) -> Ficha {
     let t = |k: &str| d.get(k).and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
     let seguidores = d.get("channel_follower_count").and_then(|x| x.as_u64().or_else(|| x.as_f64().filter(|f| *f >= 0.0).map(|f| f as u64)));
-    Ficha { nombre: t("channel"), handle: t("uploader_id"), seguidores, descripcion: t("description") }
+    let avatar = miniatura_de(d, "avatar_uncropped");
+    let banner = miniatura_de(d, "banner_uncropped");
+    Ficha {
+        nombre: t("channel"),
+        handle: t("uploader_id"),
+        seguidores,
+        descripcion: t("description"),
+        avatar: if avatar.is_empty() { avatar } else { con_tamano(&avatar, "s176-c-k-c0x00ffffff-no-rj") },
+        banner: if banner.is_empty() { banner } else { con_tamano(&banner, "w1060-rj") },
+    }
 }
 
 /// «@handle · 1,2 M suscriptores». Sin una de las dos partes no queda ningun hueco ni el punto del medio.
@@ -198,7 +231,26 @@ mod pruebas {
     #[test]
     fn la_ficha_sale_de_lo_que_da_yt_dlp() {
         let f = ficha(&json!({"channel": " Canal X ", "uploader_id": "@canalx", "channel_follower_count": 1234, "description": "hola"}));
-        assert_eq!(f, Ficha { nombre: "Canal X".into(), handle: "@canalx".into(), seguidores: Some(1234), descripcion: "hola".into() });
+        assert_eq!(f, Ficha { nombre: "Canal X".into(), handle: "@canalx".into(), seguidores: Some(1234), descripcion: "hola".into(), ..Default::default() });
+
+    #[test]
+    fn avatar_y_banner_salen_con_el_tamano_pedido() {
+        let d = serde_json::json!({"channel": "X", "thumbnails": [
+            {"id": "0", "url": "https://yt3.googleusercontent.com/otra=s1"},
+            {"id": "avatar_uncropped", "url": "https://yt3.googleusercontent.com/AbC_d-1=s0"},
+            {"id": "banner_uncropped", "url": "https://yt3.googleusercontent.com/Banner9"}]});
+        let f = ficha(&d);
+        assert_eq!(f.avatar, "https://yt3.googleusercontent.com/AbC_d-1=s176-c-k-c0x00ffffff-no-rj");
+        assert_eq!(f.banner, "https://yt3.googleusercontent.com/Banner9=w1060-rj");
+        let sin = ficha(&serde_json::json!({"channel": "X"}));
+        assert!(sin.avatar.is_empty() && sin.banner.is_empty());
+    }
+
+    #[test]
+    fn con_tamano_no_toca_el_dominio() {
+        assert_eq!(con_tamano("https://yt3.ggpht.com/a=b=c", "s88"), "https://yt3.ggpht.com/a=s88");
+        assert_eq!(con_tamano("https://yt3.ggpht.com/a", "s88"), "https://yt3.ggpht.com/a=s88");
+    }
         assert_eq!(ficha(&json!({})), Ficha::default());
         assert_eq!(ficha(&json!({"channel_follower_count": null})).seguidores, None);
     }

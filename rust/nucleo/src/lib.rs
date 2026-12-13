@@ -9,6 +9,7 @@ pub mod datos;
 pub mod estado;
 pub mod google;
 pub mod idiomas;
+pub mod imagenes;
 pub mod instalar;
 pub mod jsonpy;
 pub mod lectura;
