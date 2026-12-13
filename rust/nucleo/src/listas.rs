@@ -1,6 +1,7 @@
 //! Listas propias y canales bloqueados (B5). Mismo formato de `datos.json` que la 3.8:
-//! `lists: [{id, name, items: [video]}]` y `blocked: ["nombre del canal"]` (el nombre, no el id).
-use serde_json::{json, Value};
+//! `lists: [{id, name, items: [video]}]` y `blocked: ["nombre del canal"]`. Mejora sobre la 3.8: `blockedIds: {"nombre": "UC..."}`
+//! guarda ademas el id del canal, asi el bloqueo sigue valiendo si el canal cambia de nombre y no se duplica.
+use serde_json::{json, Map, Value};
 
 /// Tope del nombre de una lista (como la 3.8).
 pub const NOMBRE_MAX: usize = 60;
@@ -87,32 +88,65 @@ pub fn en_alguna(listas: &[Value], video_id: &str) -> bool {
     listas.iter().any(|l| l.get("items").and_then(|i| i.as_array()).map(|a| a.iter().any(|x| id_de(x) == video_id)).unwrap_or(false))
 }
 
-/// Bloquea un canal por su nombre. No guarda un nombre vacio ni lo repite (la 3.8 si repetia). `true` si se anadio.
-pub fn bloquear(bloqueados: &mut Vec<Value>, canal: &str) -> bool {
+/// Bloquea un canal por su nombre y, si se conoce, tambien por su id. No guarda un nombre vacio ni repite el canal
+/// (ni por nombre ni por id). `true` si se anadio.
+pub fn bloquear(bloqueados: &mut Vec<Value>, ids: &mut Map<String, Value>, canal: &str, canal_id: &str) -> bool {
     let c = canal.trim();
-    if c.is_empty() || bloqueados.iter().any(|b| b.as_str() == Some(c)) {
+    let cid = canal_id.trim();
+    if c.is_empty() {
+        return false;
+    }
+    let ya_nombre = bloqueados.iter().any(|b| b.as_str() == Some(c));
+    let ya_id = !cid.is_empty() && ids.values().any(|v| v.as_str() == Some(cid));
+    if ya_nombre || ya_id {
+        // el mismo canal con otro nombre o sin id guardado: se completa el id, pero no se duplica
+        if ya_nombre && !cid.is_empty() && !ids.contains_key(c) && !ya_id {
+            ids.insert(c.to_string(), Value::String(cid.to_string()));
+        }
         return false;
     }
     bloqueados.push(Value::String(c.to_string()));
+    if !cid.is_empty() {
+        ids.insert(c.to_string(), Value::String(cid.to_string()));
+    }
     true
 }
 
-/// Desbloquea el canal que esta en esa posicion. `true` si existia.
-pub fn desbloquear(bloqueados: &mut Vec<Value>, i: usize) -> bool {
+/// Desbloquea el canal que esta en esa posicion (y su id). `true` si existia.
+pub fn desbloquear(bloqueados: &mut Vec<Value>, ids: &mut Map<String, Value>, i: usize) -> bool {
     if i < bloqueados.len() {
-        bloqueados.remove(i);
+        if let Some(n) = bloqueados.remove(i).as_str() {
+            ids.remove(n);
+        }
         true
     } else {
         false
     }
 }
 
-/// `true` si el video se puede mostrar (su canal no esta bloqueado).
-pub fn visible(bloqueados: &[Value], video: &Value) -> bool {
-    match video.get("channel").and_then(|c| c.as_str()) {
-        Some(c) if !c.is_empty() => !bloqueados.iter().any(|b| b.as_str() == Some(c)),
-        _ => true,
+/// `true` si el video se puede mostrar: ni su nombre de canal ni su id de canal estan bloqueados.
+pub fn visible(bloqueados: &[Value], ids: &Map<String, Value>, video: &Value) -> bool {
+    if let Some(c) = video.get("channel").and_then(|c| c.as_str()).filter(|c| !c.is_empty()) {
+        if bloqueados.iter().any(|b| b.as_str() == Some(c)) {
+            return false;
+        }
     }
+    if let Some(cid) = video.get("channel_id").and_then(|c| c.as_str()).filter(|c| !c.is_empty()) {
+        if ids.values().any(|v| v.as_str() == Some(cid)) {
+            return false;
+        }
+    }
+    true
+}
+
+/// Un Short: dura menos de 62 s (como la 3.8). Sin duracion conocida no cuenta como Short.
+pub fn es_short(video: &Value) -> bool {
+    video.get("duration").and_then(|d| d.as_f64()).map(|s| s < 62.0).unwrap_or(false)
+}
+
+/// Quita los Shorts de una lista de videos (el ajuste «Ocultar Shorts en las listas»).
+pub fn sin_shorts(videos: Vec<Value>) -> Vec<Value> {
+    videos.into_iter().filter(|v| !es_short(v)).collect()
 }
 
 #[cfg(test)]
@@ -173,16 +207,45 @@ mod tests {
     #[test]
     fn bloquear_sin_repetir_ni_vacios_y_desbloquear_por_posicion() {
         let mut b = vec![];
-        assert!(bloquear(&mut b, " Canal X "));
-        assert!(!bloquear(&mut b, "Canal X"));
-        assert!(!bloquear(&mut b, "  "));
-        assert!(bloquear(&mut b, "Canal Y"));
+        let mut ids = Map::new();
+        assert!(bloquear(&mut b, &mut ids, " Canal X ", ""));
+        assert!(!bloquear(&mut b, &mut ids, "Canal X", ""));
+        assert!(!bloquear(&mut b, &mut ids, "  ", "UCxxxxxxxxxxxxxxxxxxxxxx"));
+        assert!(bloquear(&mut b, &mut ids, "Canal Y", "UCyyyyyyyyyyyyyyyyyyyyyy"));
         assert_eq!(b.len(), 2);
-        assert!(!visible(&b, &v("1", "Canal X")));
-        assert!(visible(&b, &v("2", "Canal Z")));
-        assert!(visible(&b, &json!({"id": "3"}))); // sin canal: se muestra
-        assert!(desbloquear(&mut b, 0));
-        assert!(visible(&b, &v("1", "Canal X")));
-        assert!(!desbloquear(&mut b, 5));
+        assert!(!visible(&b, &ids, &v("1", "Canal X")));
+        assert!(visible(&b, &ids, &v("2", "Canal Z")));
+        assert!(visible(&b, &ids, &json!({"id": "3"}))); // sin canal: se muestra
+        assert!(desbloquear(&mut b, &mut ids, 0));
+        assert!(visible(&b, &ids, &v("1", "Canal X")));
+        assert!(!desbloquear(&mut b, &mut ids, 5));
+    }
+
+    #[test]
+    fn el_id_bloquea_aunque_el_canal_cambie_de_nombre_y_no_duplica() {
+        let mut b = vec![];
+        let mut ids = Map::new();
+        assert!(bloquear(&mut b, &mut ids, "Nombre viejo", "UCyyyyyyyyyyyyyyyyyyyyyy"));
+        // el mismo canal con otro nombre: no se duplica
+        assert!(!bloquear(&mut b, &mut ids, "Nombre nuevo", "UCyyyyyyyyyyyyyyyyyyyyyy"));
+        assert_eq!(b.len(), 1);
+        let renombrado = json!({"id": "9", "channel": "Nombre nuevo", "channel_id": "UCyyyyyyyyyyyyyyyyyyyyyy"});
+        assert!(!visible(&b, &ids, &renombrado));
+        // un bloqueo antiguo (solo nombre) se completa con el id al volver a bloquear
+        let mut b2 = vec![json!("Canal Z")];
+        let mut ids2 = Map::new();
+        assert!(!bloquear(&mut b2, &mut ids2, "Canal Z", "UCzzzzzzzzzzzzzzzzzzzzzz"));
+        assert_eq!(ids2.len(), 1);
+        // desbloquear quita tambien el id
+        assert!(desbloquear(&mut b2, &mut ids2, 0));
+        assert!(ids2.is_empty());
+    }
+
+    #[test]
+    fn ocultar_shorts_quita_solo_los_de_menos_de_62_s() {
+        let lista = vec![json!({"id": "a", "duration": 30}), json!({"id": "b", "duration": 61.9}), json!({"id": "c", "duration": 62}), json!({"id": "d"})];
+        let r = sin_shorts(lista);
+        let ids: Vec<&str> = r.iter().map(|x| id_de(x)).collect();
+        assert_eq!(ids, ["c", "d"]);
     }
 }

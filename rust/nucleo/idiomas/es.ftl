@@ -174,3 +174,4 @@ bloquear-canal = No me interesa este canal
 bloqueados-titulo = Canales que no te interesan
 desbloquear = Desbloquear
 ninguno = Ninguno.
+ajustes-sin-shorts = Ocultar Shorts en las listas

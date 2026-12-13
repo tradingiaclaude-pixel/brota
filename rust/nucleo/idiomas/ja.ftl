@@ -161,3 +161,4 @@ bloquear-canal = このチャンネルに興味がない
 bloqueados-titulo = 興味のないチャンネル
 desbloquear = ブロック解除
 ninguno = なし。
+ajustes-sin-shorts = リストでShortsを非表示

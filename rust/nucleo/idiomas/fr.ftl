@@ -173,3 +173,4 @@ bloquear-canal = Cette chaîne ne m'intéresse pas
 bloqueados-titulo = Chaînes qui ne t'intéressent pas
 desbloquear = Débloquer
 ninguno = Aucune.
+ajustes-sin-shorts = Masquer les Shorts dans les listes

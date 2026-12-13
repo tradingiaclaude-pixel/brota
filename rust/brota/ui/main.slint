@@ -191,6 +191,7 @@ export component Main inherits Window {
     in property <int> n-elegidos;
     in-out property <bool> reciente;
     in-out property <[string]> sugerencias; // predictor del campo de Buscar
+    in-out property <bool> sin-shorts; // ajuste «Ocultar Shorts en las listas»
     in-out property <bool> sugerencias-on; // ajuste «Sugerencias de búsqueda» (apagado de fábrica)
     in-out property <string> quisiste; // corrector: «Quizás quisiste decir …»
     in-out property <int> duracion: 0; // filtro de Buscar: 0 cualquiera, 1 menos de 4 min, 2 de 4 a 20, 3 mas de 20
@@ -202,6 +203,7 @@ export component Main inherits Window {
     callback buscar(string, bool);
     callback filtrar(int); // duracion de los resultados de Buscar
     callback sugerencias-alternar();
+    callback sin-shorts-alternar();
     callback sugerir(string); // el texto del campo cambio: pedir sugerencias
     callback explorar(string); // recibe la clave (nombre en espanol) de la categoria
     callback abrir(string);
@@ -525,6 +527,7 @@ export component Main inherits Window {
                     }
                     Boton { ancho: 360px; primario: root.sugerencias-on; texto: (root.sugerencias-on ? "✓ " : "") + L.t(L.idioma, "ajustes-sugerencias"); pulsado => { root.sugerencias-alternar(); } }
                     Text { text: L.t(L.idioma, "ajustes-sugerencias-nota"); font-size: 14px; color: T.apagado; wrap: word-wrap; }
+                    Boton { ancho: 360px; primario: root.sin-shorts; texto: (root.sin-shorts ? "✓ " : "") + L.t(L.idioma, "ajustes-sin-shorts"); pulsado => { root.sin-shorts-alternar(); } }
                     Text { text: L.t(L.idioma, "bloqueados-titulo"); font-size: 22px; font-weight: 600; color: T.texto; }
                     if root.bloqueados.length == 0 : Text { text: L.t(L.idioma, "ninguno"); font-size: 14px; color: T.apagado; }
                     for b[i] in root.bloqueados : Rectangle {

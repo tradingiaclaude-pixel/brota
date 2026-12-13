@@ -161,3 +161,4 @@ bloquear-canal = 對這個頻道沒興趣
 bloqueados-titulo = 你沒興趣的頻道
 desbloquear = 解除封鎖
 ninguno = 無。
+ajustes-sin-shorts = 在清單中隱藏 Shorts

@@ -173,3 +173,4 @@ bloquear-canal = Not interested in this channel
 bloqueados-titulo = Channels you are not interested in
 desbloquear = Unblock
 ninguno = None.
+ajustes-sin-shorts = Hide Shorts in lists

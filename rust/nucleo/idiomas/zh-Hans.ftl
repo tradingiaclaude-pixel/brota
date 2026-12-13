@@ -161,3 +161,4 @@ bloquear-canal = 不感兴趣的频道
 bloqueados-titulo = 你不感兴趣的频道
 desbloquear = 取消屏蔽
 ninguno = 无。
+ajustes-sin-shorts = 在列表中隐藏 Shorts

@@ -325,9 +325,26 @@ fn dur(v: &Value) -> String {
     }
 }
 
-/// Los canales que no interesan (por nombre, como la 3.8).
-fn bloqueados() -> Vec<Value> {
-    leer().map(|s| lista(&s, "blocked")).unwrap_or_default()
+/// Los canales que no interesan: sus nombres (como la 3.8) y sus ids (mejora: sigue valiendo si el canal cambia de nombre).
+fn bloqueados() -> (Vec<Value>, Map<String, Value>) {
+    match leer() {
+        Ok(s) => (lista(&s, "blocked"), s.get("blockedIds").and_then(|v| v.as_object()).cloned().unwrap_or_default()),
+        Err(_) => Default::default(),
+    }
+}
+
+/// El ajuste «Ocultar Shorts en las listas» (apagado de fabrica, como la 3.8).
+fn sin_shorts_activo() -> bool {
+    leer().ok().and_then(|s| s.get("noShorts").and_then(|v| v.as_bool())).unwrap_or(false)
+}
+
+/// Lo que se ve en una lista de Biblioteca: el ajuste de Shorts se aplica (la 3.8 lo prometia pero no lo hacia en las listas).
+fn para_lista(v: Vec<Value>) -> Vec<Value> {
+    if sin_shorts_activo() {
+        nucleo::listas::sin_shorts(v)
+    } else {
+        v
+    }
 }
 
 fn item(v: &Value) -> Item {
@@ -338,11 +355,11 @@ fn item(v: &Value) -> Item {
 }
 
 fn poner(cache: &Cache, vals: &[Value]) -> ModelRc<Item> {
-    let bloq = bloqueados();
+    let (bloq, bloq_ids) = bloqueados();
     let mut c = cache.lock().unwrap();
     let its: Vec<Item> = vals
         .iter()
-        .filter(|v| !id_de(v).is_empty() && nucleo::listas::visible(&bloq, v))
+        .filter(|v| !id_de(v).is_empty() && nucleo::listas::visible(&bloq, &bloq_ids, v))
         .map(|v| {
             c.insert(id_de(v).to_string(), v.clone());
             item(v)
@@ -853,6 +870,21 @@ fn main() {
     });
 
     ui.set_sugerencias_on(datos().map(|d| nucleo::utiles::sugerencias_activas(&d)).unwrap_or(false));
+    ui.set_sin_shorts(sin_shorts_activo());
+    ui.on_sin_shorts_alternar({
+        let w = ui.as_weak();
+        move || {
+            let u = w.upgrade().unwrap();
+            let nuevo = !u.get_sin_shorts();
+            match cambiar(|s| {
+                s.insert("noShorts".into(), Value::Bool(nuevo));
+            }) {
+                Ok(()) => u.set_sin_shorts(nuevo),
+                Err(e) => u.set_aviso(e.into()),
+            }
+        }
+    });
+
     ui.on_sugerencias_alternar({
         let w = ui.as_weak();
         move || {
@@ -1071,7 +1103,7 @@ fn main() {
                         Some(n) => {
                             *LISTA_ACTUAL.lock().unwrap() = lid.to_string();
                             u.set_lista_nombre(n.into());
-                            u.set_biblio(poner(&cache, &nucleo::listas::videos(&ls, &lid)));
+                            u.set_biblio(poner(&cache, &para_lista(nucleo::listas::videos(&ls, &lid))));
                         }
                         None => {
                             LISTA_ACTUAL.lock().unwrap().clear();
@@ -1176,19 +1208,22 @@ fn main() {
         move || {
             let u = w.upgrade().unwrap();
             let canal = u.get_actual_canal().to_string();
+            let cid = u.get_actual_canal_id().to_string();
             match cambiar(|s| {
                 let mut b = lista(s, "blocked");
-                nucleo::listas::bloquear(&mut b, &canal);
+                let mut ids = s.get("blockedIds").and_then(|v| v.as_object()).cloned().unwrap_or_default();
+                nucleo::listas::bloquear(&mut b, &mut ids, &canal, &cid);
                 s.insert("blocked".into(), Value::Array(b));
+                s.insert("blockedIds".into(), Value::Object(ids));
             }) {
                 Ok(()) => {
                     // lo que ya esta en pantalla deja de salir al momento
-                    let bloq = bloqueados();
+                    let (bloq, bloq_ids) = bloqueados();
                     let sin = |m: ModelRc<Item>| -> ModelRc<Item> {
                         let c = cache.lock().unwrap();
                         let its: Vec<Item> = (0..m.row_count())
                             .filter_map(|k| m.row_data(k))
-                            .filter(|i| c.get(i.id.as_str()).map(|v| nucleo::listas::visible(&bloq, v)).unwrap_or(true))
+                            .filter(|i| c.get(i.id.as_str()).map(|v| nucleo::listas::visible(&bloq, &bloq_ids, v)).unwrap_or(true))
                             .collect();
                         ModelRc::new(VecModel::from(its))
                     };
@@ -1211,8 +1246,10 @@ fn main() {
             let u = w.upgrade().unwrap();
             match cambiar(|s| {
                 let mut b = lista(s, "blocked");
-                nucleo::listas::desbloquear(&mut b, i.max(0) as usize);
+                let mut ids = s.get("blockedIds").and_then(|v| v.as_object()).cloned().unwrap_or_default();
+                nucleo::listas::desbloquear(&mut b, &mut ids, i.max(0) as usize);
                 s.insert("blocked".into(), Value::Array(b));
+                s.insert("blockedIds".into(), Value::Object(ids));
             }) {
                 Ok(()) => cuentas(&u),
                 Err(e) => u.set_aviso(e.into()),
@@ -1228,7 +1265,7 @@ fn main() {
             let clave = ["later", "liked", "history"].get(k as usize).copied().unwrap_or("later");
             match leer() {
                 Ok(s) => {
-                    let mut l = lista(&s, clave);
+                    let mut l = para_lista(lista(&s, clave));
                     l.reverse();
                     u.set_biblio(poner(&cache, &l));
                 }
