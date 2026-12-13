@@ -27,6 +27,8 @@ for k, t in re.findall(r'<span[^>]*data-t="(s\d+)"[^>]*>([^<]*)</span>', s):
 vers = re.search(r'const VERSION = "([0-9.]+)"', s).group(1)
 if re.search(r'"softwareVersion":"([0-9.]+)"', s).group(1) != vers: fallos.append("softwareVersion no coincide con VERSION")
 if set(re.findall(r"<span data-v>([^<]*)</span>", s)) != {vers}: fallos.append("algun data-v no coincide con VERSION")
+for l in IDIOMAS:
+    if f"<span data-v>{vers}</span>" not in T[l]["s010"]: fallos.append(f"{l}: s010 no lleva la version {vers}")
 vt = open(os.path.join(os.path.dirname(ruta), "..", "version.txt"), encoding="utf-8").read()
 if f"StringStruct('ProductVersion', '{vers}')" not in vt: fallos.append(f"VERSION {vers} no coincide con version.txt")
 if "data-i=\"s" in s: fallos.append("queda data-i=\"s…\" (choca con los botones de capturas)")
