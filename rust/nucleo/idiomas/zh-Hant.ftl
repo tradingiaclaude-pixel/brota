@@ -40,6 +40,10 @@ buscar-titulo = 搜尋
 buscar-campo = 搜尋影片
 orden-relevancia = 相關性
 orden-recientes = 最新
+filtro-cualquiera = 任意時長
+filtro-corto = 4分鐘以內
+filtro-medio = 4至20分鐘
+filtro-largo = 20分鐘以上
 sin-resultados = 沒有結果。請換個詞再試。
 
 ## 觀看影片

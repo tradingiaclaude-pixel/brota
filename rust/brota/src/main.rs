@@ -7,7 +7,7 @@ slint::include_modules!();
 use serde_json::{json, Map, Value};
 use slint::{Model, ModelRc, SharedString, VecModel};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicI32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 const VERSION: &str = "1.0.0";
@@ -31,6 +31,8 @@ const TEMAS: [(&str, &str); 12] = [
 
 /// Idioma activo (indice en `nucleo::idiomas::IDIOMAS`). Lo leen tambien los hilos de busqueda, por eso es atomico.
 static IDIOMA: AtomicUsize = AtomicUsize::new(0);
+/// Filtro de duracion de Buscar: 0 cualquiera, 1 menos de 4 min, 2 de 4 a 20, 3 mas de 20.
+static DURACION: AtomicI32 = AtomicI32::new(0);
 
 thread_local! {
     // Fluent no se comparte entre hilos: cada hilo carga el suyo la primera vez que necesita un texto
@@ -371,13 +373,65 @@ fn buscar_combinado(consulta: &str, reciente: bool) -> Result<Vec<Value>, String
     Ok(fuera)
 }
 
+/// Como la 3.8, «cualquiera» esconde los Shorts (menos de 62 s); «menos de 4 min» los deja. Se queda con la duracion pedida
+/// (los de duracion desconocida, como los directos, solo salen con «cualquiera»).
+fn por_duracion(v: Vec<Value>, filtro: i32) -> Vec<Value> {
+    v.into_iter()
+        .filter(|e| match e["duration"].as_f64() {
+            Some(s) if filtro == 0 && s < 62.0 => false,
+            Some(s) => match filtro {
+                1 => s < 240.0,
+                2 => (240.0..=1200.0).contains(&s),
+                3 => s > 1200.0,
+                _ => true,
+            },
+            None => filtro == 0,
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    use serde_json::json;
+
+    fn con(segundos: &[f64]) -> Vec<Value> {
+        segundos.iter().map(|s| json!({ "duration": s })).collect()
+    }
+    fn duraciones(v: &[Value]) -> Vec<f64> {
+        v.iter().map(|e| e["duration"].as_f64().unwrap()).collect()
+    }
+
+    #[test]
+    fn los_limites_de_240_y_1200_segundos() {
+        let todo = con(&[61.0, 62.0, 239.0, 240.0, 1200.0, 1201.0]);
+        assert_eq!(duraciones(&por_duracion(todo.clone(), 1)), vec![61.0, 62.0, 239.0]);
+        assert_eq!(duraciones(&por_duracion(todo.clone(), 2)), vec![240.0, 1200.0]);
+        assert_eq!(duraciones(&por_duracion(todo, 3)), vec![1201.0]);
+    }
+
+    #[test]
+    fn cualquiera_esconde_shorts_y_deja_los_directos() {
+        let mut v = con(&[30.0, 61.9, 62.0, 5000.0]);
+        v.push(json!({ "title": "directo" }));
+        let r = por_duracion(v, 0);
+        assert_eq!(r.len(), 3);
+        assert!(r.iter().any(|e| e["title"] == "directo"));
+        assert!(!r.iter().any(|e| e["duration"].as_f64().is_some_and(|s| s < 62.0)));
+    }
+}
+
 /// `destino`: 0 resultados de Buscar, 1 Inicio, 2 Explorar.
 fn buscar_en_hilo(ui: &Main, cache: Cache, consulta: String, reciente: bool, destino: u8) {
     ui.set_cargando(true);
     ui.set_aviso(SharedString::new());
     let w = ui.as_weak();
     std::thread::spawn(move || {
-        let r = buscar_combinado(&consulta, reciente);
+        let mut r = buscar_combinado(&consulta, reciente);
+        if destino == 0 {
+            let f = DURACION.load(Ordering::Relaxed);
+            r = r.map(|v| por_duracion(v, f));
+        }
         let _ = w.upgrade_in_event_loop(move |u| {
             u.set_cargando(false);
             match r {
@@ -560,6 +614,8 @@ fn main() {
             }
         }
     });
+
+    ui.on_filtrar(|f| DURACION.store(f.clamp(0, 3), Ordering::Relaxed));
 
     ui.on_buscar({
         let w = ui.as_weak();
