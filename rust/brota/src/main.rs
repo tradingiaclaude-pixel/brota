@@ -1069,7 +1069,7 @@ fn main() {
                 ui.set_importar_abierto(n == 17);
             }
             if n == 15 {
-                ui.set_ajustes_y(700.0);
+                ui.set_ajustes_y(450.0);
             }
         }
         let w = ui.as_weak();

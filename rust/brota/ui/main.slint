@@ -56,9 +56,10 @@ component Boton inherits Rectangle {
 component Chip inherits Rectangle {
     in property <string> texto;
     in property <bool> activo;
+    in property <length> ancho: 150px;
     in property <string> familia: ""; // fuente propia (los nombres chino y japones del selector se ven en cualquier idioma)
     callback pulsado();
-    width: 150px;
+    width: root.ancho;
     height: 40px;
     border-radius: 20px;
     background: activo ? T.primario : T.superficie;
@@ -302,7 +303,7 @@ export component Main inherits Window {
             }
             HorizontalLayout {
                 y: 168px; height: 40px; spacing: 12px; alignment: start;
-                Chip { texto: L.t(L.idioma, "filtro-cualquiera"); activo: root.duracion == 0; pulsado => { root.duracion = 0; root.filtrar(0); if (campo.text != "") { root.buscar(campo.text, root.reciente); } } }
+                Chip { ancho: 180px; texto: L.t(L.idioma, "filtro-cualquiera"); activo: root.duracion == 0; pulsado => { root.duracion = 0; root.filtrar(0); if (campo.text != "") { root.buscar(campo.text, root.reciente); } } }
                 Chip { texto: L.t(L.idioma, "filtro-corto"); activo: root.duracion == 1; pulsado => { root.duracion = 1; root.filtrar(1); if (campo.text != "") { root.buscar(campo.text, root.reciente); } } }
                 Chip { texto: L.t(L.idioma, "filtro-medio"); activo: root.duracion == 2; pulsado => { root.duracion = 2; root.filtrar(2); if (campo.text != "") { root.buscar(campo.text, root.reciente); } } }
                 Chip { texto: L.t(L.idioma, "filtro-largo"); activo: root.duracion == 3; pulsado => { root.duracion = 3; root.filtrar(3); if (campo.text != "") { root.buscar(campo.text, root.reciente); } } }
