@@ -237,11 +237,16 @@ fn atender(rq: tiny_http::Request, puerto: u16, tabla: Tabla, permiso: Permiso) 
 impl Proxy {
     /// Arranca el proxy en `127.0.0.1` con un puerto libre. Solo sale a los hosts de `host_permitido`.
     pub fn arrancar() -> std::io::Result<Proxy> {
-        Self::arrancar_con(Arc::new(|_| false))
+        Self::arrancar_interno(Arc::new(|_| false))
     }
 
-    /// Como `arrancar`, con una excepcion extra (solo la usan las pruebas).
+    /// Como `arrancar`, con una excepcion extra: existe SOLO en las pruebas (YouTube simulado en 127.0.0.1).
+    #[cfg(test)]
     fn arrancar_con(permiso: Permiso) -> std::io::Result<Proxy> {
+        Self::arrancar_interno(permiso)
+    }
+
+    fn arrancar_interno(permiso: Permiso) -> std::io::Result<Proxy> {
         let srv = Arc::new(tiny_http::Server::http("127.0.0.1:0").map_err(|e| std::io::Error::new(std::io::ErrorKind::AddrInUse, e.to_string()))?);
         let puerto = srv.server_addr().to_ip().map(|a| a.port()).ok_or_else(|| std::io::Error::other("sin puerto"))?;
         let tabla: Tabla = Arc::new(Mutex::new(HashMap::new()));

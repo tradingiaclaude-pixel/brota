@@ -3,10 +3,10 @@ name: Motor de video (libmpv)
 on:
   workflow_dispatch:
   pull_request:
-    paths: ["rust/nucleo/src/motor.rs", "rust/nucleo/src/libmpv.rs", ".github/workflows/rust-motor.yml"]
+    paths: ["rust/nucleo/src/motor.rs", "rust/nucleo/src/libmpv.rs", "rust/nucleo/src/reproductor.rs", ".github/workflows/rust-motor.yml"]
   push:
     branches: ["equipo/r1-*"]
-    paths: ["rust/nucleo/src/motor.rs", "rust/nucleo/src/libmpv.rs", ".github/workflows/rust-motor.yml"]
+    paths: ["rust/nucleo/src/motor.rs", "rust/nucleo/src/libmpv.rs", "rust/nucleo/src/reproductor.rs", ".github/workflows/rust-motor.yml"]
 permissions:
   contents: read
 jobs:
@@ -43,6 +43,7 @@ jobs:
         run: |
           echo "libmpv: $BROTA_LIBMPV"
           cargo test -p nucleo motor -- --nocapture --test-threads=1
+          cargo test -p nucleo reproductor -- --nocapture --test-threads=1
 
       - name: Probar la descarga y extraccion de la DLL fijada (Windows)
         if: runner.os == 'Windows'

@@ -127,7 +127,7 @@ pub fn pistas_audio(info: &Value) -> Vec<Pista> {
     formatos(info).into_iter().filter(|f| texto(f, "vcodec") == "none" && texto(f, "acodec") != "none").filter_map(pista).collect()
 }
 
-fn pistas_combinadas(info: &Value) -> Vec<Pista> {
+pub fn pistas_combinadas(info: &Value) -> Vec<Pista> {
     formatos(info)
         .into_iter()
         .filter(|f| texto(f, "vcodec") != "none" && texto(f, "acodec") != "none")
