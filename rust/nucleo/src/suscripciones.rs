@@ -54,12 +54,12 @@ pub fn mezclar(listas: &[Vec<Value>], tope: usize) -> Vec<Value> {
     fuera
 }
 
-/// Suma a las suscripciones los canales de un `subscriptions.csv`. Devuelve (lista nueva, importados, que ya estaban).
+/// Suma a las suscripciones los canales de un `subscriptions.csv`. Devuelve (lista nueva, importados, que ya estaban, que se quedan fuera por pasar de 3.000).
 /// `Err` si el texto no tiene ningun canal valido o es demasiado grande.
-pub fn importar(actuales: &[Value], texto: &str) -> Result<(Vec<Value>, usize, usize), String> {
+pub fn importar(actuales: &[Value], texto: &str) -> Result<(Vec<Value>, usize, usize, usize), String> {
     let (nuevos, _malas) = crate::utiles::leer_subs_csv(texto).map_err(|_| "csv".to_string())?;
-    let (subs, importados, ya, _fuera) = crate::utiles::unir_subs(actuales, &nuevos);
-    Ok((subs, importados, ya))
+    let (subs, importados, ya, fuera) = crate::utiles::unir_subs(actuales, &nuevos);
+    Ok((subs, importados, ya, fuera))
 }
 
 /// `true` si es un id de canal de YouTube (`UC` y 22 caracteres): el unico que se pone en una direccion de yt-dlp.
@@ -130,8 +130,8 @@ mod pruebas {
         let a = "UCaaaaaaaaaaaaaaaaaaaaaa";
         let b = "UCbbbbbbbbbbbbbbbbbbbbbb";
         let csv = format!("Channel Id,Channel Url,Channel Title\r\n{a},http://x,Uno\r\n{b},http://x,Dos\r\n");
-        let (subs, imp, ya) = importar(&[json!({"id": a, "name": "Uno"})], &csv).unwrap();
-        assert_eq!((subs.len(), imp, ya), (2, 1, 1));
+        let (subs, imp, ya, fuera) = importar(&[json!({"id": a, "name": "Uno"})], &csv).unwrap();
+        assert_eq!((subs.len(), imp, ya, fuera), (2, 1, 1, 0));
         assert!(importar(&[], "esto no es un csv").is_err());
         assert!(importar(&[], "").is_err());
     }
@@ -146,5 +146,13 @@ mod pruebas {
         assert!(subs.is_empty());
         assert!(!alternar(&mut subs, "no es un id", "x") && subs.is_empty());
         assert!(!alternar(&mut subs, "UCaaaaaaaaaaaaaaaaaaaaa/../", "x"));
+    }
+
+    #[test]
+    fn lo_que_pasa_de_3000_se_cuenta_como_fuera() {
+        let llenas: Vec<Value> = (0..3000).map(|i| json!({"id": format!("x{i}")})).collect();
+        let csv = "Channel Id,Channel Url,Channel Title\r\nUCaaaaaaaaaaaaaaaaaaaaaa,u,A\r\n";
+        let (subs, imp, ya, fuera) = importar(&llenas, csv).unwrap();
+        assert_eq!((subs.len(), imp, ya, fuera), (3000, 0, 0, 1));
     }
 }

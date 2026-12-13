@@ -139,3 +139,5 @@ suscribirse = 订阅
 suscrito = 已订阅
 subs-no-leido = 无法读取该文件。
 canal-vacio = 此频道没有可显示的视频。
+subs-fuera = Brota 最多保存 3,000 个频道：有 { $n } 个没有放进去。
+subs-ya-n = 已存在：{ $n }

@@ -7,7 +7,7 @@ slint::include_modules!();
 use serde_json::{json, Map, Value};
 use slint::{Model, ModelRc, SharedString, VecModel};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicI32, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 const VERSION: &str = "1.0.0";
@@ -39,6 +39,12 @@ static BUSQUEDA: AtomicU64 = AtomicU64::new(0);
 /// Numero de la ultima carga de Suscripciones y de la ultima de un canal.
 static SUBS_CARGA: AtomicU64 = AtomicU64::new(0);
 static CANAL_CARGA: AtomicU64 = AtomicU64::new(0);
+/// Una sola carga de Suscripciones a la vez; si piden otra mientras corre, se hace al terminar (con las suscripciones nuevas).
+static SUBS_CORRIENDO: AtomicBool = AtomicBool::new(false);
+static SUBS_PENDIENTE: AtomicBool = AtomicBool::new(false);
+/// Ultimos videos de cada canal ya pedidos: se guardan 10 minutos para no repetir 20 llamadas a yt-dlp en cada visita (y evitar los 429).
+static VIDEOS_CANAL: std::sync::LazyLock<Mutex<HashMap<(String, usize), (std::time::Instant, Vec<Value>)>>> = std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
+const CACHE_CANAL: std::time::Duration = std::time::Duration::from_secs(600);
 
 thread_local! {
     // Fluent no se comparte entre hilos: cada hilo carga el suyo la primera vez que necesita un texto
@@ -280,11 +286,22 @@ fn buscar_yt(consulta: &str, reciente: bool) -> Result<Vec<Value>, String> {
 }
 
 /// Los ultimos `n` videos de un canal. Solo con un id de canal valido (`UC...`): nada raro llega a yt-dlp.
+/// Lo ya pedido hace menos de 10 minutos sale de la memoria; un fallo o una lista vacia no se guardan.
 fn videos_de_canal(cid: &str, n: usize) -> Result<Vec<Value>, String> {
     if !nucleo::suscripciones::id_valido(cid) {
         return Err(tr("err-youtube"));
     }
-    yt_lista(&format!("https://www.youtube.com/channel/{cid}/videos"), &["-I", &format!("1:{n}")])
+    let clave = (cid.to_string(), n);
+    if let Some((cuando, v)) = VIDEOS_CANAL.lock().unwrap_or_else(|e| e.into_inner()).get(&clave) {
+        if cuando.elapsed() < CACHE_CANAL {
+            return Ok(v.clone());
+        }
+    }
+    let v = yt_lista(&format!("https://www.youtube.com/channel/{cid}/videos"), &["-I", &format!("1:{n}")])?;
+    if !v.is_empty() {
+        VIDEOS_CANAL.lock().unwrap_or_else(|e| e.into_inner()).insert(clave, (std::time::Instant::now(), v.clone()));
+    }
+    Ok(v)
 }
 
 // ---------- paso de datos a la pantalla ----------
@@ -509,11 +526,16 @@ fn mis_subs() -> Vec<Value> {
 /// Carga las novedades de las suscripciones: los 8 ultimos videos de los primeros 20 canales (en 4 hilos), mezclados por turnos.
 /// «Nuevo»: lo que no se habia visto en una carga anterior (la primera vez no se marca nada). Lo que llega tarde se tira.
 fn cargar_subs(ui: &Main, cache: Cache) {
+    if SUBS_CORRIENDO.swap(true, Ordering::AcqRel) {
+        SUBS_PENDIENTE.store(true, Ordering::Release); // ya hay una carga en marcha: se repite al terminar
+        return;
+    }
     let subs = mis_subs();
     ui.set_n_subs(nucleo::suscripciones::contar(&subs) as i32);
     ui.set_aviso(SharedString::new());
     let n_carga = SUBS_CARGA.fetch_add(1, Ordering::Relaxed) + 1;
     if subs.is_empty() {
+        SUBS_CORRIENDO.store(false, Ordering::Release);
         ui.set_cargando(false);
         ui.set_subs_items(ModelRc::new(VecModel::from(Vec::<Item>::new())));
         return;
@@ -527,7 +549,7 @@ fn cargar_subs(ui: &Main, cache: Cache) {
             manejos.into_iter().flat_map(|m| m.join().unwrap_or_default()).collect()
         });
         let hay_algo = listas.iter().any(|l| !l.is_empty());
-        let mezcla = nucleo::suscripciones::mezclar(&listas, 60);
+        let mezcla = nucleo::suscripciones::mezclar(&listas, 160); // 20 canales x 8 videos, como la 3.8: sin recorte
         let vistos: Vec<String> = leer().map(|s| lista(&s, "subsVistos")).unwrap_or_default().iter().filter_map(|v| v.as_str().map(String::from)).collect();
         let nuevos: Vec<bool> = mezcla.iter().map(|v| !vistos.is_empty() && !vistos.iter().any(|x| x.as_str() == id_de(v))).collect();
         if hay_algo {
@@ -539,7 +561,13 @@ fn cargar_subs(ui: &Main, cache: Cache) {
                 s.insert("subsVistos".into(), Value::Array(todos));
             });
         }
+        let cache2 = cache.clone();
         let _ = w.upgrade_in_event_loop(move |u| {
+            SUBS_CORRIENDO.store(false, Ordering::Release);
+            if SUBS_PENDIENTE.swap(false, Ordering::AcqRel) {
+                cargar_subs(&u, cache2); // alguien pidio otra mientras corria esta (por ejemplo, tras importar)
+                return;
+            }
             if SUBS_CARGA.load(Ordering::Relaxed) != n_carga {
                 return;
             }
@@ -909,20 +937,32 @@ fn main() {
             let r = contenido.and_then(|c| {
                 // primero se mira que el texto valga: un texto malo no toca el archivo de datos
                 nucleo::suscripciones::importar(&mis_subs(), &c).map_err(|_| tr("subs-csv-no"))?;
-                let mut contados = (0, 0);
+                let mut contados = (0, 0, 0);
                 cambiar(|s| {
-                    if let Ok((subs, imp, ya)) = nucleo::suscripciones::importar(&lista(s, "subs"), &c) {
+                    if let Ok((subs, imp, ya, fuera)) = nucleo::suscripciones::importar(&lista(s, "subs"), &c) {
                         s.insert("subs".into(), Value::Array(subs));
-                        contados = (imp, ya);
+                        contados = (imp, ya, fuera);
                     }
                 })?;
                 Ok(contados)
             });
             match r {
-                Ok((imp, ya)) => {
+                Ok((imp, ya, fuera)) => {
                     u.set_importar_abierto(false);
                     cargar_subs(&u, cache.clone());
-                    let m = if imp > 0 { tr_n("subs-importadas", imp as i64) } else if ya > 0 { tr("subs-ya") } else { String::new() };
+                    let mut partes: Vec<String> = Vec::new();
+                    if imp > 0 {
+                        partes.push(tr_n("subs-importadas", imp as i64));
+                        if ya > 0 {
+                            partes.push(tr_n("subs-ya-n", ya as i64));
+                        }
+                    } else if ya > 0 {
+                        partes.push(tr("subs-ya"));
+                    }
+                    if fuera > 0 {
+                        partes.push(tr_n("subs-fuera", fuera as i64));
+                    }
+                    let m = partes.join(" ");
                     u.set_aviso(m.into());
                 }
                 Err(e) => u.set_aviso(e.into()),

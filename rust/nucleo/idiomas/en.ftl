@@ -147,3 +147,5 @@ suscribirse = Subscribe
 suscrito = Subscribed
 subs-no-leido = The file could not be read.
 canal-vacio = This channel has no videos to show.
+subs-fuera = Brota keeps up to 3,000 channels: { $n } were left out.
+subs-ya-n = Already there: { $n }.

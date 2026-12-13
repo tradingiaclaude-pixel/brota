@@ -139,3 +139,5 @@ suscribirse = 登録する
 suscrito = 登録済み
 subs-no-leido = ファイルを読めませんでした。
 canal-vacio = このチャンネルには表示できる動画がありません。
+subs-fuera = Brota は最大 3,000 チャンネルまで保存します。{ $n } チャンネルは入りませんでした。
+subs-ya-n = すでにあった数：{ $n }
