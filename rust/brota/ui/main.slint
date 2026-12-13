@@ -82,11 +82,19 @@ component Chip inherits Rectangle {
 component Nav inherits Rectangle {
     in property <string> texto;
     in property <bool> activo;
+    in property <string> insignia; // globo con un numero (vacio: no se ve)
+    in property <string> insignia-texto; // lo que lee un lector de pantalla
     callback pulsado();
     height: 48px;
     border-radius: 24px;
     background: activo ? T.superficie : transparent;
+    accessible-role: button;
+    accessible-label: root.insignia == "" ? root.texto : root.texto + ", " + root.insignia-texto;
     Text { text: root.texto; x: 20px; height: parent.height; vertical-alignment: center; font-size: 17px; color: root.activo ? T.primario : T.apagado; }
+    if root.insignia != "" : Rectangle {
+        x: parent.width - self.width - 16px; y: 13px; height: 22px; width: root.insignia.character-count > 1 ? 34px : 22px; border-radius: 11px; background: T.primario;
+        Text { text: root.insignia; font-size: 13px; font-weight: 700; color: T.sobre-primario; horizontal-alignment: center; vertical-alignment: center; }
+    }
     TouchArea { clicked => { root.pulsado(); } }
 }
 
@@ -176,6 +184,13 @@ export component Main inherits Window {
     in property <int> canal-origen: 7; // pantalla a la que vuelve «Atras»
     in property <bool> canal-suscrito;
     in property <[Item]> canal-items;
+    in property <string> canal-datos; // «@handle · N suscriptores»; vacio si no hay ninguno de los dos
+    in property <string> canal-descripcion; // dos lineas como mucho
+    in property <string> canal-inicial; // letra del avatar
+    in property <int> canal-pestana; // 0 videos, 1 shorts, 2 directos
+    in property <bool> canal-404; // YouTube confirma que el canal ya no existe
+    in property <string> insignia; // globo junto a «Suscripciones»: vacio, 1..9 o «9+»
+    in property <int> insignia-n; // cuantos videos nuevos (para el texto accesible)
     in property <Item> actual;
     in property <bool> me-gusta;
     in property <bool> mas-tarde;
@@ -216,6 +231,8 @@ export component Main inherits Window {
     callback importar-subs(string); // contenido pegado del subscriptions.csv, o la ruta del archivo
     callback abrir-canal(string, string); // id y nombre
     callback suscribir-alternar();
+    callback canal-pestana-elegir(int);
+    callback canal-quitar();
     callback abrir-lista(int);
     callback abrir-lista-propia(string);
     callback crear-lista(string); // nombre; si se crea desde la ficha de un video, nace con ese video
@@ -241,7 +258,7 @@ export component Main inherits Window {
             Nav { texto: L.t(L.idioma, "nav-inicio"); activo: root.pantalla == 1; pulsado => { root.pantalla = 1; } }
             Nav { texto: L.t(L.idioma, "nav-explorar"); activo: root.pantalla == 6; pulsado => { root.pantalla = 6; if (root.explorados.length == 0) { root.explorar("Tendencias"); } } }
             Nav { texto: L.t(L.idioma, "nav-buscar"); activo: root.pantalla == 2; pulsado => { root.pantalla = 2; } }
-            Nav { texto: L.t(L.idioma, "nav-suscripciones"); activo: root.pantalla == 7 || root.pantalla == 8; pulsado => { root.importar-abierto = false; root.pantalla = 7; root.entrar-suscripciones(); } }
+            Nav { texto: L.t(L.idioma, "nav-suscripciones"); insignia: root.insignia; insignia-texto: L.tn(L.idioma, "subs-novedades-aria", root.insignia-n); activo: root.pantalla == 7 || root.pantalla == 8; pulsado => { root.importar-abierto = false; root.pantalla = 7; root.entrar-suscripciones(); } }
             Nav { texto: L.t(L.idioma, "nav-biblioteca"); activo: root.pantalla == 4; pulsado => { root.bsub = -1; root.entrar-biblioteca(); root.pantalla = 4; } }
             Nav { texto: L.t(L.idioma, "nav-ajustes"); activo: root.pantalla == 5; pulsado => { root.confirmar-borrar = false; root.acerca = false; root.pantalla = 5; } }
         }
@@ -399,14 +416,28 @@ export component Main inherits Window {
         // 8 Canal
         if root.error == "" && root.pantalla == 8 : Rectangle {
             Boton { x: 0px; y: 0px; ancho: 120px; texto: "‹ " + L.t(L.idioma, "atras"); pulsado => { root.pantalla = root.canal-origen; } }
-            Text { x: 140px; y: 0px; width: parent.width - 140px; height: 40px; vertical-alignment: center; text: root.canal-nombre; font-size: 22px; font-weight: 600; color: T.texto; overflow: elide; }
-            Boton { x: 0px; y: 56px; ancho: 220px; primario: !root.canal-suscrito; texto: root.canal-suscrito ? "✓ " + L.t(L.idioma, "suscrito") : L.t(L.idioma, "suscribirse"); pulsado => { root.suscribir-alternar(); } }
-            Text { x: 0px; y: 128px; visible: root.cargando; text: L.t(L.idioma, "buscando"); font-size: 17px; color: T.apagado; }
-            Text { x: 0px; y: 128px; visible: !root.cargando && root.aviso != "" && root.canal-items.length == 0; text: root.aviso; font-size: 17px; color: T.aviso; }
-            ListaVideos {
-                y: 128px; height: parent.height - 128px;
-                items: root.canal-items; vacio: "";
-                abrir(id) => { root.abrir(id); }
+            // ya no esta en YouTube: lo ve quien abra la pagina, este suscrito o no
+            if root.canal-404 : Rectangle {
+                Text { x: 0px; y: 72px; width: parent.width; text: L.t(L.idioma, "canal-404"); font-size: 22px; font-weight: 600; color: T.texto; wrap: word-wrap; }
+                Boton { x: 0px; y: 140px; ancho: 160px; primario: true; texto: L.t(L.idioma, "canal-quitar"); pulsado => { root.canal-quitar(); } }
+            }
+            if !root.canal-404 : Rectangle {
+                Rectangle { x: 0px; y: 52px; width: 64px; height: 64px; border-radius: 32px; background: T.elevada;
+                    Text { text: root.canal-inicial; font-size: 28px; font-weight: 600; color: T.texto; horizontal-alignment: center; vertical-alignment: center; } }
+                Text { x: 80px; y: 52px; width: parent.width - 80px; height: 36px; vertical-alignment: center; text: root.canal-nombre; font-size: 24px; font-weight: 600; color: T.texto; overflow: elide; }
+                Text { x: 80px; y: 90px; width: parent.width - 80px; height: 22px; visible: root.canal-datos != ""; text: root.canal-datos; font-size: 14px; color: T.apagado; overflow: elide; }
+                Text { x: 0px; y: 124px; width: parent.width; height: 40px; text: root.canal-descripcion; font-size: 13px; color: T.apagado; wrap: word-wrap; overflow: elide; }
+                Boton { x: 0px; y: 172px; ancho: 220px; primario: !root.canal-suscrito; texto: root.canal-suscrito ? "✓ " + L.t(L.idioma, "suscrito") : L.t(L.idioma, "suscribirse"); pulsado => { root.suscribir-alternar(); } }
+                Chip { x: 0px; y: 236px; ancho: 130px; texto: L.t(L.idioma, "canal-videos"); activo: root.canal-pestana == 0; pulsado => { root.canal-pestana-elegir(0); } }
+                Chip { x: 142px; y: 236px; ancho: 130px; texto: L.t(L.idioma, "explorar-shorts"); activo: root.canal-pestana == 1; pulsado => { root.canal-pestana-elegir(1); } }
+                Chip { x: 284px; y: 236px; ancho: 130px; texto: L.t(L.idioma, "canal-directos"); activo: root.canal-pestana == 2; pulsado => { root.canal-pestana-elegir(2); } }
+                Text { x: 0px; y: 292px; visible: root.cargando; text: L.t(L.idioma, "buscando"); font-size: 17px; color: T.apagado; }
+                Text { x: 0px; y: 292px; width: parent.width; visible: !root.cargando && root.aviso != "" && root.canal-items.length == 0; text: root.aviso; font-size: 17px; color: T.aviso; wrap: word-wrap; }
+                ListaVideos {
+                    y: 292px; height: parent.height - 292px;
+                    items: root.canal-items; vacio: "";
+                    abrir(id) => { root.abrir(id); }
+                }
             }
         }
 

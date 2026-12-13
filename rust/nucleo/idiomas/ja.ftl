@@ -137,7 +137,7 @@ ir-canal = チャンネルへ
 suscribirse = 登録する
 suscrito = 登録済み
 subs-no-leido = ファイルを読めませんでした。
-canal-vacio = このチャンネルには表示できる動画がありません。
+canal-vacio = まだ何もありません。
 subs-fuera = Brota は最大 3,000 チャンネルまで保存します。{ $n } チャンネルは入りませんでした。
 subs-ya-n = すでにあった数：{ $n }
 
@@ -162,3 +162,16 @@ bloqueados-titulo = 興味のないチャンネル
 desbloquear = ブロック解除
 ninguno = なし。
 ajustes-sin-shorts = リストでShortsを非表示
+
+## Pagina del canal y globo de novedades (B3b)
+canal-videos = 動画
+canal-directos = ライブ
+canal-suscriptores = チャンネル登録者 { $texto } 人
+canal-404 = このチャンネルは YouTube から削除されました。
+canal-quitar = 削除
+canal-fallo = チャンネルを読み込めませんでした。しばらくしてからもう一度お試しください。
+subs-novedades-aria =
+    { $n ->
+        [one] 新しい動画 { $n } 本
+       *[other] 新しい動画 { $n } 本
+    }

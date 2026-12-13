@@ -137,7 +137,7 @@ ir-canal = 前往頻道
 suscribirse = 訂閱
 suscrito = 已訂閱
 subs-no-leido = 無法讀取該檔案。
-canal-vacio = 此頻道沒有可顯示的影片。
+canal-vacio = 這裡還沒有內容。
 subs-fuera = Brota 最多儲存 3,000 個頻道：有 { $n } 個沒有放進去。
 subs-ya-n = 已存在：{ $n }
 
@@ -162,3 +162,16 @@ bloqueados-titulo = 你沒興趣的頻道
 desbloquear = 解除封鎖
 ninguno = 無。
 ajustes-sin-shorts = 在清單中隱藏 Shorts
+
+## Pagina del canal y globo de novedades (B3b)
+canal-videos = 影片
+canal-directos = 直播
+canal-suscriptores = { $texto } 位訂閱者
+canal-404 = 此頻道已不在 YouTube 上。
+canal-quitar = 移除
+canal-fallo = 無法載入此頻道。請稍後再試。
+subs-novedades-aria =
+    { $n ->
+        [one] { $n } 部新影片
+       *[other] { $n } 部新影片
+    }

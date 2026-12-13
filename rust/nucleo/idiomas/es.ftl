@@ -146,7 +146,7 @@ ir-canal = Ir al canal
 suscribirse = Suscribirse
 suscrito = Suscrito
 subs-no-leido = No se pudo leer el archivo.
-canal-vacio = Este canal no tiene vídeos que mostrar.
+canal-vacio = Nada por aquí todavía.
 subs-fuera =
     Brota guarda hasta 3.000 canales: { $n ->
         [one] { $n } se ha quedado fuera.
@@ -175,3 +175,16 @@ bloqueados-titulo = Canales que no te interesan
 desbloquear = Desbloquear
 ninguno = Ninguno.
 ajustes-sin-shorts = Ocultar Shorts en las listas
+
+## Pagina del canal y globo de novedades (B3b)
+canal-videos = Vídeos
+canal-directos = Directos
+canal-suscriptores = { $texto } suscriptores
+canal-404 = Este canal ya no está en YouTube.
+canal-quitar = Quitar
+canal-fallo = No he podido cargar el canal. Prueba otra vez en un momento.
+subs-novedades-aria =
+    { $n ->
+        [one] { $n } vídeo nuevo
+       *[other] { $n } vídeos nuevos
+    }

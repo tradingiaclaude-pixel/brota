@@ -145,7 +145,7 @@ ir-canal = Go to channel
 suscribirse = Subscribe
 suscrito = Subscribed
 subs-no-leido = The file could not be read.
-canal-vacio = This channel has no videos to show.
+canal-vacio = Nothing here yet.
 subs-fuera =
     Brota keeps up to 3,000 channels: { $n ->
         [one] { $n } was left out.
@@ -174,3 +174,16 @@ bloqueados-titulo = Channels you are not interested in
 desbloquear = Unblock
 ninguno = None.
 ajustes-sin-shorts = Hide Shorts in lists
+
+## Pagina del canal y globo de novedades (B3b)
+canal-videos = Videos
+canal-directos = Live
+canal-suscriptores = { $texto } subscribers
+canal-404 = This channel is no longer on YouTube.
+canal-quitar = Remove
+canal-fallo = I couldn't load the channel. Please try again in a moment.
+subs-novedades-aria =
+    { $n ->
+        [one] { $n } new video
+       *[other] { $n } new videos
+    }
