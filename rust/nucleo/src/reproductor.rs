@@ -448,17 +448,30 @@ impl Reproduccion {
         }
     }
 
+    /// Registra las direcciones de la jugada nueva ANTES de soltar las viejas: si el registro falla, el motor sigue con las que ya tenia.
     fn poner(&mut self, plan: Plan, inicio: f64) -> Result<(), String> {
+        let viejas = std::mem::take(&mut self.direcciones);
         let video = plan.eleccion.video.clone();
         let audio = plan.eleccion.audio.clone();
-        let v = self.direccion(&video)?;
-        let a = match audio {
-            Some(a) => Some(self.direccion(&a)?),
-            None => None,
-        };
-        self.plan = plan;
-        self.sesion.enviar(Orden::Abrir { video: v, audio: a, inicio });
-        Ok(())
+        let registro = self.direccion(&video).and_then(|v| match audio {
+            Some(a) => self.direccion(&a).map(|d| (v.clone(), Some(d))),
+            None => Ok((v.clone(), None)),
+        });
+        match registro {
+            Ok((v, a)) => {
+                for d in viejas {
+                    self.proxy.olvidar(&d);
+                }
+                self.plan = plan;
+                self.sesion.enviar(Orden::Abrir { video: v, audio: a, inicio });
+                Ok(())
+            }
+            Err(e) => {
+                self.soltar_direcciones(); // las nuevas, a medio registrar
+                self.direcciones = viejas;
+                Err(e)
+            }
+        }
     }
 
     /// Cambia la calidad en el segundo en que va (uno o dos segundos de corte). Devuelve el aviso «No hay X, se ve en Y», si toca.
@@ -466,9 +479,8 @@ impl Reproduccion {
         let inicio = self.sesion.estado().posicion;
         let plan = planificar(&self.info, c, self.cap, None, self.max_altura).ok_or("sin calidades")?;
         let aviso = plan.aviso_no_hay;
-        self.soltar_direcciones();
-        self.adaptador = Adaptador::default();
         self.poner(plan, inicio)?;
+        self.adaptador = Adaptador::default();
         Ok(aviso)
     }
 
@@ -488,7 +500,6 @@ impl Reproduccion {
             Cambio::Sube => calidad::vecina(&self.plan.alturas, self.plan.altura(), true).filter(|h| *h <= self.max_altura)?,
         };
         let plan = planificar(&self.info, Calidad::Altura(nueva), self.cap, None, self.max_altura)?;
-        self.soltar_direcciones();
         // sigue siendo Automatica aunque se abra una altura concreta
         let mut plan = plan;
         plan.pedida = Calidad::Auto;
@@ -714,6 +725,24 @@ mod pruebas {
         assert!(o.last().unwrap().starts_with("start=42.500"), "{o:?}");
         // las dos direcciones nuevas (imagen y sonido) son otras
         assert_ne!(o[1], ord.lock().unwrap()[0][1]);
+    }
+
+    #[test]
+    fn si_el_registro_falla_el_motor_sigue_con_las_direcciones_viejas() {
+        let m = Falso::default();
+        let ord = m.ordenes.clone();
+        let mut info = video();
+        // la pista de 360p apunta a un sitio que el proxy no deja: registrar falla
+        info["formats"][2]["url"] = json!("https://malo.example.com/v360");
+        let mut r = Reproduccion::abrir(m, proxy(), info, extraer_fijo(), Apertura { pedida: Calidad::Altura(1080), cap: capacidad_probable(), max_altura: 2160, inicio: 0.0 }).unwrap();
+        assert!(espera(|| ord.lock().unwrap().len() == 1));
+        let antes = r.direcciones.clone();
+        let altura = r.plan().altura();
+        assert!(r.cambiar_calidad(Calidad::Altura(360)).is_err());
+        assert_eq!(r.direcciones, antes, "las direcciones viejas siguen registradas");
+        assert_eq!(r.plan().altura(), altura);
+        std::thread::sleep(Duration::from_millis(100));
+        assert_eq!(ord.lock().unwrap().len(), 1, "no se reabrio nada");
     }
 
     #[test]
