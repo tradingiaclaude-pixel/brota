@@ -49,8 +49,25 @@ sin-resultados = No hay resultados. Prueba otra palabra.
 
 ## Ver vídeo
 atras = Atrás
-reproductor-proximamente = Reproductor propio: próximamente
 ver-navegador = Ver en el navegador
+reproductor-reproducir = Reproducir
+reproductor-pausar = Pausar
+reproductor-atrasar = Retroceder 10 segundos
+reproductor-adelantar = Adelantar 10 segundos
+reproductor-progreso = Progreso del vídeo
+reproductor-volumen = Volumen
+reproductor-velocidad = Velocidad de reproducción
+reproductor-calidad = Calidad
+reproductor-calidad-automatica = Automática
+reproductor-calidad-ahora = Automática ({ $texto })
+reproductor-calidad-no-hay = Este vídeo no ofrece esa calidad. Se ve en { $texto }.
+reproductor-cargando = Cargando el vídeo…
+reproductor-error = No se ha podido reproducir este vídeo aquí.
+reproductor-reintentar = Probar otra vez
+reproductor-sin-conexion = Sin conexión. Comprueba tu red e inténtalo otra vez.
+reproductor-abrir-youtube = Abrir en YouTube
+reproductor-av1-cpu = Este vídeo usa AV1 y tu equipo lo decodifica sin ayuda de la gráfica: puede gastar más batería.
+ajustes-calidad = Calidad por defecto
 me-gusta = Me gusta
 ver-mas-tarde = Ver más tarde
 comentarios-proximamente = Comentarios y Escuchar: próximamente
@@ -188,3 +205,7 @@ subs-novedades-aria =
         [one] { $n } vídeo nuevo
        *[other] { $n } vídeos nuevos
     }
+# Textos de ejemplo solo para las capturas de pantalla (CI)
+captura-video = Vídeo de ejemplo
+captura-canal = Canal de ejemplo
+captura-descripcion = Una descripción de ejemplo del canal.\nSe queda en dos líneas como mucho.

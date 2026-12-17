@@ -48,8 +48,25 @@ sin-resultados = Aucun résultat. Essaie un autre mot.
 
 ## Voir la vidéo
 atras = Retour
-reproductor-proximamente = Lecteur propre : bientôt disponible
 ver-navegador = Voir dans le navigateur
+reproductor-reproducir = Lire
+reproductor-pausar = Mettre en pause
+reproductor-atrasar = Reculer de 10 secondes
+reproductor-adelantar = Avancer de 10 secondes
+reproductor-progreso = Progression de la vidéo
+reproductor-volumen = Volume sonore
+reproductor-velocidad = Vitesse de lecture
+reproductor-calidad = Qualité
+reproductor-calidad-automatica = Automatique
+reproductor-calidad-ahora = Automatique ({ $texto })
+reproductor-calidad-no-hay = Cette vidéo ne propose pas cette qualité. Lecture en { $texto }.
+reproductor-cargando = Chargement de la vidéo…
+reproductor-error = Impossible de lire cette vidéo ici.
+reproductor-reintentar = Réessayer
+reproductor-sin-conexion = Pas de connexion. Vérifiez votre réseau et réessayez.
+reproductor-abrir-youtube = Ouvrir sur YouTube
+reproductor-av1-cpu = Cette vidéo utilise AV1 et votre appareil la décode sans l'aide de la carte graphique : elle peut consommer plus de batterie.
+ajustes-calidad = Qualité par défaut
 me-gusta = J'aime
 ver-mas-tarde = À voir plus tard
 comentarios-proximamente = Commentaires et Écoute : bientôt disponible
@@ -187,3 +204,7 @@ subs-novedades-aria =
         [one] { $n } nouvelle vidéo
        *[other] { $n } nouvelles vidéos
     }
+# Textos de ejemplo solo para las capturas de pantalla (CI)
+captura-video = Vidéo d'exemple
+captura-canal = Chaîne d'exemple
+captura-descripcion = Une description d'exemple de la chaîne.\nElle reste sur deux lignes au maximum.

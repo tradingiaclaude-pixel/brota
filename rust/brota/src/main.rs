@@ -3,6 +3,7 @@
 // Windows: sin ventana negra de consola (los datos de prueba y los avisos van por archivos y por la ventana)
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 slint::include_modules!();
+mod rep;
 
 use serde_json::{json, Map, Value};
 use slint::{Model, ModelRc, SharedString, VecModel};
@@ -1233,12 +1234,28 @@ fn main() {
                 u.set_actual_canal(v.get("channel").and_then(|x| x.as_str()).unwrap_or("").into());
                 u.set_aviso(SharedString::new());
                 u.set_previa(u.get_pantalla());
+                rep::parar(&u);
                 u.set_pantalla(3);
             }
         }
     });
 
+    // «Reproducir»: reproductor propio (libmpv + proxy local); cuenta en el historial como al abrirlo en el navegador
     ui.on_reproducir({
+        let w = ui.as_weak();
+        let cache = cache.clone();
+        move || {
+            let u = w.upgrade().unwrap();
+            let id = u.get_actual().id.to_string();
+            let v = cache.lock().unwrap().get(&id).cloned();
+            if let Some(v) = v {
+                let _ = al_historial(&v);
+            }
+            rep::iniciar(&u);
+        }
+    });
+
+    ui.on_ver_navegador({
         let w = ui.as_weak();
         let cache = cache.clone();
         move || {
@@ -1691,7 +1708,7 @@ fn main() {
     if let Some(ruta) = std::env::var_os("BROTA_CAPTURA") {
         if let Some(n) = std::env::var("BROTA_PANTALLA").ok().and_then(|p| p.parse::<i32>().ok()) {
             // 15: Ajustes desplazado hasta abajo (para ver los ultimos botones); 17: Suscripciones con el panel de importar abierto
-            ui.set_pantalla(match n { 15 => 5, 17 | 24 => 7, 19 | 20 => 4, 21 => 3, 22 | 23 => 8, otro => otro });
+            ui.set_pantalla(match n { 15 => 5, 17 | 24 => 7, 19 | 20 => 4, 21 | 25 | 26 | 27 => 3, 22 | 23 => 8, otro => otro });
             if n == 4 {
                 cuentas(&ui);
             }
@@ -1710,21 +1727,21 @@ fn main() {
             }
             // 22: pagina de un canal con su ficha (de ejemplo); 23: canal que ya no esta en YouTube; 24: Suscripciones con el globo de novedades
             if n == 22 || n == 23 {
-                ui.set_canal_nombre("Canal de ejemplo".into());
+                ui.set_canal_nombre(tr("captura-canal").into());
                 ui.set_canal_inicial("C".into());
                 ui.set_canal_pestana(0);
                 if n == 23 {
                     ui.set_canal_suscrito(true);
                     ui.set_canal_404(true);
                 } else {
-                    let f = nucleo::canal::Ficha { nombre: "Canal de ejemplo".into(), handle: "@canaldeejemplo".into(), seguidores: Some(1_234_567), descripcion: "Una descripción de ejemplo del canal.\nSe queda en dos líneas como mucho.".into(), ..Default::default() };
+                    let f = nucleo::canal::Ficha { nombre: tr("captura-canal"), handle: "@canaldeejemplo".into(), seguidores: Some(1_234_567), descripcion: tr("captura-descripcion"), ..Default::default() };
                     poner_ficha(&ui, &f);
                     // imagenes de ejemplo (degradados): sin internet en las capturas, pero se ve donde van
                     ui.set_canal_avatar(imagen_de_prueba(64, 64, (48, 209, 88)));
                     ui.set_canal_tiene_avatar(true);
                     ui.set_canal_banner(imagen_de_prueba(1060, 175, (10, 132, 255)));
                     ui.set_canal_tiene_banner(true);
-                    let ej = |id: &str, t: &str| Item { id: id.into(), titulo: t.into(), sub: "Canal de ejemplo · 12:34".into(), mini: true, miniatura: imagen_de_prueba(192, 108, (255, 159, 10)) };
+                    let ej = |id: &str, t: &str| Item { id: id.into(), titulo: t.into(), sub: format!("{} · 12:34", tr("captura-canal")).into(), mini: true, miniatura: imagen_de_prueba(192, 108, (255, 159, 10)) };
                     ui.set_canal_items(ModelRc::new(VecModel::from(vec![ej("a", "Un vídeo de ejemplo"), ej("b", "Otro vídeo de ejemplo")])));
                 }
             }
@@ -1733,9 +1750,33 @@ fn main() {
                 ui.set_insignia_n(12);
                 ui.set_insignia(nucleo::canal::insignia(12).into());
             }
+            // 25: reproductor propio reproduciendo (cuadro de ejemplo); 26: con el menu de calidad abierto; 27: reproductor con error
+            if n == 25 || n == 26 || n == 27 {
+                ui.set_actual(Item { id: "x".into(), titulo: tr("captura-video").into(), sub: tr("captura-canal").into(), ..Default::default() });
+                ui.set_actual_canal(tr("captura-canal").into());
+                if n == 27 {
+                    ui.set_rep_estado(3);
+                } else {
+                    ui.set_rep_estado(2);
+                    ui.set_rep_cuadro(imagen_de_prueba(640, 360, (10, 132, 255)));
+                    ui.set_rep_avance(0.35);
+                    ui.set_rep_tiempo("1:24 / 4:02".into());
+                    ui.set_rep_calidad_ahora(tr_t("reproductor-calidad-ahora", "720p").into());
+                    ui.set_rep_aviso(tr_t("reproductor-calidad-no-hay", "1440p").into());
+                    let o = |t: String, c: &str, a: bool| Tema { nombre: t.into(), clave: c.into(), activo: a };
+                    ui.set_rep_menu(ModelRc::new(VecModel::from(vec![
+                        o(tr("reproductor-calidad-automatica"), "auto", true),
+                        o("1080p".into(), "1080", false),
+                        o("720p".into(), "720", false),
+                        o("480p".into(), "480", false),
+                        o("360p".into(), "360", false),
+                    ])));
+                    ui.set_rep_menu_abierto(n == 26);
+                }
+            }
             if n == 21 {
-                ui.set_actual(Item { id: "x".into(), titulo: "Vídeo de ejemplo".into(), sub: "Canal de ejemplo · 12:34".into(), ..Default::default() });
-                ui.set_actual_canal("Canal de ejemplo".into());
+                ui.set_actual(Item { id: "x".into(), titulo: tr("captura-video").into(), sub: format!("{} · 12:34", tr("captura-canal")).into(), ..Default::default() });
+                ui.set_actual_canal(tr("captura-canal").into());
                 let f = |t: &str, a: bool| Tema { nombre: t.into(), clave: "x".into(), activo: a };
                 ui.set_guardar_filas(ModelRc::new(VecModel::from(vec![f("Música para estudiar", true), f("Recetas", false)])));
                 ui.set_guardar_abierto(true);
@@ -1772,5 +1813,7 @@ fn main() {
             nucleo::imagenes::limpiar(&carpeta_imagenes(), 150 * 1024 * 1024);
         });
     }
+    let _temporizador_reproductor = rep::conectar(&ui);
     ui.run().unwrap();
+    rep::parar_todo();
 }

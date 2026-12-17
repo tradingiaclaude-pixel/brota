@@ -48,8 +48,25 @@ sin-resultados = Keine Ergebnisse. Probiere ein anderes Wort.
 
 ## Video ansehen
 atras = Zurück
-reproductor-proximamente = Eigener Player: demnächst
 ver-navegador = Im Browser ansehen
+reproductor-reproducir = Abspielen
+reproductor-pausar = Anhalten
+reproductor-atrasar = 10 Sekunden zurück
+reproductor-adelantar = 10 Sekunden vor
+reproductor-progreso = Videofortschritt
+reproductor-volumen = Lautstärke
+reproductor-velocidad = Wiedergabegeschwindigkeit
+reproductor-calidad = Qualität
+reproductor-calidad-automatica = Automatisch
+reproductor-calidad-ahora = Automatisch ({ $texto })
+reproductor-calidad-no-hay = Dieses Video bietet diese Qualität nicht. Wiedergabe in { $texto }.
+reproductor-cargando = Video wird geladen …
+reproductor-error = Dieses Video konnte hier nicht abgespielt werden.
+reproductor-reintentar = Erneut versuchen
+reproductor-sin-conexion = Keine Verbindung. Prüfe dein Netzwerk und versuche es erneut.
+reproductor-abrir-youtube = Auf YouTube öffnen
+reproductor-av1-cpu = Dieses Video nutzt AV1 und dein Gerät dekodiert es ohne Grafikhilfe: Es kann mehr Akku verbrauchen.
+ajustes-calidad = Standardqualität
 me-gusta = Gefällt mir
 ver-mas-tarde = Später ansehen
 comentarios-proximamente = Kommentare und Anhören: demnächst
@@ -187,3 +204,7 @@ subs-novedades-aria =
         [one] { $n } neues Video
        *[other] { $n } neue Videos
     }
+# Textos de ejemplo solo para las capturas de pantalla (CI)
+captura-video = Beispielvideo
+captura-canal = Beispielkanal
+captura-descripcion = Eine Beispielbeschreibung des Kanals.\nSie bleibt höchstens zweizeilig.

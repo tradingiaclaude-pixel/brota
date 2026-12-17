@@ -48,8 +48,25 @@ sin-resultados = 沒有結果。請換個詞再試。
 
 ## 觀看影片
 atras = 返回
-reproductor-proximamente = 自有播放器：即將推出
 ver-navegador = 在瀏覽器中觀看
+reproductor-reproducir = 播放
+reproductor-pausar = 暫停
+reproductor-atrasar = 後退 10 秒
+reproductor-adelantar = 快轉 10 秒
+reproductor-progreso = 影片進度
+reproductor-volumen = 音量
+reproductor-velocidad = 播放速度
+reproductor-calidad = 畫質
+reproductor-calidad-automatica = 自動
+reproductor-calidad-ahora = 自動（{ $texto }）
+reproductor-calidad-no-hay = 此影片沒有該畫質，將以 { $texto } 播放。
+reproductor-cargando = 正在載入影片…
+reproductor-error = 無法在此播放該影片。
+reproductor-reintentar = 重試
+reproductor-sin-conexion = 無法連線。請檢查網路後重試。
+reproductor-abrir-youtube = 在 YouTube 上開啟
+reproductor-av1-cpu = 此影片使用 AV1，您的裝置無法用顯示卡加速解碼，可能較耗電。
+ajustes-calidad = 預設畫質
 me-gusta = 按讚
 ver-mas-tarde = 稍後觀看
 comentarios-proximamente = 留言和收聽：即將推出
@@ -175,3 +192,7 @@ subs-novedades-aria =
         [one] { $n } 部新影片
        *[other] { $n } 部新影片
     }
+# Textos de ejemplo solo para las capturas de pantalla (CI)
+captura-video = 範例影片
+captura-canal = 範例頻道
+captura-descripcion = 頻道的範例簡介。\n最多顯示兩行。

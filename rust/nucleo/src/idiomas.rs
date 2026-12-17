@@ -288,6 +288,7 @@ mod pruebas {
         let fuentes = [
             include_str!("../../brota/ui/main.slint"),
             include_str!("../../brota/src/main.rs"),
+            include_str!("../../brota/src/rep.rs"),
         ];
         let mut usadas = BTreeSet::new();
         for f in fuentes {
