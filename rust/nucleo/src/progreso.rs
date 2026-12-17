@@ -26,6 +26,17 @@ pub struct Posicion {
     pub at: u64,
 }
 
+/// Un video de «Seguir viendo».
+#[derive(Clone, Debug, PartialEq)]
+pub struct Fila {
+    pub id: String,
+    /// Vacio si no se conoce todavia (la pantalla pone un texto neutro).
+    pub titulo: String,
+    pub canal: String,
+    pub t: u64,
+    pub d: u64,
+}
+
 /// Todas las posiciones, por id de video.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Progreso {
@@ -113,6 +124,28 @@ impl Progreso {
         v.into_iter().map(|(k, _)| k.clone()).collect()
     }
 
+    /// La fila «Seguir viendo»: hasta `max` videos con su posicion, del mas reciente al mas antiguo.
+    /// El titulo y el canal NO estan en `progreso.json` (su formato no cambia): se buscan, solo para leer,
+    /// en las listas que Brota ya tiene (`fuentes`: historial, me gusta, ver mas tarde...). Sin titulo conocido sale vacio.
+    pub fn seguir_viendo(&self, fuentes: &[&[Value]], max: usize) -> Vec<Fila> {
+        let texto = |v: &Value, k: &str| v.get(k).and_then(|x| x.as_str()).filter(|s| !s.trim().is_empty()).map(str::to_string);
+        self.recientes()
+            .into_iter()
+            .take(max)
+            .filter_map(|id| {
+                let p = self.mapa.get(&id)?;
+                let conocido = fuentes.iter().flat_map(|l| l.iter()).find(|v| v.get("id").and_then(|x| x.as_str()) == Some(id.as_str()) && texto(v, "title").is_some());
+                Some(Fila {
+                    titulo: conocido.and_then(|v| texto(v, "title")).unwrap_or_default(),
+                    canal: conocido.and_then(|v| texto(v, "channel")).unwrap_or_default(),
+                    t: p.t,
+                    d: p.d,
+                    id,
+                })
+            })
+            .collect()
+    }
+
     pub fn len(&self) -> usize {
         self.mapa.len()
     }
@@ -165,6 +198,27 @@ mod pruebas {
         let v: Value = serde_json::from_slice(&std::fs::read(d.ruta(ARCHIVO)).unwrap()).unwrap();
         assert_eq!(v, json!({"abc": {"t": 84, "d": 600, "at": 1000}}));
         assert_eq!(Progreso::leer(&d).desde("abc"), Some(84.0));
+    }
+
+    #[test]
+    fn seguir_viendo_pone_el_titulo_que_ya_se_conoce_sin_tocar_el_archivo() {
+        let (_t, d) = datos();
+        let mut p = Progreso::default();
+        p.anotar("a", 30.0, 600.0, 1000);
+        p.anotar("b", 60.0, 300.0, 3000);
+        p.anotar("c", 90.0, 900.0, 2000);
+        p.guardar(&d).unwrap();
+        let antes = std::fs::read(d.ruta(ARCHIVO)).unwrap();
+        let historial = vec![json!({"id": "a", "title": "Video A", "channel": "Canal 1"}), json!({"id": "x", "title": "Otro"})];
+        let later = vec![json!({"id": "c", "title": "  "}), json!({"id": "c", "title": "Video C", "channel": ""})];
+        let f = p.seguir_viendo(&[&historial, &later], 10);
+        let ids: Vec<_> = f.iter().map(|x| x.id.as_str()).collect();
+        assert_eq!(ids, ["b", "c", "a"], "del mas reciente al mas antiguo");
+        assert_eq!((f[0].titulo.as_str(), f[0].t, f[0].d), ("", 60, 300), "b no se conoce: titulo vacio");
+        assert_eq!(f[1].titulo, "Video C", "se salta el titulo en blanco y usa el siguiente");
+        assert_eq!((f[2].titulo.as_str(), f[2].canal.as_str()), ("Video A", "Canal 1"));
+        assert_eq!(p.seguir_viendo(&[&historial], 2).len(), 2, "respeta el maximo");
+        assert_eq!(std::fs::read(d.ruta(ARCHIVO)).unwrap(), antes, "solo lee");
     }
 
     #[test]
