@@ -48,8 +48,22 @@ sin-resultados = 没有结果。请换个词试试。
 
 ## 观看视频
 atras = 返回
-reproductor-proximamente = 自带播放器：即将推出
 ver-navegador = 在浏览器中观看
+reproductor-reproducir = 播放
+reproductor-pausar = 暂停
+reproductor-atrasar = 后退 10 秒
+reproductor-adelantar = 快进 10 秒
+reproductor-progreso = 视频进度
+reproductor-volumen = 音量
+reproductor-velocidad = 播放速度
+reproductor-calidad = 画质
+reproductor-calidad-auto = 自动
+reproductor-calidad-auto-ahora = 自动（{ $texto }）
+reproductor-no-hay = 此视频没有该画质，将以 { $texto } 播放。
+reproductor-cargando = 正在加载视频…
+reproductor-error = 无法在此播放该视频。
+reproductor-reintentar = 重试
+ajustes-calidad = 默认画质
 me-gusta = 点赞
 ver-mas-tarde = 稍后观看
 comentarios-proximamente = 评论和收听：即将推出
@@ -175,3 +189,6 @@ subs-novedades-aria =
         [one] { $n } 个新视频
        *[other] { $n } 个新视频
     }
+# Textos de ejemplo solo para las capturas de pantalla (CI)
+captura-video = 示例视频
+captura-canal = 示例频道

@@ -48,8 +48,22 @@ sin-resultados = Keine Ergebnisse. Probiere ein anderes Wort.
 
 ## Video ansehen
 atras = Zurück
-reproductor-proximamente = Eigener Player: demnächst
 ver-navegador = Im Browser ansehen
+reproductor-reproducir = Abspielen
+reproductor-pausar = Anhalten
+reproductor-atrasar = 10 Sekunden zurück
+reproductor-adelantar = 10 Sekunden vor
+reproductor-progreso = Videofortschritt
+reproductor-volumen = Lautstärke
+reproductor-velocidad = Wiedergabegeschwindigkeit
+reproductor-calidad = Qualität
+reproductor-calidad-auto = Automatisch
+reproductor-calidad-auto-ahora = Automatisch ({ $texto })
+reproductor-no-hay = Dieses Video bietet diese Qualität nicht. Wiedergabe in { $texto }.
+reproductor-cargando = Video wird geladen …
+reproductor-error = Dieses Video konnte hier nicht abgespielt werden.
+reproductor-reintentar = Erneut versuchen
+ajustes-calidad = Standardqualität
 me-gusta = Gefällt mir
 ver-mas-tarde = Später ansehen
 comentarios-proximamente = Kommentare und Anhören: demnächst
@@ -187,3 +201,6 @@ subs-novedades-aria =
         [one] { $n } neues Video
        *[other] { $n } neue Videos
     }
+# Textos de ejemplo solo para las capturas de pantalla (CI)
+captura-video = Beispielvideo
+captura-canal = Beispielkanal

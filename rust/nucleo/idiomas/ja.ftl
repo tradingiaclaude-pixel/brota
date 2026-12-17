@@ -48,8 +48,22 @@ sin-resultados = 結果がありません。別の言葉で試してください
 
 ## 動画の視聴
 atras = 戻る
-reproductor-proximamente = 独自のプレイヤー: 近日公開
 ver-navegador = ブラウザで見る
+reproductor-reproducir = 再生
+reproductor-pausar = 一時停止
+reproductor-atrasar = 10秒戻る
+reproductor-adelantar = 10秒進む
+reproductor-progreso = 動画の進行状況
+reproductor-volumen = 音量
+reproductor-velocidad = 再生速度
+reproductor-calidad = 画質
+reproductor-calidad-auto = 自動
+reproductor-calidad-auto-ahora = 自動（{ $texto }）
+reproductor-no-hay = この動画にはその画質がありません。{ $texto }で再生します。
+reproductor-cargando = 動画を読み込み中…
+reproductor-error = この動画はここでは再生できませんでした。
+reproductor-reintentar = もう一度試す
+ajustes-calidad = 標準の画質
 me-gusta = 高評価
 ver-mas-tarde = 後で見る
 comentarios-proximamente = コメントと再生: 近日公開
@@ -175,3 +189,6 @@ subs-novedades-aria =
         [one] 新しい動画 { $n } 本
        *[other] 新しい動画 { $n } 本
     }
+# Textos de ejemplo solo para las capturas de pantalla (CI)
+captura-video = サンプル動画
+captura-canal = サンプルチャンネル

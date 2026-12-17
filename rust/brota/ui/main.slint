@@ -131,6 +131,109 @@ component ListaVideos inherits Rectangle {
     }
 }
 
+component Reproductor inherits Rectangle {
+    in property <int> estado; // 0 sin empezar, 1 cargando, 2 reproduciendo, 3 error
+    in property <image> cuadro;
+    in property <bool> pausa;
+    in property <float> avance; // 0..1
+    in property <string> tiempo; // «1:23 / 4:56»
+    in property <float> volumen; // 0..1
+    in property <string> velocidad; // «1×»
+    in property <string> calidad-ahora; // «Automática (720p)» o «1080p»
+    in property <[Tema]> menu; // clave: «auto» o la altura; activo: la elegida
+    in-out property <bool> menu-abierto;
+    in property <string> aviso; // «Este vídeo no ofrece esa calidad…»
+    callback empezar();
+    callback pausar-alternar();
+    callback saltar(int);
+    callback buscar(float);
+    callback volumen-cambiar(float);
+    callback velocidad-siguiente();
+    callback calidad-elegir(string);
+    callback reintentar();
+    background: #000000;
+    border-radius: 12px;
+    border-width: 1px;
+    border-color: T.separador;
+    clip: true;
+    if root.estado == 2 : Image { source: root.cuadro; width: parent.width; height: parent.height; image-fit: contain; }
+    if root.estado == 0 : Boton { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; ancho: 200px; primario: true; texto: L.t(L.idioma, "reproductor-reproducir"); pulsado => { root.empezar(); } }
+    if root.estado == 1 : Text { width: parent.width; height: parent.height; horizontal-alignment: center; vertical-alignment: center; text: L.t(L.idioma, "reproductor-cargando"); font-size: 17px; color: T.apagado; }
+    if root.estado == 3 : VerticalLayout {
+        alignment: center; spacing: 16px;
+        Text { horizontal-alignment: center; text: L.t(L.idioma, "reproductor-error"); font-size: 17px; color: T.aviso; wrap: word-wrap; }
+        HorizontalLayout { alignment: center; Boton { ancho: 200px; texto: L.t(L.idioma, "reproductor-reintentar"); pulsado => { root.reintentar(); } } }
+    }
+    if root.estado == 2 && root.aviso != "" : Rectangle {
+        x: 12px; y: 12px; width: parent.width - 24px; height: 32px; border-radius: 16px; background: #000000b0;
+        Text { x: 14px; width: parent.width - 28px; height: parent.height; vertical-alignment: center; text: root.aviso; font-size: 13px; color: T.texto; overflow: elide; }
+    }
+    // barra de controles
+    if root.estado == 2 : Rectangle {
+        y: parent.height - 52px; height: 52px; background: #000000b0;
+        TouchArea { clicked => { root.menu-abierto = false; } }
+        HorizontalLayout {
+            padding-left: 12px; padding-right: 12px; padding-top: 10px; padding-bottom: 10px; spacing: 10px;
+            Rectangle {
+                width: 32px; accessible-role: button; accessible-label: root.pausa ? L.t(L.idioma, "reproductor-reproducir") : L.t(L.idioma, "reproductor-pausar");
+                if root.pausa : Path { x: 11px; y: 8px; width: 14px; height: 16px; viewbox-width: 14; viewbox-height: 16; commands: "M 0 0 L 14 8 L 0 16 Z"; fill: T.texto; }
+                if !root.pausa : Rectangle { x: 10px; y: 8px; width: 4px; height: 16px; background: T.texto; }
+                if !root.pausa : Rectangle { x: 18px; y: 8px; width: 4px; height: 16px; background: T.texto; }
+                TouchArea { clicked => { root.menu-abierto = false; root.pausar-alternar(); } }
+            }
+            Rectangle {
+                width: 44px; accessible-role: button; accessible-label: L.t(L.idioma, "reproductor-atrasar");
+                Text { width: parent.width; height: parent.height; horizontal-alignment: center; vertical-alignment: center; text: "−10"; font-size: 13px; font-weight: 600; color: T.texto; }
+                TouchArea { clicked => { root.saltar(-10); } }
+            }
+            Rectangle {
+                width: 44px; accessible-role: button; accessible-label: L.t(L.idioma, "reproductor-adelantar");
+                Text { width: parent.width; height: parent.height; horizontal-alignment: center; vertical-alignment: center; text: "+10"; font-size: 13px; font-weight: 600; color: T.texto; }
+                TouchArea { clicked => { root.saltar(10); } }
+            }
+            Text { vertical-alignment: center; text: root.tiempo; font-size: 13px; color: T.texto; }
+            Rectangle {
+                horizontal-stretch: 1; min-width: 60px; accessible-role: slider; accessible-label: L.t(L.idioma, "reproductor-progreso");
+                Rectangle { y: (parent.height - 4px) / 2; height: 4px; border-radius: 2px; background: T.separador; }
+                Rectangle { y: (parent.height - 4px) / 2; height: 4px; border-radius: 2px; width: parent.width * clamp(root.avance, 0, 1); background: T.primario; }
+                TouchArea { clicked => { root.buscar(clamp(self.mouse-x / self.width, 0, 1)); } }
+            }
+            Rectangle {
+                width: 48px; accessible-role: button; accessible-label: L.t(L.idioma, "reproductor-velocidad");
+                Text { width: parent.width; height: parent.height; horizontal-alignment: center; vertical-alignment: center; text: root.velocidad; font-size: 13px; font-weight: 600; color: T.texto; }
+                TouchArea { clicked => { root.velocidad-siguiente(); } }
+            }
+            Rectangle {
+                width: 70px; accessible-role: slider; accessible-label: L.t(L.idioma, "reproductor-volumen");
+                Rectangle { y: (parent.height - 4px) / 2; height: 4px; border-radius: 2px; background: T.separador; }
+                Rectangle { y: (parent.height - 4px) / 2; height: 4px; border-radius: 2px; width: parent.width * clamp(root.volumen, 0, 1); background: T.texto; }
+                TouchArea { clicked => { root.volumen-cambiar(clamp(self.mouse-x / self.width, 0, 1)); } }
+            }
+            Rectangle {
+                width: max(96px, etiqueta-calidad.preferred-width + 24px); border-radius: 16px; background: root.menu-abierto ? T.elevada : transparent;
+                accessible-role: button; accessible-label: L.t(L.idioma, "reproductor-calidad") + ": " + root.calidad-ahora;
+                etiqueta-calidad := Text { width: parent.width; height: parent.height; horizontal-alignment: center; vertical-alignment: center; text: root.calidad-ahora; font-size: 13px; font-weight: 600; color: T.texto; }
+                TouchArea { clicked => { root.menu-abierto = !root.menu-abierto; } }
+            }
+        }
+    }
+    // menu de calidad
+    if root.estado == 2 && root.menu-abierto : Rectangle {
+        width: 200px; height: root.menu.length * 36px + 16px;
+        x: parent.width - self.width - 12px; y: parent.height - 52px - self.height - 8px;
+        border-radius: 14px; background: T.elevada;
+        VerticalLayout {
+            padding: 8px; alignment: start;
+            for o in root.menu : Rectangle {
+                height: 36px; border-radius: 8px; background: ta-opcion.has-hover ? T.separador : transparent;
+                accessible-role: button; accessible-label: o.nombre;
+                Text { x: 12px; width: parent.width - 24px; height: parent.height; vertical-alignment: center; text: (o.activo ? "✓ " : "") + o.nombre; font-size: 14px; font-weight: o.activo ? 600 : 400; color: o.activo ? T.primario : T.texto; overflow: elide; }
+                ta-opcion := TouchArea { clicked => { root.menu-abierto = false; root.calidad-elegir(o.clave); } }
+            }
+        }
+    }
+}
+
 component Titulo inherits Text {
     x: 0px; y: 0px; // sin esto Slint lo centra
     font-size: 34px;
@@ -220,6 +323,18 @@ export component Main inherits Window {
     in-out property <bool> sin-shorts; // ajuste «Ocultar Shorts en las listas»
     in-out property <bool> sugerencias-on; // ajuste «Sugerencias de búsqueda» (apagado de fábrica)
     in-out property <string> quisiste; // corrector: «Quizás quisiste decir …»
+    in property <string> calidad-defecto: "auto"; // Ajustes: calidad con la que abre el reproductor
+    in property <int> rep-estado: 0; // reproductor propio: 0 sin empezar, 1 cargando, 2 reproduciendo, 3 error
+    in property <image> rep-cuadro;
+    in property <bool> rep-pausa;
+    in property <float> rep-avance;
+    in property <string> rep-tiempo;
+    in property <float> rep-volumen: 1;
+    in property <string> rep-velocidad: "1×";
+    in property <string> rep-calidad-ahora;
+    in property <[Tema]> rep-menu;
+    in-out property <bool> rep-menu-abierto;
+    in property <string> rep-aviso;
     in-out property <int> duracion: 0; // filtro de Buscar: 0 cualquiera, 1 menos de 4 min, 2 de 4 a 20, 3 mas de 20
 
     callback idioma-elegir(int);
@@ -233,7 +348,16 @@ export component Main inherits Window {
     callback sugerir(string); // el texto del campo cambio: pedir sugerencias
     callback explorar(string); // recibe la clave (nombre en espanol) de la categoria
     callback abrir(string);
-    callback reproducir();
+    callback reproducir(); // empieza el reproductor propio
+    callback ver-navegador(); // abre el video en el navegador
+    callback calidad-defecto-elegir(string); // «auto» o la altura (se guarda en calidad.txt)
+    callback rep-cerrar(); // se sale de la ficha del video: el reproductor se cierra
+    callback rep-pausar-alternar();
+    callback rep-saltar(int); // segundos (negativo: atras)
+    callback rep-buscar(float); // fraccion 0..1 del video
+    callback rep-volumen-cambiar(float);
+    callback rep-velocidad-siguiente();
+    callback rep-calidad-elegir(string); // «auto» o la altura
     callback me-gusta-alternar();
     callback mas-tarde-alternar();
     callback entrar-biblioteca();
@@ -458,27 +582,37 @@ export component Main inherits Window {
 
         // 3 Ver video
         if root.error == "" && root.pantalla == 3 : Rectangle {
-            Boton { x: 0px; y: 0px; ancho: 120px; texto: "‹ " + L.t(L.idioma, "atras"); pulsado => { root.pantalla = root.previa; } }
-            Rectangle {
-                y: 64px; width: parent.width; height: 220px; border-radius: 12px; background: T.superficie;
-                Text { text: L.t(L.idioma, "reproductor-proximamente"); width: parent.width; height: parent.height; horizontal-alignment: center; vertical-alignment: center; font-size: 17px; color: T.apagado; }
+            Boton { x: 0px; y: 0px; ancho: 120px; texto: "‹ " + L.t(L.idioma, "atras"); pulsado => { root.rep-cerrar(); root.pantalla = root.previa; } }
+            Reproductor {
+                y: 56px; width: parent.width; height: 300px;
+                estado: root.rep-estado; cuadro: root.rep-cuadro; pausa: root.rep-pausa; avance: root.rep-avance; tiempo: root.rep-tiempo;
+                volumen: root.rep-volumen; velocidad: root.rep-velocidad; calidad-ahora: root.rep-calidad-ahora; menu: root.rep-menu; aviso: root.rep-aviso;
+                menu-abierto <=> root.rep-menu-abierto;
+                empezar => { root.reproducir(); }
+                reintentar => { root.reproducir(); }
+                pausar-alternar => { root.rep-pausar-alternar(); }
+                saltar(n) => { root.rep-saltar(n); }
+                buscar(f) => { root.rep-buscar(f); }
+                volumen-cambiar(f) => { root.rep-volumen-cambiar(f); }
+                velocidad-siguiente => { root.rep-velocidad-siguiente(); }
+                calidad-elegir(c) => { root.rep-calidad-elegir(c); }
             }
-            Text { x: 0px; y: 300px; width: parent.width; height: 56px; text: root.actual.titulo; font-size: 22px; font-weight: 600; color: T.texto; wrap: word-wrap; overflow: elide; }
-            Text { x: 0px; y: 360px; text: root.actual.sub; font-size: 17px; color: T.apagado; }
+            Text { x: 0px; y: 372px; width: parent.width; height: 56px; text: root.actual.titulo; font-size: 22px; font-weight: 600; color: T.texto; wrap: word-wrap; overflow: elide; }
+            Text { x: 0px; y: 432px; text: root.actual.sub; font-size: 17px; color: T.apagado; }
             HorizontalLayout {
-                y: 400px; height: 48px; spacing: 12px; alignment: start;
-                Boton { ancho: 220px; primario: true; texto: L.t(L.idioma, "ver-navegador"); pulsado => { root.reproducir(); } }
+                y: 468px; height: 48px; spacing: 12px; alignment: start;
+                Boton { ancho: 220px; texto: L.t(L.idioma, "ver-navegador"); pulsado => { root.ver-navegador(); } }
                 Boton { ancho: 130px; texto: (root.me-gusta ? "♥ " : "♡ ") + L.t(L.idioma, "me-gusta"); pulsado => { root.me-gusta-alternar(); } }
                 Boton { ancho: 170px; texto: (root.mas-tarde ? "✓ " : "") + L.t(L.idioma, "ver-mas-tarde"); pulsado => { root.mas-tarde-alternar(); } }
             }
             HorizontalLayout {
-                y: 456px; height: 40px; spacing: 12px; alignment: start;
+                y: 524px; height: 40px; spacing: 12px; alignment: start;
                 Boton { ancho: 150px; texto: L.t(L.idioma, "guardar"); pulsado => { root.guardar-abrir(); root.guardar-abierto = true; } }
                 if root.actual-canal-id != "" : Boton { ancho: 220px; texto: L.t(L.idioma, "ir-canal") + ": " + root.actual-canal; pulsado => { root.abrir-canal(root.actual-canal-id, root.actual-canal); } }
                 if root.actual-canal != "" : Boton { ancho: 260px; texto: L.t(L.idioma, "bloquear-canal"); color-texto: T.aviso; pulsado => { root.bloquear-canal(); } }
             }
-            Text { x: 0px; y: 512px; text: root.aviso; font-size: 14px; color: T.apagado; }
-            Text { x: 0px; y: 540px; text: L.t(L.idioma, "comentarios-proximamente"); font-size: 14px; color: T.apagado; }
+            Text { x: 0px; y: 580px; text: root.aviso; font-size: 14px; color: T.apagado; }
+            Text { x: 0px; y: 608px; text: L.t(L.idioma, "comentarios-proximamente"); font-size: 14px; color: T.apagado; }
             // Panel «Guardar»: Ver mas tarde y una casilla por lista
             if root.guardar-abierto : Rectangle {
                 background: T.fondo;
@@ -542,6 +676,22 @@ export component Main inherits Window {
                 VerticalLayout {
                     width: parent.width; spacing: 12px; alignment: start;
                     Boton { ancho: 200px; texto: L.t(L.idioma, "ajustes-acerca"); pulsado => { root.acerca = true; } }
+                    Text { text: L.t(L.idioma, "ajustes-calidad"); font-size: 22px; font-weight: 600; color: T.texto; }
+                    HorizontalLayout {
+                        height: 40px; spacing: 8px; alignment: start;
+                        Chip { ancho: 120px; texto: L.t(L.idioma, "reproductor-calidad-auto"); activo: root.calidad-defecto == "auto"; pulsado => { root.calidad-defecto-elegir("auto"); } }
+                        Chip { ancho: 76px; texto: "144p"; activo: root.calidad-defecto == "144"; pulsado => { root.calidad-defecto-elegir("144"); } }
+                        Chip { ancho: 76px; texto: "240p"; activo: root.calidad-defecto == "240"; pulsado => { root.calidad-defecto-elegir("240"); } }
+                        Chip { ancho: 76px; texto: "360p"; activo: root.calidad-defecto == "360"; pulsado => { root.calidad-defecto-elegir("360"); } }
+                        Chip { ancho: 76px; texto: "480p"; activo: root.calidad-defecto == "480"; pulsado => { root.calidad-defecto-elegir("480"); } }
+                    }
+                    HorizontalLayout {
+                        height: 40px; spacing: 8px; alignment: start;
+                        Chip { ancho: 76px; texto: "720p"; activo: root.calidad-defecto == "720"; pulsado => { root.calidad-defecto-elegir("720"); } }
+                        Chip { ancho: 76px; texto: "1080p"; activo: root.calidad-defecto == "1080"; pulsado => { root.calidad-defecto-elegir("1080"); } }
+                        Chip { ancho: 76px; texto: "1440p"; activo: root.calidad-defecto == "1440"; pulsado => { root.calidad-defecto-elegir("1440"); } }
+                        Chip { ancho: 76px; texto: "2160p"; activo: root.calidad-defecto == "2160"; pulsado => { root.calidad-defecto-elegir("2160"); } }
+                    }
                     Text { text: L.t(L.idioma, "ajustes-tiempo"); font-size: 22px; font-weight: 600; color: T.texto; }
                     Proximamente { texto: L.t(L.idioma, "limite-diario"); }
                     Proximamente { texto: L.t(L.idioma, "modo-noche"); }

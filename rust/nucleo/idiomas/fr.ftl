@@ -48,8 +48,22 @@ sin-resultados = Aucun résultat. Essaie un autre mot.
 
 ## Voir la vidéo
 atras = Retour
-reproductor-proximamente = Lecteur propre : bientôt disponible
 ver-navegador = Voir dans le navigateur
+reproductor-reproducir = Lire
+reproductor-pausar = Mettre en pause
+reproductor-atrasar = Reculer de 10 secondes
+reproductor-adelantar = Avancer de 10 secondes
+reproductor-progreso = Progression de la vidéo
+reproductor-volumen = Volume sonore
+reproductor-velocidad = Vitesse de lecture
+reproductor-calidad = Qualité
+reproductor-calidad-auto = Automatique
+reproductor-calidad-auto-ahora = Automatique ({ $texto })
+reproductor-no-hay = Cette vidéo ne propose pas cette qualité. Lecture en { $texto }.
+reproductor-cargando = Chargement de la vidéo…
+reproductor-error = Impossible de lire cette vidéo ici.
+reproductor-reintentar = Réessayer
+ajustes-calidad = Qualité par défaut
 me-gusta = J'aime
 ver-mas-tarde = À voir plus tard
 comentarios-proximamente = Commentaires et Écoute : bientôt disponible
@@ -187,3 +201,6 @@ subs-novedades-aria =
         [one] { $n } nouvelle vidéo
        *[other] { $n } nouvelles vidéos
     }
+# Textos de ejemplo solo para las capturas de pantalla (CI)
+captura-video = Vidéo d'exemple
+captura-canal = Chaîne d'exemple

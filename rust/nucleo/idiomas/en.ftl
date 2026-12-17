@@ -48,8 +48,22 @@ sin-resultados = No results. Try another word.
 
 ## Watch video
 atras = Back
-reproductor-proximamente = Own player: coming soon
 ver-navegador = Watch in browser
+reproductor-reproducir = Play
+reproductor-pausar = Pause
+reproductor-atrasar = Back 10 seconds
+reproductor-adelantar = Forward 10 seconds
+reproductor-progreso = Video progress
+reproductor-volumen = Volume
+reproductor-velocidad = Playback speed
+reproductor-calidad = Quality
+reproductor-calidad-auto = Auto
+reproductor-calidad-auto-ahora = Auto ({ $texto })
+reproductor-no-hay = This video does not offer that quality. Playing at { $texto }.
+reproductor-cargando = Loading the video…
+reproductor-error = This video could not be played here.
+reproductor-reintentar = Try again
+ajustes-calidad = Default quality
 me-gusta = Like
 ver-mas-tarde = Watch later
 comentarios-proximamente = Comments and Listen: coming soon
@@ -187,3 +201,6 @@ subs-novedades-aria =
         [one] { $n } new video
        *[other] { $n } new videos
     }
+# Textos de ejemplo solo para las capturas de pantalla (CI)
+captura-video = Sample video
+captura-canal = Sample channel
