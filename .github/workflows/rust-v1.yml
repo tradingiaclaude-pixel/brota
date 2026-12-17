@@ -1,6 +1,6 @@
 # Brota 1.x (100 % Rust, Slint). Compila en Windows y Linux, prueba que arranca y que no estropea los datos de prueba.
 # Los archivos se llaman EXACTAMENTE como los espera el boton «Buscar actualizaciones» de la 3.8.1: Brota.exe y Brota-Linux.tar.gz (con Brota dentro).
-# Solo publica a mano (workflow_dispatch con publicar=true), con la etiqueta v1.x.y y como «latest».
+# Solo publica a mano (workflow_dispatch con publicar=true): etiqueta v1.x.y como «latest», o v1.x.y-beta.N como pre-release (nunca latest).
 name: Brota 1.x (Rust)
 on:
   workflow_dispatch:
@@ -149,6 +149,7 @@ jobs:
           path: salida
           merge-multiple: true
       - name: Crear la release (latest)
+        if: ${{ !contains(inputs.etiqueta, '-beta.') }}
         env:
           GH_TOKEN: ${{ github.token }}
           ETIQUETA: ${{ inputs.etiqueta }}
@@ -160,3 +161,17 @@ jobs:
           if grep -q "@PROXIMAMENTE@" notas.md; then echo "Las notas aun tienen el hueco @PROXIMAMENTE@: escribe que falta de verdad"; exit 1; fi
           gh release create "$ETIQUETA" salida/Brota.exe salida/Brota-Linux.tar.gz --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
             --title "Brota $V" --notes-file notas.md
+      - name: Crear la pre-release (beta; nunca latest)
+        if: ${{ contains(inputs.etiqueta, '-beta.') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ETIQUETA: ${{ inputs.etiqueta }}
+        run: |
+          echo "$ETIQUETA" | grep -Eq '^v1\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-beta\.[1-9][0-9]*$' || { echo "La etiqueta de una beta debe ser v1.x.y-beta.N"; exit 1; }
+          V="${ETIQUETA#v}"
+          grep -q "^const VERSION: &str = \"$V\";" rust/brota/src/main.rs || { echo "VERSION de rust/brota/src/main.rs no es $V: la beta diria otra version"; exit 1; }
+          test -f notas-beta.md
+          sed "s/@VERSION@/$V/g" notas-beta.md > notas.md
+          if grep -q "@PROXIMAMENTE@" notas.md; then echo "Las notas aun tienen el hueco @PROXIMAMENTE@"; exit 1; fi
+          gh release create "$ETIQUETA" salida/Brota.exe salida/Brota-Linux.tar.gz --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "Brota $V (prueba)" --notes-file notas.md

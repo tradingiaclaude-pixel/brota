@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-const VERSION: &str = "1.0.0";
+const VERSION: &str = "1.0.0-beta.3";
 // (nombre guardado en datos.json y usado al buscar: el español, como en la 3.8, clave del texto que se ve)
 const TEMAS: [(&str, &str); 12] = [
     ("Música", "tema-musica"),
