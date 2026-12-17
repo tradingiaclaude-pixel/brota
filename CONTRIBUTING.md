@@ -29,7 +29,7 @@ Si no sabes por dónde empezar, abre una incidencia y lo hablamos antes de que e
 
 La versión actual (Python) no necesita instalar dependencias nuevas:
 
-- Servidor de pruebas con datos temporales, para no tocar los tuyos: `BROTA_HOME=<carpeta temporal> python server.py 8091` y abre `http://127.0.0.1:8091`.
+- Servidor de pruebas con datos temporales, para no tocar los tuyos: `BROTA_HOME=<carpeta temporal> python server.py 8091` (en PowerShell: `$env:BROTA_HOME="<carpeta temporal>"; python server.py 8091`) y abre `http://127.0.0.1:8091`.
 - Pruebas: `python -X utf8 herramientas/prueba_robustez.py`, `herramientas/prueba_cuentas.py` y `herramientas/prueba_comunidades_canales.py`. Deben acabar sin fallos.
 - La versión nueva en Rust está en la carpeta `rust/`: `cd rust && cargo test -p nucleo` y `cargo test -p brota`.
 
@@ -39,8 +39,8 @@ Normas del proyecto: español de España, el mínimo código posible, sin secret
 
 ## Cómo se revisa un cambio
 
-- La rama `main` está protegida: nadie sube cambios directamente, **todo cambio entra con una PR**.
-- Las pruebas automáticas (GitHub Actions) tienen que salir en verde.
+- La rama `main` está protegida: no se suben cambios directamente (solo el responsable del proyecto puede saltarse la norma en un caso urgente), así que **todo cambio entra con una PR**.
+- Las pruebas automáticas (GitHub Actions) corren según los archivos que cambies; si salen, tienen que acabar en verde. Además, alguien del equipo las ejecuta a mano antes de fusionar.
 - Alguien del equipo revisa tu PR y puede pedirte cambios. Es normal, no es una crítica a ti.
 - Cuando todo está bien, se fusiona. Publicar una versión nueva es una decisión aparte y la toma el responsable del proyecto.
 
