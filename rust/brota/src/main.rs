@@ -1761,12 +1761,13 @@ fn main() {
                     ui.set_rep_cuadro(imagen_de_prueba(640, 360, (10, 132, 255)));
                     ui.set_rep_avance(0.35);
                     ui.set_rep_tiempo("1:24 / 4:02".into());
-                    ui.set_rep_calidad_ahora(tr_t("reproductor-calidad-ahora", "720p").into());
-                    ui.set_rep_aviso(tr_t("reproductor-calidad-no-hay", "1440p").into());
+                    // Muestra el caso «pedi 1080p, el video solo llega a 720p»: aviso y calidad actual coherentes.
+                    ui.set_rep_calidad_ahora("720p".into());
+                    ui.set_rep_aviso(tr_t("reproductor-calidad-no-hay", "720p").into());
                     let o = |t: String, c: &str, a: bool| Tema { nombre: t.into(), clave: c.into(), activo: a };
                     ui.set_rep_menu(ModelRc::new(VecModel::from(vec![
-                        o(tr("reproductor-calidad-automatica"), "auto", true),
-                        o("1080p".into(), "1080", false),
+                        o(tr("reproductor-calidad-automatica"), "auto", false),
+                        o("1080p".into(), "1080", true),
                         o("720p".into(), "720", false),
                         o("480p".into(), "480", false),
                         o("360p".into(), "360", false),
