@@ -120,7 +120,8 @@ component ListaVideos inherits Rectangle {
     in property <[Item]> items;
     in property <string> vacio;
     callback abrir(string);
-    Text { visible: root.items.length == 0; text: root.vacio; y: 8px; font-size: 17px; color: T.apagado; }
+    Image { visible: root.items.length == 0 && root.vacio != ""; source: @image-url("../../../assets/logo.png"); x: 0px; y: 8px; width: 96px; height: 96px; }
+    Text { visible: root.items.length == 0; text: root.vacio; y: root.vacio != "" ? 116px : 8px; font-size: 17px; color: T.apagado; }
     ScrollView {
         viewport-width: root.width;
         VerticalLayout {
@@ -798,6 +799,7 @@ export component Main inherits Window {
                 background: T.fondo;
                 VerticalLayout {
                     padding: 24px; spacing: 16px; alignment: start;
+                    Image { source: @image-url("../../../assets/logo.png"); width: 96px; height: 96px; }
                     Text { text: L.t(L.idioma, "ajustes-acerca"); font-size: 22px; font-weight: 600; color: T.texto; }
                     Text { text: L.t(L.idioma, "acerca-slint"); font-size: 17px; color: T.apagado; wrap: word-wrap; }
                     AboutSlint { height: 200px; }
