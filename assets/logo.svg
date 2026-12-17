@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<title>Brota</title>
+<defs>
+  <radialGradient id="bg" cx="50%" cy="35%" r="75%"><stop offset="0" stop-color="#0f2a1a"/><stop offset="1" stop-color="#04100a"/></radialGradient>
+  <linearGradient id="leaf" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5ee38b"/><stop offset=".5" stop-color="#22c55e"/><stop offset="1" stop-color="#15803d"/></linearGradient>
+  <linearGradient id="sprout" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#22c55e"/><stop offset="1" stop-color="#86efac"/></linearGradient>
+  <clipPath id="b"><path d="M5 5.5a2.75 2.75 0 0 1 5.5 0v9.2C13.3 11 18.6 8.5 27.5 8.5c0 13-8.2 20.5-20 20.5A2.5 2.5 0 0 1 5 26.5z"/></clipPath>
+</defs>
+<rect x="16" y="16" width="480" height="480" rx="104" fill="url(#bg)"/>
+<g transform="translate(58 52) scale(12.6)">
+  <!-- brote nuevo en lo alto del tallo -->
+  <path d="M10.2,5.2 C11.2,2.6 14,1.6 16.6,2.2 C15.8,4.8 13.2,6.2 10.4,6.4Z" fill="url(#sprout)" stroke="#04100a" stroke-width=".22"/>
+  <path d="M10.6,5.9 C12.2,4.6 14,3.4 15.8,2.7" fill="none" stroke="#04100a" stroke-opacity=".45" stroke-width=".18" stroke-linecap="round"/>
+  <!-- la «b»: tallo + hoja -->
+  <path d="M5 5.5a2.75 2.75 0 0 1 5.5 0v9.2C13.3 11 18.6 8.5 27.5 8.5c0 13-8.2 20.5-20 20.5A2.5 2.5 0 0 1 5 26.5z" fill="url(#leaf)" stroke="#04100a" stroke-width=".25"/>
+  <g clip-path="url(#b)">
+    <!-- nervios de la hoja -->
+    <g fill="none" stroke="#0b5a2b" stroke-opacity=".55" stroke-linecap="round">
+      <path d="M8.5,27.6 C14,25 21.5,18 27,9" stroke-width=".38"/>
+      <path d="M22.6,15.4 C24.8,15.6 26,16.6 26.6,17.6" stroke-width=".26"/>
+      <path d="M19.8,19 C22.2,19.8 23.6,21.2 24,22.6" stroke-width=".26"/>
+      <path d="M16.2,22.4 C18,23.6 19,25 19.2,26.4" stroke-width=".26"/>
+      <path d="M24.4,12.6 C22.6,11.4 20.8,11 19,11.2" stroke-width=".26"/>
+    </g>
+    <!-- brillo -->
+    <path d="M6.4,4.2 C6.9,3.3 8.4,3.1 9.2,3.8" fill="none" stroke="#e8fff0" stroke-opacity=".6" stroke-width=".35" stroke-linecap="round"/>
+    <path d="M6.4,6.5 L6.4,23" fill="none" stroke="#e8fff0" stroke-opacity=".22" stroke-width=".55" stroke-linecap="round"/>
+    <path d="M13,12.2 C17,10 21.5,9.2 26.2,9.2" fill="none" stroke="#e8fff0" stroke-opacity=".35" stroke-width=".3" stroke-linecap="round"/>
+  </g>
+  <!-- triángulo de reproducir (hueco) -->
+  <path d="M15 15.6l6.4 4-6.4 4z" fill="#04100a" stroke="#04100a" stroke-width=".5" stroke-linejoin="round"/>
+</g>
+<rect x="16" y="16" width="480" height="480" rx="104" fill="none" stroke="#22c55e" stroke-opacity=".4" stroke-width="3"/>
+</svg>

@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/logo.svg" width="160" alt="Brota logo"></p>
+
 <p align="center"><img src="docs/img/portada.png" alt="Brota: YouTube with an algorithm you can see and change"></p>
 
 # Brota
