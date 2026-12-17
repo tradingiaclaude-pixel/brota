@@ -2,6 +2,7 @@
 //! Los datos del video salen de yt-dlp; la imagen y el sonido pasan por el proxy local (`nucleo::proxy`).
 use crate::{datos, tr, tr_t, ytdlp_asegurado, Main, Tema};
 use nucleo::calidad::{self, Calidad};
+use nucleo::progreso::Progreso;
 use nucleo::reproductor::{self as rp, Apertura, Extraer, Orden, Reproduccion};
 use serde_json::Value;
 use slint::{ComponentHandle, ModelRc, VecModel};
@@ -18,6 +19,8 @@ static APERTURA: AtomicU64 = AtomicU64::new(0);
 /// Velocidades por las que pasa el boton, y la que lleva.
 const VELOCIDADES: [f64; 6] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
 static VELOCIDAD: Mutex<usize> = Mutex::new(2);
+/// Id del video que esta abierto (para guardar por donde va en `progreso.json`).
+static ACTUAL: Mutex<String> = Mutex::new(String::new());
 /// Alto de la zona del video en main.slint (px logicos) y lo que se le quita al ancho de la ventana (margenes).
 const ALTO_ZONA: u32 = 300;
 const MARGENES: u32 = 64;
@@ -142,8 +145,10 @@ fn abrir(id: &str, alto: u32) -> Result<Reproduccion, String> {
     let id2 = id.to_string();
     let extraer: Extraer = Arc::new(move || info_completa(&id2));
     let pedida = calidad::leer(&d);
+    // «Seguir viendo»: si ya habia empezado este video, sigue por donde iba
+    let inicio = Progreso::leer(&d).desde(id).unwrap_or(0.0);
     let ancho_kbps = if pedida == Calidad::Auto { medir(&info) } else { None };
-    let ap = Apertura { pedida, cap: rp::capacidad_probable(), max_altura: alto.min(2160), inicio: 0.0, ancho_kbps };
+    let ap = Apertura { pedida, cap: rp::capacidad_probable(), max_altura: alto.min(2160), inicio, ancho_kbps };
     Reproduccion::abrir(motor, proxy()?, info, extraer, ap)
 }
 
@@ -151,6 +156,9 @@ fn abrir(id: &str, alto: u32) -> Result<Reproduccion, String> {
 pub fn parar(u: &Main) {
     APERTURA.fetch_add(1, Ordering::SeqCst);
     let vieja = REP.lock().unwrap_or_else(|e| e.into_inner()).take();
+    if let Some(r) = &vieja {
+        guardar_avance(r);
+    }
     drop(vieja); // cierra el motor y suelta las direcciones del proxy
     u.set_rep_estado(0);
     u.set_rep_cuadro(slint::Image::default());
@@ -165,7 +173,25 @@ pub fn parar(u: &Main) {
 
 /// Al cerrar Brota: que el motor no quede a medias.
 pub fn parar_todo() {
-    drop(REP.lock().unwrap_or_else(|e| e.into_inner()).take());
+    let vieja = REP.lock().unwrap_or_else(|e| e.into_inner()).take();
+    if let Some(r) = &vieja {
+        guardar_avance(r);
+    }
+}
+
+/// Guarda por donde va el video abierto en `progreso.json` (solo ese archivo). Un fallo no molesta a quien mira.
+fn guardar_avance(r: &Reproduccion) {
+    let id = ACTUAL.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let e = r.sesion().estado();
+    if id.is_empty() || e.cargando || e.error.is_some() {
+        return;
+    }
+    let Ok(d) = datos() else { return };
+    let mut p = Progreso::leer(&d);
+    let cambio = if e.terminado { p.terminado(&id) } else { p.anotar(&id, e.posicion, e.duracion, nucleo::progreso::ahora_ms()) };
+    if cambio {
+        let _ = p.guardar(&d);
+    }
 }
 
 /// «Reproducir»: abre el video actual con el reproductor propio.
@@ -175,6 +201,7 @@ pub fn iniciar(u: &Main) {
     u.set_rep_estado(1);
     let id = u.get_actual().id.to_string();
     let alto = alto_de_pantalla(u);
+    let id_abierto = id.clone();
     let w = u.as_weak();
     std::thread::spawn(move || {
         let r = abrir(&id, alto);
@@ -187,6 +214,7 @@ pub fn iniciar(u: &Main) {
                 Ok(r) => {
                     poner_menu(&u, r.plan());
                     u.set_rep_aviso(aviso_de(r.plan(), r.plan().aviso_no_hay).into());
+                    *ACTUAL.lock().unwrap_or_else(|e| e.into_inner()) = id_abierto;
                     *REP.lock().unwrap_or_else(|e| e.into_inner()) = Some(r);
                     // el estado pasa a «reproduciendo» cuando llega el primer cuadro (ver el temporizador)
                 }
@@ -328,6 +356,9 @@ pub fn conectar(ui: &Main) -> slint::Timer {
                 u.set_rep_avance(if e.duracion > 0.0 { (e.posicion / e.duracion) as f32 } else { 0.0 });
                 u.set_rep_tiempo(format!("{} / {}", formato(e.posicion), formato(e.duracion)).into());
             }
+        }
+        if n % 150 == 0 {
+            guardar_avance(r); // cada ~5 s: si Brota se cierra de golpe, se pierde poco
         }
         if n % 30 == 0 && r.pulso().is_some() {
             poner_menu(&u, r.plan());
