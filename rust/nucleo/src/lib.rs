@@ -17,6 +17,7 @@ pub mod medios;
 pub mod libmpv;
 pub mod listas;
 pub mod motor;
+pub mod progreso;
 pub mod proxy;
 pub mod reproductor;
 pub mod servidor;
