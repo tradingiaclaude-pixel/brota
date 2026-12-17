@@ -1727,21 +1727,21 @@ fn main() {
             }
             // 22: pagina de un canal con su ficha (de ejemplo); 23: canal que ya no esta en YouTube; 24: Suscripciones con el globo de novedades
             if n == 22 || n == 23 {
-                ui.set_canal_nombre("Canal de ejemplo".into());
+                ui.set_canal_nombre(tr("captura-canal").into());
                 ui.set_canal_inicial("C".into());
                 ui.set_canal_pestana(0);
                 if n == 23 {
                     ui.set_canal_suscrito(true);
                     ui.set_canal_404(true);
                 } else {
-                    let f = nucleo::canal::Ficha { nombre: "Canal de ejemplo".into(), handle: "@canaldeejemplo".into(), seguidores: Some(1_234_567), descripcion: "Una descripción de ejemplo del canal.\nSe queda en dos líneas como mucho.".into(), ..Default::default() };
+                    let f = nucleo::canal::Ficha { nombre: tr("captura-canal"), handle: "@canaldeejemplo".into(), seguidores: Some(1_234_567), descripcion: tr("captura-descripcion"), ..Default::default() };
                     poner_ficha(&ui, &f);
                     // imagenes de ejemplo (degradados): sin internet en las capturas, pero se ve donde van
                     ui.set_canal_avatar(imagen_de_prueba(64, 64, (48, 209, 88)));
                     ui.set_canal_tiene_avatar(true);
                     ui.set_canal_banner(imagen_de_prueba(1060, 175, (10, 132, 255)));
                     ui.set_canal_tiene_banner(true);
-                    let ej = |id: &str, t: &str| Item { id: id.into(), titulo: t.into(), sub: "Canal de ejemplo · 12:34".into(), mini: true, miniatura: imagen_de_prueba(192, 108, (255, 159, 10)) };
+                    let ej = |id: &str, t: &str| Item { id: id.into(), titulo: t.into(), sub: format!("{} · 12:34", tr("captura-canal")).into(), mini: true, miniatura: imagen_de_prueba(192, 108, (255, 159, 10)) };
                     ui.set_canal_items(ModelRc::new(VecModel::from(vec![ej("a", "Un vídeo de ejemplo"), ej("b", "Otro vídeo de ejemplo")])));
                 }
             }
@@ -1761,11 +1761,11 @@ fn main() {
                     ui.set_rep_cuadro(imagen_de_prueba(640, 360, (10, 132, 255)));
                     ui.set_rep_avance(0.35);
                     ui.set_rep_tiempo("1:24 / 4:02".into());
-                    ui.set_rep_calidad_ahora(tr_t("reproductor-calidad-auto-ahora", "720p").into());
-                    ui.set_rep_aviso(tr_t("reproductor-no-hay", "1440p").into());
+                    ui.set_rep_calidad_ahora(tr_t("reproductor-calidad-ahora", "720p").into());
+                    ui.set_rep_aviso(tr_t("reproductor-calidad-no-hay", "1440p").into());
                     let o = |t: String, c: &str, a: bool| Tema { nombre: t.into(), clave: c.into(), activo: a };
                     ui.set_rep_menu(ModelRc::new(VecModel::from(vec![
-                        o(tr("reproductor-calidad-auto"), "auto", true),
+                        o(tr("reproductor-calidad-automatica"), "auto", true),
                         o("1080p".into(), "1080", false),
                         o("720p".into(), "720", false),
                         o("480p".into(), "480", false),
@@ -1775,8 +1775,8 @@ fn main() {
                 }
             }
             if n == 21 {
-                ui.set_actual(Item { id: "x".into(), titulo: "Vídeo de ejemplo".into(), sub: "Canal de ejemplo · 12:34".into(), ..Default::default() });
-                ui.set_actual_canal("Canal de ejemplo".into());
+                ui.set_actual(Item { id: "x".into(), titulo: tr("captura-video").into(), sub: format!("{} · 12:34", tr("captura-canal")).into(), ..Default::default() });
+                ui.set_actual_canal(tr("captura-canal").into());
                 let f = |t: &str, a: bool| Tema { nombre: t.into(), clave: "x".into(), activo: a };
                 ui.set_guardar_filas(ModelRc::new(VecModel::from(vec![f("Música para estudiar", true), f("Recetas", false)])));
                 ui.set_guardar_abierto(true);

@@ -58,6 +58,16 @@ impl Drop for Proxy {
     }
 }
 
+/// Mide la conexion bajando el primer trozo (1 MB) de una pista de YouTube. `None` si la direccion no esta permitida o falla.
+pub fn medir_kbps(url: &str) -> Option<f64> {
+    if !host_permitido(url) {
+        return None;
+    }
+    let t = std::time::Instant::now();
+    let r = pedir(url, 0, TROZO - 1).ok()?;
+    crate::reproductor::kbps_de(r.datos.len() as u64, t.elapsed())
+}
+
 struct Trozo {
     datos: Vec<u8>,
     total: u64,

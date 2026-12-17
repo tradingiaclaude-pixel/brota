@@ -35,7 +35,7 @@ pub fn formato(segundos: f64) -> String {
 
 fn etiqueta(c: Calidad) -> String {
     match c {
-        Calidad::Auto => tr("reproductor-calidad-auto"),
+        Calidad::Auto => tr("reproductor-calidad-automatica"),
         Calidad::Altura(h) => format!("{h}p"),
     }
 }
@@ -43,7 +43,7 @@ fn etiqueta(c: Calidad) -> String {
 /// «Automatica (720p)» si se pidio Automatica; si no, solo la altura.
 fn calidad_ahora(plan: &rp::Plan) -> String {
     match plan.pedida {
-        Calidad::Auto => tr_t("reproductor-calidad-auto-ahora", &format!("{}p", plan.altura())),
+        Calidad::Auto => tr_t("reproductor-calidad-ahora", &format!("{}p", plan.altura())),
         Calidad::Altura(_) => format!("{}p", plan.altura()),
     }
 }
@@ -55,7 +55,39 @@ fn poner_menu(u: &Main, plan: &rp::Plan) {
 }
 
 fn aviso_no_hay(aviso: Option<(u32, u32)>) -> String {
-    aviso.map(|(_, real)| tr_t("reproductor-no-hay", &format!("{real}p"))).unwrap_or_default()
+    aviso.map(|(_, real)| tr_t("reproductor-calidad-no-hay", &format!("{real}p"))).unwrap_or_default()
+}
+
+/// El aviso que se ve sobre el video: «no hay esa calidad» y, si toca, que el AV1 gastara mas en este equipo.
+fn aviso_de(plan: &rp::Plan, aviso: Option<(u32, u32)>) -> String {
+    let mut v = vec![];
+    let a = aviso_no_hay(aviso);
+    if !a.is_empty() {
+        v.push(a);
+    }
+    if rp::av1_sin_ayuda(plan, rp::capacidad_probable()) {
+        v.push(tr("reproductor-av1-cpu"));
+    }
+    v.join(" ")
+}
+
+/// Alto (en pixeles) de la pantalla donde esta la ventana; si no se sabe, 1080.
+fn alto_de_pantalla(u: &Main) -> u32 {
+    use slint::winit_030::WinitWindowAccessor;
+    u.window().with_winit_window(|w| w.current_monitor().map(|m| m.size().height)).flatten().filter(|h| *h >= 480).unwrap_or(1080)
+}
+
+/// Mide la conexion con el primer megabyte de una pista cercana a 720p (solo hosts de YouTube).
+fn medir(info: &Value) -> Option<f64> {
+    let pistas = calidad::pistas_video(info);
+    let p = pistas.iter().min_by_key(|p| (p.altura as i64 - 720).abs())?;
+    nucleo::proxy::medir_kbps(&p.url)
+}
+
+/// ¿El fallo es de red? (yt-dlp o el sistema lo dicen en ingles)
+fn es_de_red(e: &str) -> bool {
+    let e = e.to_ascii_lowercase();
+    ["unable to download", "getaddrinfo", "network", "timed out", "name or service", "connection", "no address associated", "temporary failure"].iter().any(|k| e.contains(k))
 }
 
 fn con_reproduccion<R>(f: impl FnOnce(&mut Reproduccion) -> R) -> Option<R> {
@@ -102,14 +134,16 @@ fn proxy() -> Result<Arc<nucleo::proxy::Proxy>, String> {
     Ok(PROXY.get_or_init(|| p).clone())
 }
 
-fn abrir(id: &str) -> Result<Reproduccion, String> {
+fn abrir(id: &str, alto: u32) -> Result<Reproduccion, String> {
     let d = datos()?;
     let info = info_completa(id)?;
     let ruta = ruta_libmpv(&d.raiz)?;
     let motor = rp::crear_motor(ruta.as_deref())?;
     let id2 = id.to_string();
     let extraer: Extraer = Arc::new(move || info_completa(&id2));
-    let ap = Apertura { pedida: calidad::leer(&d), cap: rp::capacidad_probable(), max_altura: 2160, inicio: 0.0 };
+    let pedida = calidad::leer(&d);
+    let ancho_kbps = if pedida == Calidad::Auto { medir(&info) } else { None };
+    let ap = Apertura { pedida, cap: rp::capacidad_probable(), max_altura: alto.min(2160), inicio: 0.0, ancho_kbps };
     Reproduccion::abrir(motor, proxy()?, info, extraer, ap)
 }
 
@@ -140,9 +174,10 @@ pub fn iniciar(u: &Main) {
     let n = APERTURA.load(Ordering::SeqCst);
     u.set_rep_estado(1);
     let id = u.get_actual().id.to_string();
+    let alto = alto_de_pantalla(u);
     let w = u.as_weak();
     std::thread::spawn(move || {
-        let r = abrir(&id);
+        let r = abrir(&id, alto);
         let _ = slint::invoke_from_event_loop(move || {
             let Some(u) = w.upgrade() else { return };
             if APERTURA.load(Ordering::SeqCst) != n {
@@ -151,13 +186,13 @@ pub fn iniciar(u: &Main) {
             match r {
                 Ok(r) => {
                     poner_menu(&u, r.plan());
-                    u.set_rep_aviso(aviso_no_hay(r.plan().aviso_no_hay).into());
+                    u.set_rep_aviso(aviso_de(r.plan(), r.plan().aviso_no_hay).into());
                     *REP.lock().unwrap_or_else(|e| e.into_inner()) = Some(r);
                     // el estado pasa a «reproduciendo» cuando llega el primer cuadro (ver el temporizador)
                 }
                 Err(e) => {
                     eprintln!("reproductor: {e}");
-                    u.set_rep_estado(3);
+                    u.set_rep_estado(if es_de_red(&e) { 4 } else { 3 });
                 }
             }
         });
@@ -217,7 +252,7 @@ pub fn conectar(ui: &Main) -> slint::Timer {
                         u.set_calidad_defecto(c.texto().into());
                     }
                     poner_menu(&u, &plan);
-                    u.set_rep_aviso(aviso_no_hay(aviso).into());
+                    u.set_rep_aviso(aviso_de(&plan, aviso).into());
                 }
                 Some(Err(e)) => {
                     eprintln!("reproductor: {e}");
@@ -303,7 +338,13 @@ pub fn conectar(ui: &Main) -> slint::Timer {
 
 #[cfg(test)]
 mod pruebas {
-    use super::formato;
+    use super::{es_de_red, formato};
+
+    #[test]
+    fn los_fallos_de_red_se_distinguen_de_los_demas() {
+        assert!(es_de_red("ERROR: Unable to download webpage: <urlopen error [Errno 11001] getaddrinfo failed>"));
+        assert!(!es_de_red("no existe el video"));
+    }
 
     #[test]
     fn el_tiempo_se_escribe_como_en_cualquier_reproductor() {

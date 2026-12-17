@@ -11,7 +11,7 @@ name = "Brota"
 path = "src/main.rs"
 
 [dependencies]
-slint = { version = "1", default-features = false, features = ["std", "backend-winit", "renderer-software", "compat-1-2"] }
+slint = { version = "1", default-features = false, features = ["std", "backend-winit", "renderer-software", "compat-1-2", "unstable-winit-030"] }
 nucleo = { path = "../nucleo" }
 serde_json = { version = "1", features = ["preserve_order", "arbitrary_precision"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }

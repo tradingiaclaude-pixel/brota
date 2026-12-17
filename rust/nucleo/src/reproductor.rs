@@ -8,7 +8,7 @@
 //!   y abre el motor con direcciones de 127.0.0.1, nunca con las de YouTube.
 //!
 //! Nada de esto manda datos a ningun servicio: el proxy solo pide los trozos del video a los hosts de video de YouTube.
-use crate::calidad::{self, Calidad, Capacidad, Eleccion, Pista};
+use crate::calidad::{self, Calidad, Capacidad, Codec, Eleccion, Pista};
 use crate::motor::{Motor, EV_FIN_ARCHIVO};
 use crate::proxy::{Proxy, Renovar};
 use serde_json::Value;
@@ -84,6 +84,20 @@ pub fn aviso_datos(altura: u32, kbps: f64) -> Option<f64> {
         return None;
     }
     Some(((kbps / 1000.0 * 0.45) * 10.0).round() / 10.0)
+}
+
+/// Velocidad (kbps) de lo que acaba de bajar: `bytes` en `tiempo`. `None` si no hay datos o el tiempo es ridiculo.
+pub fn kbps_de(bytes: u64, tiempo: Duration) -> Option<f64> {
+    let s = tiempo.as_secs_f64();
+    if bytes == 0 || s < 0.005 {
+        return None;
+    }
+    Some(bytes as f64 * 8.0 / 1000.0 / s)
+}
+
+/// Verdad si lo elegido es AV1 y este equipo no lo decodifica con la grafica: gasta mas procesador y bateria.
+pub fn av1_sin_ayuda(plan: &Plan, cap: Capacidad) -> bool {
+    plan.eleccion.video.codec == Codec::Av1 && !cap.av1_hw
 }
 
 /// Cada cuantos segundos se mira el colchon en Automatica.
@@ -395,6 +409,8 @@ pub struct Apertura {
     pub max_altura: u32,
     /// Segundo desde el que empezar.
     pub inicio: f64,
+    /// Velocidad medida de la conexion (kbps), si se midio: la usa Automatica para no pasarse.
+    pub ancho_kbps: Option<f64>,
 }
 
 pub struct Reproduccion {
@@ -404,6 +420,7 @@ pub struct Reproduccion {
     extraer: Extraer,
     cap: Capacidad,
     max_altura: u32,
+    ancho_kbps: Option<f64>,
     plan: Plan,
     direcciones: Vec<String>,
     adaptador: Adaptador,
@@ -413,8 +430,8 @@ pub struct Reproduccion {
 impl Reproduccion {
     /// Abre el video con la calidad pedida, desde el segundo `inicio`.
     pub fn abrir(motor: impl Mpv, proxy: Arc<Proxy>, info: Value, extraer: Extraer, ap: Apertura) -> Result<Reproduccion, String> {
-        let Apertura { pedida, cap, max_altura, inicio } = ap;
-        let plan = planificar(&info, pedida, cap, None, max_altura).ok_or("este video no trae ninguna calidad que se pueda reproducir")?;
+        let Apertura { pedida, cap, max_altura, inicio, ancho_kbps } = ap;
+        let plan = planificar(&info, pedida, cap, ancho_kbps, max_altura).ok_or("este video no trae ninguna calidad que se pueda reproducir")?;
         let mut r = Reproduccion {
             sesion: Sesion::iniciar(motor),
             proxy,
@@ -422,6 +439,7 @@ impl Reproduccion {
             extraer,
             cap,
             max_altura,
+            ancho_kbps,
             plan: plan.clone(),
             direcciones: vec![],
             adaptador: Adaptador::default(),
@@ -477,7 +495,7 @@ impl Reproduccion {
     /// Cambia la calidad en el segundo en que va (uno o dos segundos de corte). Devuelve el aviso «No hay X, se ve en Y», si toca.
     pub fn cambiar_calidad(&mut self, c: Calidad) -> Result<Option<(u32, u32)>, String> {
         let inicio = self.sesion.estado().posicion;
-        let plan = planificar(&self.info, c, self.cap, None, self.max_altura).ok_or("sin calidades")?;
+        let plan = planificar(&self.info, c, self.cap, self.ancho_kbps, self.max_altura).ok_or("sin calidades")?;
         let aviso = plan.aviso_no_hay;
         self.poner(plan, inicio)?;
         self.adaptador = Adaptador::default();
@@ -499,7 +517,7 @@ impl Reproduccion {
             Cambio::Baja => calidad::vecina(&self.plan.alturas, self.plan.altura(), false)?,
             Cambio::Sube => calidad::vecina(&self.plan.alturas, self.plan.altura(), true).filter(|h| *h <= self.max_altura)?,
         };
-        let plan = planificar(&self.info, Calidad::Altura(nueva), self.cap, None, self.max_altura)?;
+        let plan = planificar(&self.info, Calidad::Altura(nueva), self.cap, self.ancho_kbps, self.max_altura)?;
         // sigue siendo Automatica aunque se abra una altura concreta
         let mut plan = plan;
         plan.pedida = Calidad::Auto;
@@ -526,6 +544,13 @@ impl Drop for Reproduccion {
 
 #[cfg(test)]
 mod pruebas {
+    #[test]
+    fn la_velocidad_se_calcula_de_lo_bajado() {
+        assert_eq!(kbps_de(1_000_000, Duration::from_secs(1)), Some(8000.0));
+        assert_eq!(kbps_de(0, Duration::from_secs(1)), None);
+        assert_eq!(kbps_de(1_000_000, Duration::ZERO), None);
+    }
+
     use super::*;
     use serde_json::json;
 
@@ -687,7 +712,7 @@ mod pruebas {
     fn el_motor_solo_recibe_direcciones_locales_nunca_las_de_youtube() {
         let m = Falso::default();
         let ord = m.ordenes.clone();
-        let r = Reproduccion::abrir(m, proxy(), video(), extraer_fijo(), Apertura { pedida: Calidad::Altura(1080), cap: capacidad_probable(), max_altura: 2160, inicio: 0.0 }).unwrap();
+        let r = Reproduccion::abrir(m, proxy(), video(), extraer_fijo(), Apertura { pedida: Calidad::Altura(1080), cap: capacidad_probable(), max_altura: 2160, inicio: 0.0, ancho_kbps: None }).unwrap();
         assert!(espera(|| !ord.lock().unwrap().is_empty()));
         let o = ord.lock().unwrap()[0].clone();
         assert_eq!(&o[..3], &["loadfile".to_string(), o[1].clone(), "replace".to_string()]);
@@ -702,7 +727,7 @@ mod pruebas {
     fn con_un_mpv_antiguo_se_abre_sin_el_indice() {
         let m = Falso { rechazar_indice: true, ..Default::default() };
         let ord = m.ordenes.clone();
-        let _r = Reproduccion::abrir(m, proxy(), video(), extraer_fijo(), Apertura { pedida: Calidad::Altura(720), cap: capacidad_probable(), max_altura: 2160, inicio: 5.5 }).unwrap();
+        let _r = Reproduccion::abrir(m, proxy(), video(), extraer_fijo(), Apertura { pedida: Calidad::Altura(720), cap: capacidad_probable(), max_altura: 2160, inicio: 5.5, ancho_kbps: None }).unwrap();
         assert!(espera(|| !ord.lock().unwrap().is_empty()));
         let o = ord.lock().unwrap()[0].clone();
         assert_eq!(o.len(), 4);
@@ -713,7 +738,7 @@ mod pruebas {
     fn cambiar_de_calidad_reabre_en_el_mismo_segundo_y_suelta_las_direcciones_viejas() {
         let m = Falso::default();
         let (ord, vals) = (m.ordenes.clone(), m.valores.clone());
-        let mut r = Reproduccion::abrir(m, proxy(), video(), extraer_fijo(), Apertura { pedida: Calidad::Altura(1080), cap: capacidad_probable(), max_altura: 2160, inicio: 0.0 }).unwrap();
+        let mut r = Reproduccion::abrir(m, proxy(), video(), extraer_fijo(), Apertura { pedida: Calidad::Altura(1080), cap: capacidad_probable(), max_altura: 2160, inicio: 0.0, ancho_kbps: None }).unwrap();
         assert!(espera(|| ord.lock().unwrap().len() == 1));
         vals.lock().unwrap().insert("time-pos".into(), "42.5".into());
         assert!(espera(|| r.sesion().estado().posicion == 42.5));
@@ -734,7 +759,7 @@ mod pruebas {
         let mut info = video();
         // la pista de 360p apunta a un sitio que el proxy no deja: registrar falla
         info["formats"][2]["url"] = json!("https://malo.example.com/v360");
-        let mut r = Reproduccion::abrir(m, proxy(), info, extraer_fijo(), Apertura { pedida: Calidad::Altura(1080), cap: capacidad_probable(), max_altura: 2160, inicio: 0.0 }).unwrap();
+        let mut r = Reproduccion::abrir(m, proxy(), info, extraer_fijo(), Apertura { pedida: Calidad::Altura(1080), cap: capacidad_probable(), max_altura: 2160, inicio: 0.0, ancho_kbps: None }).unwrap();
         assert!(espera(|| ord.lock().unwrap().len() == 1));
         let antes = r.direcciones.clone();
         let altura = r.plan().altura();
