@@ -1,5 +1,5 @@
 //! Prueba de ida y vuelta: lo que Python guarda, Rust lo lee y lo vuelve a guardar IGUAL (byte a byte).
-//! Los datos son de prueba, creados por `herramientas/crear_datos_prueba.py` (BROTA_PRUEBA_ENTRADA);
+//! Los datos son de prueba, creados por `cargo xtask datos-prueba` (BROTA_PRUEBA_ENTRADA);
 //! con BROTA_PRUEBA_SALIDA se dejan los archivos de Rust para que Python los compare.
 use nucleo::{datos::Datos, estado, jsonpy};
 use serde_json::json;
