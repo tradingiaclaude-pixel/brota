@@ -22,3 +22,4 @@ Brota es una app de vídeo con un servidor en Python (`server.py`) y una interfa
 - Estilo Apple, mínimo código, español de España; `index.html` y `server.py` en un solo archivo cada uno; solo Windows, Linux y Android.
 - Nunca secretos en el repositorio ni en los mensajes.
 - Deshacer: `git revert` del commit de fusión; para una release, publicar la siguiente versión.
+- EGM: toda función o hito nuevo lleva un documento en `docs/designs/` (borrador Elephant y revisión Goldfish, método EGM de la skill del equipo) aprobado antes de programar; `egm-drift-report` antes de cada release. Va ANTES de PR, CI y Gate del CPO.
