@@ -120,7 +120,7 @@ component ListaVideos inherits Rectangle {
     in property <[Item]> items;
     in property <string> vacio;
     callback abrir(string);
-    Image { visible: root.items.length == 0 && root.vacio != ""; source: @image-url("../../../assets/logo.png"); x: 0px; y: 8px; width: 96px; height: 96px; }
+    Image { visible: root.items.length == 0 && root.vacio != ""; source: @image-url("../../../assets/logo.png"); y: 8px; width: 96px; height: 96px; }
     Text { visible: root.items.length == 0; text: root.vacio; y: root.vacio != "" ? 116px : 8px; font-size: 17px; color: T.apagado; }
     ScrollView {
         viewport-width: root.width;

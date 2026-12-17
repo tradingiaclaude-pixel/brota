@@ -1708,7 +1708,7 @@ fn main() {
     if let Some(ruta) = std::env::var_os("BROTA_CAPTURA") {
         if let Some(n) = std::env::var("BROTA_PANTALLA").ok().and_then(|p| p.parse::<i32>().ok()) {
             // 15: Ajustes desplazado hasta abajo (para ver los ultimos botones); 17: Suscripciones con el panel de importar abierto
-            ui.set_pantalla(match n { 15 => 5, 17 | 24 => 7, 19 | 20 => 4, 21 | 25 | 26 | 27 => 3, 22 | 23 => 8, otro => otro });
+            ui.set_pantalla(match n { 15 => 5, 17 | 24 => 7, 19 | 20 => 4, 21 | 25 | 26 | 27 => 3, 22 | 23 => 8, 28 => 5, otro => otro });
             if n == 4 {
                 cuentas(&ui);
             }
@@ -1718,6 +1718,10 @@ fn main() {
             }
             if n == 15 {
                 ui.set_ajustes_y(450.0);
+            }
+            // 28: Ajustes con el panel «Acerca de» abierto (logo grande)
+            if n == 28 {
+                ui.set_acerca(true);
             }
             // 19: Biblioteca con dos listas de ejemplo (solo para la captura); 20: con el panel «Nueva lista»; 21: la ficha con el panel «Guardar»
             if n == 19 || n == 20 {
