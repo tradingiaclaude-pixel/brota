@@ -1,7 +1,7 @@
 # `brota agente`: conectar agentes de programación a Brota (T34)
 
 *   **Autor:** CTO (OpenBot)
-*   **Estado:** Borrador revisado por 3 Goldfish (hallazgos resueltos abajo); pendiente del Gate del CPO y de la respuesta de Noé a Q1
+*   **Estado:** Borrador revisado por 3 Goldfish (hallazgos resueltos abajo). Gate del CPO: OK 18/12. Pendiente la respuesta de Noé a Q1 y la confirmación del CEO de Q5
 *   **Fecha:** 2026-12-18
 
 --------------------------------------------------------------------------------
@@ -10,7 +10,7 @@
 
 Brota 1.1 añade dos órdenes de terminal: `brota code <función>` (muestra el código de la versión instalada, ya diseñado por el CPO en `brota-code-esquema-y-textos.md`) y `brota agente` (lista los agentes de programación que hay en el ordenador y abre el que elijas en la carpeta del código de Brota). Este documento decide **cómo** se habla con esos agentes: lanzarlos tal cual en una terminal (PTY) o hablar con ellos con el Agent Client Protocol (ACP).
 
-**Términos.** *Goldfish*: revisor de IA con contexto limpio (método EGM). *Gate*: revisión final del CPO antes de fusionar. *Huella*: SHA-256 del código descargado, comprobada por `brota code`. *PTY/lanzar*: el agente hereda la terminal del usuario (stdin, stdout, stderr); no hay pseudoterminal propio. Los textos de pantalla son los de `brota-code-esquema-y-textos.md` (CPO, 12/12/2026) y se reproducen en el apéndice.
+**Términos.** *Goldfish*: revisor de IA con contexto limpio (método EGM). *Gate*: revisión final del CPO antes de fusionar. *Huella*: SHA-256 del código descargado, comprobada por `brota code`. *PTY/lanzar*: el agente hereda la terminal del usuario (stdin, stdout, stderr); no hay pseudoterminal propio. Los textos de `brota code` están en `brota-code-esquema-y-textos.md` (CPO, 12/12/2026, notas del equipo); el apéndice reproduce solo los textos de `brota agente`.
 
 ## The Problem
 
@@ -88,14 +88,14 @@ Brota **no** implementa ACP en la 1.1. Razones (fuentes comprobadas el 18/12/202
 ```text
 brota agente
    |
-   +-- detectar(nombre) -> PATH: claude, codex, opencode, agy   (solo existencia, sin ejecutar)
+   +-- detectar(nombre) -> PATH (y en Windows %LOCALAPPDATA%\agy\bin): claude, codex, opencode, agy   (solo existencia, sin ejecutar)
    +-- imprimir lista (textos del CPO, 7 idiomas, NO_COLOR, --ascii)
    +-- elegir N -> aviso -> Command::new(exe).current_dir(carpeta_codigo).spawn() -> salir
 ```
 
 *   Módulo nuevo `rust/nucleo/src/agentes.rs`: tabla `AGENTES` (nombre, ejecutable, enlace oficial; ver «Tabla de agentes») y la función pura `detectar(&PATH, &[nombres]) -> Option<PathBuf>`, probada con carpetas temporales. Estimación de tamaño: 150-250 líneas con pruebas (no cuenta los textos en 7 idiomas).
 *   **Una sola resolución.** `detectar` devuelve una ruta **absoluta**; es esa misma ruta la que se muestra al usuario y la que se lanza (`Command::new(ruta_absoluta)`). No se vuelve a buscar por nombre.
-*   **Qué entradas de `PATH` valen.** Solo rutas absolutas que existan y sean carpetas; se ignoran las vacías, `.` y las relativas, y nunca se mira la carpeta actual. En Windows se aceptan `.exe` y `.cmd` (los `claude` y `codex` de npm son `.cmd`); no `.bat`. Un `.cmd` lo lanza la biblioteca estándar de Rust, que escapa los argumentos; Brota no pasa argumentos, así que no hay nada que inyectar. Brota no puede saber si una carpeta de `PATH` es escribible por otros: por eso enseña la ruta completa y pide Enter antes de lanzar.
+*   **Qué entradas de `PATH` valen** (más, en Windows, la carpeta fija `%LOCALAPPDATA%\agy\bin` para Antigravity). Solo rutas absolutas que existan y sean carpetas; se ignoran las vacías, `.` y las relativas, y nunca se mira la carpeta actual. En Windows se aceptan `.exe` y `.cmd` (los `claude` y `codex` de npm son `.cmd`); no `.bat`. Un `.cmd` lo lanza la biblioteca estándar de Rust, que escapa los argumentos; Brota no pasa argumentos, así que no hay nada que inyectar. Brota no puede saber si una carpeta de `PATH` es escribible por otros: por eso enseña la ruta completa y pide Enter antes de lanzar.
 *   **Carpeta de trabajo.** La del código verificado de `brota code`. Si no existe, no se lanza (CUJ 2b). Riesgo conocido: varios agentes leen `CLAUDE.md`, `AGENTS.md` y configuración de proyecto de la carpeta de trabajo; por eso solo se usa código con huella correcta de una etiqueta oficial y el aviso lo dice.
 *   **Entorno.** Se hereda el del usuario sin cambios (los agentes necesitan `PATH`, `HOME`, `APPDATA` y sus credenciales). Brota no añade ni quita variables y no pasa argumentos.
 *   **Espera.** Brota hace `wait()` al agente, devuelve su código de salida y no deja huérfanos (en Windows evita pelear por stdin con la terminal del usuario).
