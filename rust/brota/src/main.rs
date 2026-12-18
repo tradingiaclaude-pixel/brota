@@ -7,6 +7,7 @@ mod rep;
 
 use serde_json::{json, Map, Value};
 use slint::{Model, ModelRc, SharedString, VecModel};
+use nucleo::progreso::Progreso;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -370,6 +371,31 @@ fn item(v: &Value) -> Item {
     let id = t("id");
     let miniatura = mini_guardada(&id);
     Item { mini: true, miniatura: miniatura.unwrap_or_default(), id: id.into(), titulo: t("title").into(), sub: sub.into() }
+}
+
+/// «Seguir viendo» (hasta 3): los videos con posicion guardada, del mas reciente al mas antiguo, con el titulo que Brota ya conoce
+/// por el historial, «Me gusta» y «Ver mas tarde». Solo lee: no cambia ningun archivo.
+fn seguir_viendo(cache: &Cache) -> ModelRc<Item> {
+    let vacio = || ModelRc::new(VecModel::from(Vec::<Item>::new()));
+    let (Ok(d), Ok(s)) = (datos(), leer()) else { return vacio() };
+    let (h, g, m) = (lista(&s, "history"), lista(&s, "liked"), lista(&s, "later"));
+    let filas = Progreso::leer(&d).seguir_viendo(&[&h, &g, &m], 3);
+    let sin_titulo = tr("seguir-sin-titulo");
+    let vals: Vec<Value> = filas
+        .iter()
+        .map(|f| json!({"id": f.id, "title": if f.titulo.is_empty() { sin_titulo.clone() } else { f.titulo.clone() }, "channel": f.canal}))
+        .collect();
+    let modelo = poner(cache, &vals);
+    for i in 0..modelo.row_count() {
+        if let Some(mut it) = modelo.row_data(i) {
+            if let Some(f) = filas.iter().find(|f| f.id == it.id.as_str()) {
+                let pos = format!("{} / {}", dur(&json!(f.t)), dur(&json!(f.d)));
+                it.sub = [f.canal.clone(), pos].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · ").into();
+                modelo.set_row_data(i, it);
+            }
+        }
+    }
+    modelo
 }
 
 fn poner(cache: &Cache, vals: &[Value]) -> ModelRc<Item> {
@@ -1107,6 +1133,17 @@ fn main() {
             u.set_mis_temas(modelo_temas(&elegidos, &elegidos[..1]));
             u.set_pantalla(1);
             buscar_en_hilo(&u, cache.clone(), elegidos[0].clone(), false, 1);
+        }
+    });
+
+    ui.set_seguir(seguir_viendo(&cache));
+    ui.on_refrescar_seguir({
+        let w = ui.as_weak();
+        let cache = cache.clone();
+        move || {
+            if let Some(u) = w.upgrade() {
+                u.set_seguir(seguir_viendo(&cache));
+            }
         }
     });
 

@@ -35,6 +35,8 @@ tema-aprender = Lernen
 ## Start und Suche
 inicio-titulo = Start
 inicio-vacio = Wähle Themen, um hier Videos zu sehen.
+seguir-viendo = Weiter ansehen
+seguir-sin-titulo = Video ohne Titel
 buscando = Suche läuft…
 buscar-titulo = Suche
 buscar-campo = Videos suchen

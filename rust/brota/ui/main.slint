@@ -332,6 +332,9 @@ export component Main inherits Window {
     in property <[Tema]> temas;
     in property <[Tema]> mis-temas;
     in property <[Item]> inicio;
+    in property <[Item]> seguir; // «Seguir viendo»: hasta 3 videos con su posicion, en Inicio
+    callback refrescar-seguir();
+    changed pantalla => { if (self.pantalla == 1) { root.refrescar-seguir(); } }
     in property <[Item]> resultados;
     in property <[Item]> biblio;
     in property <[Tema]> categorias;
@@ -488,15 +491,21 @@ export component Main inherits Window {
 
         // 1 Inicio
         if root.error == "" && root.pantalla == 1 : Rectangle {
+            property <length> base: root.seguir.length > 0 ? 36px + root.seguir.length * 78px + 8px : 0px; // lo que ocupa «Seguir viendo»
             Titulo { text: L.t(L.idioma, "inicio-titulo"); }
             HorizontalLayout {
                 y: 56px; height: 40px; spacing: 12px; alignment: start;
                 for t[i] in root.mis-temas : Chip { texto: t.nombre; activo: t.activo; pulsado => { root.feed(t.clave); } }
             }
-            Text { x: 0px; y: 108px; visible: root.cargando; text: L.t(L.idioma, "buscando"); font-size: 17px; color: T.apagado; }
-            Text { x: 0px; y: 108px; visible: !root.cargando && root.aviso != "" && root.inicio.length == 0; text: root.aviso; font-size: 17px; color: T.aviso; }
+            if root.seguir.length > 0 : Text { x: 0px; y: 108px; height: 28px; text: L.t(L.idioma, "seguir-viendo"); font-size: 20px; font-weight: 600; color: T.texto; }
+            if root.seguir.length > 0 : VerticalLayout {
+                x: 0px; y: 144px; width: parent.width; spacing: 8px;
+                for v in root.seguir : Fila { dato: v; pulsado => { root.abrir(v.id); } }
+            }
+            Text { x: 0px; y: 108px + parent.base; visible: root.cargando; text: L.t(L.idioma, "buscando"); font-size: 17px; color: T.apagado; }
+            Text { x: 0px; y: 108px + parent.base; visible: !root.cargando && root.aviso != "" && root.inicio.length == 0; text: root.aviso; font-size: 17px; color: T.aviso; }
             ListaVideos {
-                y: 108px; height: parent.height - 108px;
+                y: 108px + parent.base; height: parent.height - 108px - parent.base;
                 items: root.inicio; vacio: root.cargando || root.aviso != "" ? "" : L.t(L.idioma, "inicio-vacio");
                 abrir(id) => { root.abrir(id); }
             }
