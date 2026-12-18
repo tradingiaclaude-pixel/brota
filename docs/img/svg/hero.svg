@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 800" role="img" aria-labelledby="hero-t">
+  <title id="hero-t">Una ventana de Brota con un mando para elegir lo que ves</title>
+  <defs>
+    <radialGradient id="halo" cx="50%" cy="50%" r="48%">
+      <stop offset="0" stop-color="#1d3327"/>
+      <stop offset="1" stop-color="#000000"/>
+    </radialGradient>
+  </defs>
+  <rect width="1280" height="800" fill="url(#halo)"/>
+  <!-- ventana -->
+  <rect x="160" y="120" width="960" height="560" rx="24" fill="#06110a" stroke="#1d3327" stroke-width="3"/>
+  <rect x="160" y="120" width="960" height="44" rx="24" fill="#0b1a12"/>
+  <circle cx="192" cy="142" r="7" fill="#2f5a40"/>
+  <circle cx="214" cy="142" r="7" fill="#2f5a40"/>
+  <circle cx="236" cy="142" r="7" fill="#2f5a40"/>
+  <!-- mando -->
+  <path d="M266.4 443.6 A90 90 0 1 1 393.6 443.6" fill="none" stroke="#1d3327" stroke-width="16" stroke-linecap="round"/>
+  <path d="M266.4 443.6 A90 90 0 0 1 370.9 299.8" fill="none" stroke="#30d158" stroke-width="16" stroke-linecap="round"/>
+  <circle cx="370.9" cy="299.8" r="14" fill="#f5f5f7"/>
+  <circle cx="330" cy="380" r="46" fill="#0b1a12" stroke="#2f5a40" stroke-width="3"/>
+  <!-- tarjetas de vídeo -->
+  <g>
+    <rect x="540" y="170" width="250" height="150" rx="14" fill="#1d3327"/>
+    <path d="M655 225 L675 237 L655 249 Z" fill="#30d158"/>
+    <rect x="560" y="290" width="150" height="8" rx="4" fill="#2f5a40"/>
+    <rect x="810" y="170" width="250" height="150" rx="14" fill="#1d3327"/>
+    <path d="M925 225 L945 237 L925 249 Z" fill="#30d158"/>
+    <rect x="830" y="290" width="150" height="8" rx="4" fill="#2f5a40"/>
+    <rect x="540" y="350" width="250" height="150" rx="14" fill="#1d3327"/>
+    <path d="M655 405 L675 417 L655 429 Z" fill="#30d158"/>
+    <rect x="560" y="470" width="150" height="8" rx="4" fill="#2f5a40"/>
+    <rect x="810" y="350" width="250" height="150" rx="14" fill="#1d3327"/>
+    <path d="M925 405 L945 417 L925 429 Z" fill="#30d158"/>
+    <rect x="830" y="470" width="150" height="8" rx="4" fill="#2f5a40"/>
+  </g>
+  <!-- barra de ajuste -->
+  <rect x="540" y="560" width="520" height="8" rx="4" fill="#2f5a40"/>
+  <rect x="540" y="560" width="208" height="8" rx="4" fill="#30d158"/>
+  <circle cx="748" cy="564" r="16" fill="#f5f5f7"/>
+  <!-- marca -->
+  <g transform="translate(1060 620) scale(1.6)">
+    <path fill="#30d158" d="M5 5.5a2.75 2.75 0 0 1 5.5 0v9.2C13.3 11 18.6 8.5 27.5 8.5c0 13-8.2 20.5-20 20.5A2.5 2.5 0 0 1 5 26.5z"/>
+    <path fill="#000" d="M15 15.6l6.4 4-6.4 4z"/>
+  </g>
+</svg>
