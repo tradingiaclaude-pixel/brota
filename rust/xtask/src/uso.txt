@@ -1,0 +1,5 @@
+  datos-prueba <carpeta>
+  comparar-json <A> <B> [--bytes]
+  comprobar-escrituras <antes> <despues>
+  ppm-a-png <carpeta>
+  firma-apk <apk>

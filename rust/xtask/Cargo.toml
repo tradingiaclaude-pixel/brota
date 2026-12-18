@@ -1,0 +1,13 @@
+[package]
+name = "xtask"
+version = "0.1.0"
+edition = "2021"
+description = "Herramientas de desarrollo de Brota en Rust (cargo xtask): sustituyen a los scripts de Python"
+license = "MIT"
+publish = false
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order", "arbitrary_precision"] }
+sha2 = "0.10"
+flate2 = "1"
+nucleo = { path = "../nucleo" }

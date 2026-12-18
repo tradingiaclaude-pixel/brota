@@ -66,14 +66,14 @@ jobs:
           "$Y" --version
           "$Y" --flat-playlist -J --no-warnings "ytsearch5:musica relajante" | python -c "import sys,json; n=len(json.load(sys.stdin)['entries']); print('resultados', n); sys.exit(0 if n else 1)"
       - name: Datos de prueba (sintéticos, nunca de nadie)
-        run: python rust/herramientas/crear_datos_prueba.py "$RUNNER_TEMP/datos" && cp -r "$RUNNER_TEMP/datos" "$RUNNER_TEMP/datos-antes"
+        run: cargo run -q --manifest-path rust/Cargo.toml -p xtask -- datos-prueba "$RUNNER_TEMP/datos" && cp -r "$RUNNER_TEMP/datos" "$RUNNER_TEMP/datos-antes"
       - name: El programa arranca y abre los datos de prueba sin tocarlos
         run: |
           export BROTA_HOME="$RUNNER_TEMP/datos" BROTA_SALIR="$RUNNER_TEMP/arranque.txt"
           if [ "$RUNNER_OS" = "Windows" ]; then EXE=paquete/Brota.exe; else EXE="xvfb-run -a paquete/Brota"; fi
           timeout 60 $EXE || { echo "salió con error $?"; exit 1; }
           test -f "$BROTA_SALIR" && echo "arrancó y pintó la ventana"
-          python rust/herramientas/comparar_json.py "$RUNNER_TEMP/datos-antes" "$RUNNER_TEMP/datos" --bytes
+          cargo run -q --manifest-path rust/Cargo.toml -p xtask -- comparar-json "$RUNNER_TEMP/datos-antes" "$RUNNER_TEMP/datos" --bytes
       - name: "Capturas de pantalla en los 7 idiomas (bienvenida, buscar, biblioteca, ajustes, suscripciones) con datos de prueba"
         run: |
           mkdir -p capturas
@@ -86,7 +86,7 @@ jobs:
               BROTA_HOME="$RUNNER_TEMP/cap" BROTA_IDIOMA="$L" BROTA_PANTALLA="$P" BROTA_CAPTURA="capturas/$L-pantalla$P.ppm" timeout 60 bash -c "$RUN" || echo "falló $L $P"
             done
           done
-          python rust/herramientas/ppm_a_png.py capturas
+          cargo run -q --manifest-path rust/Cargo.toml -p xtask -- ppm-a-png capturas
           test "$(ls capturas/*.png | wc -l)" = 119
       - uses: actions/upload-artifact@v4
         with:
@@ -97,7 +97,7 @@ jobs:
           cp -r "$RUNNER_TEMP/datos-antes" "$RUNNER_TEMP/datos-escritura"
           if [ "$RUNNER_OS" = "Windows" ]; then EXE=paquete/Brota.exe; else EXE=paquete/Brota; fi
           BROTA_HOME="$RUNNER_TEMP/datos-escritura" BROTA_AUTOPRUEBA=1 $EXE
-          python rust/herramientas/comprobar_escrituras.py "$RUNNER_TEMP/datos-antes" "$RUNNER_TEMP/datos-escritura"
+          cargo run -q --manifest-path rust/Cargo.toml -p xtask -- comprobar-escrituras "$RUNNER_TEMP/datos-antes" "$RUNNER_TEMP/datos-escritura"
       - name: Empaquetar con los nombres que espera la 3.8.1
         run: |
           mkdir -p salida

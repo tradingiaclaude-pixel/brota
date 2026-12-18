@@ -28,7 +28,7 @@ jobs:
       - name: Compilar (cargo build)
         run: cargo build -p nucleo
       - name: Crear datos de prueba con Python (como los guarda server.py)
-        run: python herramientas/crear_datos_prueba.py "$RUNNER_TEMP/entrada"
+        run: cargo xtask datos-prueba "$RUNNER_TEMP/entrada"
       - name: "Cuentas: el servidor Python real crea perfiles y sesiones (datos de prueba)"
         run: python herramientas/cuentas_python.py preparar "$RUNNER_TEMP/cuentas-entrada"
       - uses: taiki-e/install-action@nextest
@@ -39,8 +39,10 @@ jobs:
           BROTA_CUENTAS_ENTRADA: ${{ runner.temp }}/cuentas-entrada
           BROTA_CUENTAS_SALIDA: ${{ runner.temp }}/cuentas-salida
         run: cargo nextest run -p nucleo --config-file .config/nextest.toml --no-tests=fail
-      - name: Python lee lo que escribió Rust (mismo contenido y mismos bytes)
-        run: python herramientas/comparar_json.py "$RUNNER_TEMP/entrada" "$RUNNER_TEMP/salida" --bytes
+      - name: Pruebas de las herramientas (cargo xtask)
+        run: cargo nextest run -p xtask --config-file .config/nextest.toml --no-tests=fail
+      - name: Los datos que escribió Rust se comparan (mismo contenido y mismos bytes)
+        run: cargo xtask comparar-json "$RUNNER_TEMP/entrada" "$RUNNER_TEMP/salida" --bytes
       - name: "Cuentas: Python comprueba lo que Rust continuo (auditoria firmada, sesiones, clave intacta)"
         run: python herramientas/cuentas_python.py comprobar "$RUNNER_TEMP/cuentas-entrada" "$RUNNER_TEMP/cuentas-salida"
   deny:
