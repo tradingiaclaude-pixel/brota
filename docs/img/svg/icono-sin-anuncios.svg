@@ -4,6 +4,6 @@
     <rect x="12" y="18" width="72" height="50" rx="8"/>
     <path d="M42 33 L58 43 L42 53 Z"/>
   </g>
-  <path d="M20 80 H76" stroke="#a1a1a6" stroke-width="6" stroke-linecap="round"/>
-  <path d="M48 68 V80" stroke="#a1a1a6" stroke-width="6" stroke-linecap="round"/>
+  <path d="M20 80 H76" stroke="#30d158" stroke-width="6" stroke-linecap="round"/>
+  <path d="M48 68 V80" stroke="#30d158" stroke-width="6" stroke-linecap="round"/>
 </svg>
