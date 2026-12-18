@@ -35,6 +35,8 @@ tema-aprender = Learn
 ## Home and Search
 inicio-titulo = Home
 inicio-vacio = Pick topics to see videos here.
+seguir-viendo = Continue watching
+seguir-sin-titulo = Untitled video
 buscando = Searching…
 buscar-titulo = Search
 buscar-campo = Search videos

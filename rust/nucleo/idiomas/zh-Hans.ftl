@@ -35,6 +35,8 @@ tema-aprender = 学习
 ## 首页和搜索
 inicio-titulo = 首页
 inicio-vacio = 选择主题，在这里查看视频。
+seguir-viendo = 继续观看
+seguir-sin-titulo = 无标题视频
 buscando = 搜索中…
 buscar-titulo = 搜索
 buscar-campo = 搜索视频

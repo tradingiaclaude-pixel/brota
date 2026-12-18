@@ -35,6 +35,8 @@ tema-aprender = 學習
 ## 首頁與搜尋
 inicio-titulo = 首頁
 inicio-vacio = 選擇主題，在這裡查看影片。
+seguir-viendo = 繼續觀看
+seguir-sin-titulo = 無標題影片
 buscando = 搜尋中…
 buscar-titulo = 搜尋
 buscar-campo = 搜尋影片

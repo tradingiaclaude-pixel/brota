@@ -35,6 +35,8 @@ tema-aprender = 学習
 ## ホームと検索
 inicio-titulo = ホーム
 inicio-vacio = テーマを選ぶと、ここに動画が表示されます。
+seguir-viendo = 続きを見る
+seguir-sin-titulo = タイトルなしの動画
 buscando = 検索中…
 buscar-titulo = 検索
 buscar-campo = 動画を検索

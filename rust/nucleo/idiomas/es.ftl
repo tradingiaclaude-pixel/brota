@@ -36,6 +36,8 @@ tema-aprender = Aprender
 ## Inicio y Buscar
 inicio-titulo = Inicio
 inicio-vacio = Elige temas para ver vídeos aquí.
+seguir-viendo = Seguir viendo
+seguir-sin-titulo = Vídeo sin título
 buscando = Buscando…
 buscar-titulo = Buscar
 buscar-campo = Buscar vídeos
