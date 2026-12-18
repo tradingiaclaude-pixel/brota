@@ -11,7 +11,7 @@ if sorted(T) != sorted(IDIOMAS): fallos.append(f"idiomas en T: {sorted(T)}")
 claves = set(T["es"])
 for l in IDIOMAS:
     if set(T[l]) != claves: fallos.append(f"{l}: faltan {sorted(claves - set(T[l]))[:5]} sobran {sorted(set(T[l]) - claves)[:5]}")
-    vacios = [k for k, v in T[l].items() if v.strip() == "" and not (k == "para" and l in ("zh-Hans", "zh-Hant", "ja"))]
+    vacios = [k for k, v in T[l].items() if v.strip() == "" and k != "sufijo" and not (k == "para" and l in ("zh-Hans", "zh-Hant", "ja"))]
     if vacios: fallos.append(f"{l}: vacios {vacios[:5]}")
 cuerpo = s.split("<script>")[1 if "application/ld+json" not in s.split("<script>")[0] else 2] if False else s
 usados = set(re.findall(r'data-(?:t|alt|aria)="([a-z0-9-]+)"', s)) | set(re.findall(r'"(s13[67])"', s))
