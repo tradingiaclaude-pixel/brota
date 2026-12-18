@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" role="img" aria-labelledby="ip2-t">
+  <title id="ip2-t">Ordenador y móvil: Windows, Linux y Android</title>
+  <g fill="none" stroke="#30d158" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="8" y="18" width="56" height="38" rx="4"/>
+    <path d="M26 64 V72 M16 72 H44"/>
+    <rect x="72" y="30" width="16" height="32" rx="3"/>
+    <path d="M77 55 H83"/>
+  </g>
+</svg>
