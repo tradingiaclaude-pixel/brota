@@ -1418,7 +1418,7 @@ let CFG = {google: "", me: null, admin: false}, CHAT = {};
 const post = (path, body) => fetch(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)}).then(async r => ({ok: r.ok, ...(await r.json().catch(() => ({})))}));
 const clock = t => new Date(t).toLocaleTimeString(LANG, {hour: "2-digit", minute: "2-digit"});
 const dateOf = t => new Date(t).toLocaleDateString(LANG, {day: "numeric", month: "short"});
-const ymd = t => new Date(t - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10); // el día en hora de aquí, como el servidor
+const ymd = t => { const d = new Date(t); return new Date(t - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); }; // el día en hora de aquí, como el servidor
 const avatarOf = u => u?.picture ? `<img class="av" src="${esc(u.picture)}" alt="" referrerpolicy="no-referrer">` : `<span class="av">${letter(u?.name)}</span>`;
 async function loadConfig() {
   try { CFG = await (await fetch("/api/config")).json(); } catch {}
