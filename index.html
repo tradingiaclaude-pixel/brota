@@ -1072,7 +1072,7 @@ const pages = {
   bienestar: m => {
     title("Bienestar");
     const w = WB(), wt = getWT();
-    const days = [...Array(7)].map((_, i) => { const d = new Date(Date.now() - (6 - i) * 864e5).toISOString().slice(0, 10); return [d, Math.round((wt[d] || 0) / 60)]; });
+    const days = [...Array(7)].map((_, i) => { const d = ymd(Date.now() - (6 - i) * 864e5); return [d, Math.round((wt[d] || 0) / 60)]; });
     const max = Math.max(30, ...days.map(d => d[1]));
     m.innerHTML = `<h2>Bienestar</h2><p class="meta" style="max-width:62ch;margin:-6px 0 22px;font-size:15px">Brota está hecho para ver mejor, no más. Aquí decides cuánto y cómo.</p>
       <section class="wb"><h3>Hoy llevas ${Math.round(watchedToday() / 60)} min</h3>
@@ -2160,13 +2160,13 @@ function route() {
 const WB = () => ({limit: 0, focus: false, kids: false, pin: "", ...S.wb});
 const noche = (h = new Date().getHours()) => WB().noche !== false && (h >= 23 || h < 7); // modo noche: de fábrica encendido
 const fxOn = () => WB().focus || WB().kids;
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => ymd(Date.now()); // el día en hora de aquí: el contador se reinicia a medianoche local
 const getWT = () => { try { return JSON.parse(localStorage.watchtime || "{}"); } catch { return {}; } };
 const watchedToday = () => getWT()[today()] || 0;
 const overLimit = () => WB().limit > 0 && watchedToday() >= WB().limit * 60 && Date.now() > extraUntil;
 let lastT = null, extraUntil = 0;
 let SLEEPAT = 0, SLEEPMIN = 0; // temporizador para dormir: solo vive mientras Brota está abierta
-const mediaMin = (a, b) => { const w = getWT(); let s = 0; for (let i = a; i < b; i++) s += w[new Date(Date.now() - i * 864e5).toISOString().slice(0, 10)] || 0; return s / 60 / (b - a); }; // minutos medios al día entre hace «b» y hace «a» días
+const mediaMin = (a, b) => { const w = getWT(); let s = 0; for (let i = a; i < b; i++) s += w[ymd(Date.now() - i * 864e5)] || 0; return s / 60 / (b - a); }; // minutos medios al día entre hace «b» y hace «a» días
 const frenoTiempo = () => sano() && mediaMin(7, 14) > 5 && mediaMin(0, 7) > 1.1 * mediaMin(7, 14); // esta semana pasas más del 10 % más de tiempo que la anterior
 function semana() { // «Tu semana»: honesta y sin rachas ni comparaciones con nadie
   const d7 = Date.now() - 7 * 864e5, H = S.history.filter(v => (v.t || 0) >= d7), cambios = (S.genes.hist || []).filter(h => h.t >= d7 && h.n > 1);
@@ -2250,7 +2250,7 @@ function weeklyReport() { // lo único que saldría del equipo: recuentos por te
   const I = INS(), since = Date.now() - 7 * 864e5, week = S.history.filter(v => (v.t || 0) >= since), temas = {};
   const porCanal = {}; S.history.forEach(v => { const c = categorize(v); if (c !== "Otros" && v.channel) porCanal[v.channel] = c; }); // un canal suele tratar siempre lo mismo
   week.forEach(v => { let c = categorize(v); if (c === "Otros") c = porCanal[v.channel] || c; temas[c] = (temas[c] || 0) + 1; });
-  const wt = getWT(), desde = new Date(since).toISOString().slice(0, 10);
+  const wt = getWT(), desde = ymd(since);
   const r = {semana_desde: desde, videos_por_tema: temas, minutos_totales: Math.round(Object.entries(wt).filter(([d]) => d >= desde).reduce((n, [, x]) => n + x, 0) / 60)};
   if (I.channels) { const ch = {}; week.forEach(v => v.channel && (ch[v.channel] = (ch[v.channel] || 0) + 1)); r.videos_por_canal = ch; }
   if (I.age) r.franja_de_edad = I.age;
