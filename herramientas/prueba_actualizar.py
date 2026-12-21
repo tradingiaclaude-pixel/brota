@@ -3,7 +3,6 @@
 import hashlib, io, json, os, sys, tarfile, tempfile, threading, time, urllib.request
 from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-os.environ["BROTA_HOME"] = tempfile.mkdtemp()  # antes de importar: nada apunta a carpetas de verdad
 import server
 PREVIAS = set(n for n in os.listdir(tempfile.gettempdir()) if n.startswith("brota-act-"))
 

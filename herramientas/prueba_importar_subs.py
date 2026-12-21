@@ -2,7 +2,6 @@
 # BOM, doble importación y un invitado de la red. Usa una carpeta temporal en 127.0.0.1: no toca datos reales ni llama a Google.
 import json, os, sys, tempfile, threading, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-os.environ["BROTA_HOME"] = tempfile.mkdtemp()  # antes de importar: nada apunta a carpetas de verdad
 import server
 
 server.HOME = tempfile.mkdtemp()

@@ -1,7 +1,6 @@
 # Prueba de cuentas, lista de espera, estadísticas, panel y chat de Brota con dos usuarios simulados (sin Google ni datos reales)
 import json, os, sys, tempfile, threading, urllib.request, http.cookiejar
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-os.environ["BROTA_HOME"] = tempfile.mkdtemp()  # antes de importar: nada apunta a carpetas de verdad
 import server
 
 server.HOME = tempfile.mkdtemp()
