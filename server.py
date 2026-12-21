@@ -24,7 +24,7 @@ HOME = os.environ.get("BROTA_HOME") or (carpeta_datos() if FROZEN else os.path.d
 os.makedirs(HOME, exist_ok=True)
 # yt-dlp: Brota.exe ya trae ESTA versión concreta (requirements.txt). Si la que se usa es más vieja, Brota baja justo esta (no «la última») salvo que lo apagues en Ajustes: nunca salta a otra versión sin que cambie Brota y se avise en Ajustes.
 # Para subirla: cambiar las dos líneas de abajo, probar y publicar una versión de Brota.
-YTDLP_FIJA, EJS_FIJA = "2026.12.6", "0.9.0"
+YTDLP_FIJA, EJS_FIJA = "2026.12.12", "0.9.0"
 YTDIR = os.path.join(HOME, "ytdlp")
 def _ytdlp_apagado(c):
     """Encendido de fábrica (con la versión fija); solo se apaga si la persona lo apagó en Ajustes (o dijo «no» en el interruptor de antes)."""
