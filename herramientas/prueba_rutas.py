@@ -1,7 +1,7 @@
 # Prueba de rutas: en desarrollo, en pruebas o con BROTA_HOME, Brota no escribe NADA fuera de la carpeta temporal
 # (la nota de Obsidian de verdad incluida). Usa una carpeta de usuario inventada: aunque falle, no toca datos reales.
 # Cada caso corre en un proceso aparte, porque las rutas se calculan al importar server.py.
-import json, os, subprocess, sys, tempfile
+import json, os, shutil, subprocess, sys, tempfile
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HIJO = r'''
@@ -55,4 +55,17 @@ for caso in ("desarrollo", "instalado"):
     ok(not r["fuera"], f"{caso}: nada se escribe fuera de la carpeta temporal {r['fuera'][:3]}")
     ok(r["escrita"] and os.path.normcase(r["nota"]).startswith(os.path.normcase(datos)), f"{caso}: la nota de prueba se escribe dentro de BROTA_HOME")
     ok(not os.path.exists(r["datos"]) or "datos viejos" not in open(r["datos"], encoding="utf-8").read(), f"{caso}: no se copian los datos de Documentos")
+# Desarrollo SIN BROTA_HOME: los datos van junto al código (aquí, una copia), nunca a la carpeta del programa instalado.
+base = os.path.realpath(tempfile.mkdtemp())
+codigo, usuario = os.path.join(base, "codigo"), os.path.join(base, "usuario")
+os.makedirs(codigo); os.makedirs(usuario)
+shutil.copy(os.path.join(RAIZ, "server.py"), codigo)
+env = {**os.environ, "HOME": usuario, "USERPROFILE": usuario, "APPDATA": os.path.join(usuario, "AppData"),
+       "XDG_DATA_HOME": os.path.join(usuario, "xdg"), "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUTF8": "1"}
+env.pop("BROTA_HOME", None)
+p = subprocess.run([sys.executable, "-c", HIJO, codigo, codigo, "desarrollo"], env=env, capture_output=True, text=True, encoding="utf-8", timeout=60)
+ok(p.returncode == 0, "sin BROTA_HOME: el servidor de prueba termina bien" + ("" if p.returncode == 0 else "\n" + p.stderr[-2000:]))
+r = json.loads(p.stdout.strip().splitlines()[-1])
+ok(not r["fuera"], f"sin BROTA_HOME: nada se escribe fuera de la carpeta del código {r['fuera'][:3]}")
+ok(all(os.path.normcase(r[k]).startswith(os.path.normcase(codigo) + os.sep) for k in ("datos", "nota")), "sin BROTA_HOME: datos y nota quedan junto al código, no en la carpeta del programa instalado")
 print("Todo bien")
