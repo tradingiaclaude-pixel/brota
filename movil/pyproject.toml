@@ -13,7 +13,7 @@ author = "Brota"
 formal_name = "Brota"
 description = "YouTube con un algoritmo que manejas tú"
 sources = ["src/brota"]
-requires = ["yt-dlp"]
+requires = ["yt-dlp==2026.12.12"]
 
 [tool.briefcase.app.brota.android]
 requires = ["toga-android"]

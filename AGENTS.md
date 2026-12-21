@@ -15,7 +15,7 @@ Brota es una app de vídeo con un servidor en Python (`server.py`) y una interfa
 - Las compilaciones van a GitHub Actions (`.github/workflows/compilar.yml`): Windows, Linux y Android; sin macOS ni iOS.
 - Una etiqueta `v*` compila y publica la release. Solo con el sí de Noé.
 - Versión: `app.py`, `server.py`, `version.txt`, `movil/pyproject.toml` y `docs/index.html` (3 sitios).
-- yt-dlp va fijado (`YTDLP_FIJA` en `server.py`, `requirements.txt` y `compilar.yml`); subirlo es un cambio de Brota con prueba y aviso.
+- yt-dlp va fijado (`YTDLP_FIJA` en `server.py`, `requirements.txt`, `requirements-ytdlp.txt` con su huella y `movil/pyproject.toml`); subirlo es un cambio de Brota con prueba y aviso.
 
 ## Normas
 - Una rama por tarea (`equipo/<tarea>-<fecha>`) y una PR; la fusión pide pruebas en verde y la revisión cruzada del CPO. Publicar (releases, web) necesita el sí de Noé.
