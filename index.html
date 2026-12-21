@@ -731,8 +731,7 @@ function partir(casa, bib) { // aparta Inicios enteros (los más recientes): par
   const prueba = new Set(t.slice(t.length - k)), valida = new Set(t.slice(t.length - 2 * k, t.length - k));
   const trozo = r => bib.filter((_, i) => i % 5 === r), cTest = casa.filter(p => prueba.has(p[3]));
   const cTrain = casa.filter(p => !prueba.has(p[3]) && !valida.has(p[3])), bTrain = bib.filter((_, i) => i % 5 < 3);
-  return {cTrain, bTrain, train: [...cTrain, ...bTrain], valid: [...casa.filter(p => valida.has(p[3])), ...trozo(3)],
-    test: cTest.length >= 15 ? cTest : [...cTest, ...trozo(4)]}; // se mide sobre todo con lo que eliges en el Inicio
+  return {cTrain, bTrain, train: [...cTrain, ...bTrain], valid: [...casa.filter(p => valida.has(p[3])), ...trozo(3)], test: cTest}; // solo se mide con Inicios: la Biblioteca únicamente enseña
 }
 const accuracy = (w, pairs) => { let ok = 0, all = 0; pairs.forEach(([a, b, k]) => { all += k; if (dot(w, a) > dot(w, b)) ok += k; }); return ok / (all || 1); };
 function bibPairs() { // tu Biblioteca también enseña: lo que te gusta, guardas en listas o ves casi entero, frente a lo que cierras pronto u ocultas
@@ -822,11 +821,11 @@ function evolve() {
     const [r1, r2] = [c1, c2].map(c => { const R = redEntrena(train, best, c.H, c.lr); return [accRed(best, R, valid), R, c]; }), ganadora = r2[0] > r1[0] + .004 ? r2 : r1;
     if (ganadora[0] > accuracy(best, valid) + .005) { candR = ganadora[1]; nnCfg = ganadora[2]; nnVecina = ganadora === r2; }
   }
-  const a = accRed(cur, ahoraR, test), b = accRed(best, candR, test);
-  S.genes = {...G, meta: {...Mn, ...(nnCfg ? {nnH: nnCfg.H, nnLr: nnCfg.lr} : {})}, nivel: (G.nivel || 0) + (mejoro ? 1 : 0) + (nnVecina ? 1 : 0), acierto: r3(a), antes: r3(accuracy(GENES0, test)),
-    parejas: casa.length + bib.length, bib: bib.length, prueba: test.length, t: Date.now()};
-  const curva = (x, red) => { S.genes.curva = [...(S.genes.curva || []), {t: Date.now(), a: r3(x), red: !!red}].slice(-60); }; // para ver cómo crece
-  delete S.genes.prop;
+  const a = accRed(cur, ahoraR, test), b = accRed(best, candR, test), mide = test.length >= 10; // sin Inicios bastantes no hay acierto que apuntar
+  S.genes = {...G, meta: {...Mn, ...(nnCfg ? {nnH: nnCfg.H, nnLr: nnCfg.lr} : {})}, nivel: (G.nivel || 0) + (mejoro ? 1 : 0) + (nnVecina ? 1 : 0), ...(mide ? {acierto: r3(a), antes: r3(accuracy(GENES0, test)), prueba: test.length} : {}),
+    parejas: casa.length + bib.length, bib: bib.length, t: Date.now()};
+  const curva = (x, red) => { if (mide) S.genes.curva = [...(S.genes.curva || []), {t: Date.now(), a: r3(x), red: !!red}].slice(-60); }; // para ver cómo crece
+  if (!(S.genes.manual && S.genes.prop?.nuevo)) delete S.genes.prop; // la propuesta del algoritmo nuevo espera tu respuesta: medirla ya ha gastado sus Inicios
   const V = S.genes.vigila; // la última versión que se puso sola, vigilada con lo que eliges después
   if (V && sano() && V.min > 5) { // vuelta atrás también si, tras el cambio, pasas más del 10 % más de tiempo en Brota
     const dias = Math.floor((Date.now() - V.t) / 864e5);
@@ -848,7 +847,7 @@ function evolve() {
       algoSet(best, `Automejora${candR ? " con red neuronal" : ""}: del ${pct(a)} al ${pct(b)} de acierto con ${test.length} parejas apartadas`, true, candR);
       return toast(`Tu algoritmo ha mejorado solo: del ${pct(a)} al ${pct(b)} de acierto. Lo tienes en Ajustes`);
     }
-    if (Date.now() - (S.genes.no || 0) > 864e5) { // si dijiste que no, un día de calma antes de proponer otra cosa
+    if (!S.genes.prop && Date.now() - (S.genes.no || 0) > 864e5) { // si dijiste que no, un día de calma antes de proponer otra cosa
       const now = simFeed(cur, ahoraR), then = simFeed(best, candR), inNow = new Set(now.map(v => v.id)), inThen = new Set(then.map(v => v.id)), sl = v => ({id: v.id, title: v.title, channel: v.channel});
       S.genes.prop = {w: best, red: candR, antes: r3(a), despues: r3(b), prueba: test.length, t: Date.now(),
         entran: then.filter(v => !inNow.has(v.id)).slice(0, 5).map(sl), salen: now.filter(v => !inThen.has(v.id)).slice(0, 5).map(sl)};
@@ -906,13 +905,15 @@ const respiro = () => new Promise(r => setTimeout(r));
 async function tarda(f) { const t = []; for (let i = 0; i < 5; i++) { await respiro(); const t0 = performance.now(); f(); t.push(performance.now() - t0); } return t.sort((a, b) => a - b)[2]; }
 async function probarNuevo() {
   const G = S.genes, N = G.nuevo, pct = x => Math.round(x * 100) + " %";
-  if (G.sinRed || N?.estado === "activo" || frenoTiempo()) return; // con el freno de tiempo puesto no se cambia nada
+  if (G.sinRed || N?.estado === "activo" || G.prop?.nuevo || frenoTiempo()) return; // con el freno de tiempo puesto no se cambia nada
   if (!N?.corte) { // corte: se congelan el actual, tal como está, y el nuevo entrenado solo con lo de antes
     const casa = feedPairs(), bib = bibPairs();
-    if (casa.length + bib.length < 60) return;
-    const w = genes(), base = G.red || null, lr = G.meta?.nnLr || .05, red = redCrece(casa, bib, w, base, lr);
-    const olvida = casa.length > 0 && accRed(w, red, casa) < accRed(w, base, casa) - .02;
-    S.genes = {...S.genes, nuevo: {estado: N?.ultimo ? "no mejora" : "reuniendo datos", corte: Date.now(), w, base, red, lr, olvida, inicios: 0, parejas: 0, ultimo: N?.ultimo}};
+    const fuera = new Set([...new Set(casa.map(p => p[3]))].sort((a, b) => a - b).filter((_, i) => i % 5 === 0)); // uno de cada cinco Inicios no entra en el entrenamiento: con ellos se ve si olvida
+    const resto = casa.filter(p => !fuera.has(p[3])), reserva = casa.filter(p => fuera.has(p[3]));
+    if (resto.length + bib.length < 60) return;
+    const w = genes(), base = G.red || null, lr = G.meta?.nnLr || .05, red = redCrece(resto, bib, w, base, lr);
+    const olvida = reserva.length > 0 && accRed(w, red, reserva) < accRed(w, base, reserva) - .02;
+    S.genes = {...S.genes, nuevo: {estado: "reuniendo datos", corte: Date.now(), w, base, red, lr, olvida, inicios: 0, parejas: 0, ultimo: N?.ultimo}};
     return save();
   }
   const T = apartados(N.corte);
@@ -929,17 +930,18 @@ async function probarNuevo() {
     if (S.genes.nuevo !== N || S.genes.sinRed || frenoTiempo()) return; // algo ha cambiado mientras medía
     entra = nuevo <= 2 * viejo;
   }
-  const ultimo = {...r, inicios: T.inicios, parejas: T.parejas, t: Date.now()};
+  const cur = genes(), ahoraR = S.genes.red || null, real = medirNuevo(T.lista, {w: cur, red: ahoraR}, {w: N.w, red: N.red}); // el que se sustituiría es el de ahora, que puede haber cambiado desde el corte
+  entra = entra && real.b >= real.a;
+  const ultimo = {...r, sustituido: real.a, inicios: T.inicios, parejas: T.parejas, t: Date.now()};
   S.genes = {...S.genes, nuevo: {estado: "no mejora", ultimo}};
   if (!entra) return save();
-  const cur = genes(), ahoraR = S.genes.red || null;
   if (S.genes.manual) { // si decides tú, se propone como cualquier otro cambio
     const now = simFeed(cur, ahoraR), then = simFeed(N.w, N.red), inNow = new Set(now.map(v => v.id)), inThen = new Set(then.map(v => v.id)), sl = v => ({id: v.id, title: v.title, channel: v.channel});
-    S.genes.prop = {w: N.w, red: N.red, nuevo: true, antes: r.a, despues: r.b, prueba: T.parejas, t: Date.now(), entran: then.filter(v => !inNow.has(v.id)).slice(0, 5).map(sl), salen: now.filter(v => !inThen.has(v.id)).slice(0, 5).map(sl)};
+    S.genes.prop = {w: N.w, red: N.red, nuevo: true, antes: real.a, despues: real.b, prueba: T.parejas, t: Date.now(), entran: then.filter(v => !inNow.has(v.id)).slice(0, 5).map(sl), salen: now.filter(v => !inThen.has(v.id)).slice(0, 5).map(sl)};
     return save();
   }
   S.genes.vigila = {w: cur, red: ahoraR, t: Date.now(), min: mediaMin(0, 7), nuevo: true};
-  algoSet(N.w, `Automejora con red neuronal: del ${pct(r.a)} al ${pct(r.b)} de acierto con ${T.parejas} parejas apartadas`, true, N.red);
+  algoSet(N.w, `Automejora con red neuronal: del ${pct(real.a)} al ${pct(real.b)} de acierto con ${T.parejas} parejas apartadas`, true, N.red);
   ponerNuevo(ultimo);
 }
 // --- Brota 3.3: el algoritmo es de cada dispositivo. Sus pesos, lo que aprende y los Inicios que te enseñó se guardan aquí y no viajan con tu perfil ---
@@ -958,9 +960,10 @@ function algoSet(w, de, solo, red = null) { // solo: un cambio automático, sin 
   if (w === GENES0) dejarNuevo();
   const h = algoHist();
   S.genes = {...S.genes, w, red, hist: [...h, {n: h.at(-1).n + 1, w, red, t: Date.now(), de}].slice(-20)};
-  delete S.genes.prop; save(); if (!solo) route();
+  if (!S.genes.prop?.nuevo) delete S.genes.prop; // esa solo se quita al aceptarla, rechazarla o encender la mejora automática
+  save(); if (!solo) route();
 }
-const algoAccept = () => { const P = S.genes.prop; if (P?.nuevo) { algoSet(P.w, `Propuesta aceptada: del ${Math.round(P.antes * 100)} % al ${Math.round(P.despues * 100)} % de acierto`, false, P.red); return ponerNuevo(S.genes.nuevo?.ultimo); } if (P) algoSet(P.w, `Propuesta aceptada: del ${Math.round(P.antes * 100)} % al ${Math.round(P.despues * 100)} % de acierto`, false, P.red || null); };
+const algoAccept = () => { const P = S.genes.prop; if (P?.nuevo) { delete S.genes.prop; algoSet(P.w, `Propuesta aceptada: del ${Math.round(P.antes * 100)} % al ${Math.round(P.despues * 100)} % de acierto`, false, P.red); return ponerNuevo(S.genes.nuevo?.ultimo); } if (P) algoSet(P.w, `Propuesta aceptada: del ${Math.round(P.antes * 100)} % al ${Math.round(P.despues * 100)} % de acierto`, false, P.red || null); };
 const algoReject = () => { S.genes = {...S.genes, no: Date.now()}; delete S.genes.prop; save(); route(); toast("Vale: tus pesos se quedan como están"); };
 const algoBack = n => { const h = algoHist().find(x => x.n === n); if (h && n < S.genes.nuevo?.version) dejarNuevo(); if (h) algoSet(h.w, `Vuelta a la versión ${n}`, false, h.red || null); };
 function algoPanel() { // las versiones de tu algoritmo, como los cambios de un proyecto: tú apruebas cada una

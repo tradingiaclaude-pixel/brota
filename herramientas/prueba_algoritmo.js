@@ -5,7 +5,7 @@ const fs = require("fs"), path = require("path"), assert = require("assert");
 const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8").replace(/\r\n/g, "\n");
 const linea = inicio => { const l = html.split("\n").find(x => x.startsWith(inicio)); assert(l, "falta en index.html: " + inicio); return l; };
 const trozo = html.slice(html.indexOf("\nconst dot = "), html.indexOf("\nconst algoBack = ")) + "\n" + linea("const algoBack = ");
-const NOMBRES = ["dot", "guardaInicio", "parejasDe", "feedPairs", "partir", "redNueva", "redCrecer", "redCrece", "redOut", "repaso", "conSemilla", "accRed", "medirNuevo", "apartados", "probarNuevo", "evolve", "algoSet", "algoBack", "genes"];
+const NOMBRES = ["dot", "guardaInicio", "parejasDe", "feedPairs", "partir", "redNueva", "redCrecer", "redCrece", "redOut", "repaso", "conSemilla", "accRed", "medirNuevo", "apartados", "probarNuevo", "algoAccept", "algoReject", "algoOpc", "evolve", "algoSet", "algoBack", "genes"];
 
 // 0. Todo el guion de la página compila (un nombre repetido dejaba la app en blanco)
 new Function(html.slice(html.indexOf("<script>") + 8, html.lastIndexOf("</script>")));
@@ -47,6 +47,14 @@ function inicios(M, n, desde, semilla, gusto = gusta) {
   for (const [a, b] of [[P.train, P.valid], [P.train, P.test], [P.valid, P.test]]) assert(![...ts(a)].some(t => ts(b).has(t)), "un Inicio en dos lados");
   assert(Math.min(...ts(P.test)) > Math.max(...ts(P.valid)) && Math.min(...ts(P.valid)) > Math.max(...ts(P.train)));
   console.log("OK  Inicios enteros apartados");
+
+  // 2b. La Biblioteca (parejas sin Inicio) nunca mide, aunque haya pocos Inicios
+  const par = t => [Array(8).fill(1), Array(8).fill(0), 1, t];
+  assert(M.partir([par(1), par(2), par(3)], Array.from({length: 40}, () => par(0))).test.every(p => p[3]), "se mide con la Biblioteca");
+  const soloBib = mundo(), v = i => ({id: "b" + i, title: "x", channel: "c"});
+  soloBib.S.liked = Array.from({length: 10}, (_, i) => v(i)); soloBib.S.hidden = Array.from({length: 10}, (_, i) => v(100 + i)); soloBib.evolve();
+  assert(soloBib.S.genes.t && !soloBib.S.genes.curva && soloBib.S.genes.acierto === undefined, "apunta un acierto sin haber medido");
+  console.log("OK  la Biblioteca no mide");
 
   // 3. Crecer no cambia ninguna predicción y para en 16
   const rnd = M.conSemilla(3), X = Array.from({length: 50}, () => Array.from({length: 8}, rnd)), R = M.redNueva(4, X, rnd), antes = X.map(f => M.redOut(R, f));
@@ -95,13 +103,48 @@ function inicios(M, n, desde, semilla, gusto = gusta) {
   M = mundo(); const nada = (f, r) => r() < .1;
   inicios(M, 60, 1000, 7, nada); await M.probarNuevo(); inicios(M, 40, M.S.genes.nuevo.corte + 1, 8, nada); await M.probarNuevo();
   assert.strictEqual(M.S.genes.nuevo.estado, "no mejora"); assert(!M.S.genes.w && !M.S.genes.red);
-  await M.probarNuevo(); assert(M.S.genes.nuevo.corte, "otro intento con un corte nuevo");
+  await M.probarNuevo(); assert(M.S.genes.nuevo.corte, "otro intento con un corte nuevo"); assert.strictEqual(M.S.genes.nuevo.estado, "reuniendo datos");
   console.log("OK  si no gana, sigue el actual");
+
+  // 8b. El olvido se ve en Inicios anteriores al corte que no entran en el entrenamiento (uno de cada cinco)
+  const alReves = f => !gusta(f), antiguo = mundo(); inicios(antiguo, 60, 1000, 1);
+  M = mundo(); M.S.genes = {red: M.redCrece(antiguo.feedPairs(), [], M.genes(), null)};
+  for (let i = 0; i < 20; i++) inicios(M, 1, 1000 + i, 2000 + i, i % 5 ? alReves : gusta); // 20 Inicios: caben enteros en las 3000 parejas
+  assert.strictEqual(new Set(M.feedPairs().map(p => p[3])).size, 20);
+  await M.probarNuevo(); assert.strictEqual(M.S.genes.nuevo.olvida, true, "no ve que ha olvidado lo antiguo");
+  console.log("OK  detecta el olvido");
 
   // 9. Con «Mejora automática» apagada solo lo propone
   M = mundo(); M.S.genes = {manual: true}; inicios(M, 60, 1000, 1); await M.probarNuevo(); inicios(M, 30, M.S.genes.nuevo.corte + 1, 101); await M.probarNuevo();
   assert(M.S.genes.prop?.nuevo && !M.S.genes.red);
   console.log("OK  con permiso: lo propone y no lo pone");
+
+  // 9b. La propuesta se queda hasta que se acepta, se rechaza o se enciende la mejora automática; mientras, no hay corte nuevo
+  const propuesta = JSON.stringify(M.S.genes.prop);
+  M.evolve(); await M.probarNuevo(); M.algoSet(M.genes(), "otra versión", true);
+  assert.strictEqual(JSON.stringify(M.S.genes.prop), propuesta, "la propuesta se ha perdido");
+  assert(!M.S.genes.nuevo.corte, "corte nuevo con una propuesta pendiente");
+  const pendiente = JSON.stringify(M.S.genes);
+  M.algoAccept(); assert(!M.S.genes.prop && M.S.genes.red && M.S.genes.nuevo.estado === "activo");
+  M.S.genes = JSON.parse(pendiente); M.algoReject(); assert(!M.S.genes.prop && !M.S.genes.red);
+  M.S.genes = JSON.parse(pendiente); M.algoOpc("manual", false); assert(!M.S.genes.prop);
+  console.log("OK  la propuesta espera tu respuesta");
+
+  // 9c. Si el actual cambia después del corte, el nuevo tampoco puede perder contra el de ahora
+  const lineal = f => f[0] > .5;
+  const hastaMedir = async w => {
+    M = mundo(); inicios(M, 60, 1000, 1, lineal); await M.probarNuevo(); inicios(M, 30, M.S.genes.nuevo.corte + 1, 101, lineal);
+    M.S.genes = {...M.S.genes, w}; await M.probarNuevo(); return M.S.genes;
+  };
+  let G = await hastaMedir([3, 0, 0, 0, 0, 0, 0, 0]); // el de ahora acierta el 100 %
+  assert(G.nuevo.ultimo.b < 1); assert.strictEqual(G.nuevo.estado, "no mejora", "ha sustituido a uno mejor"); assert.deepStrictEqual(G.w, [3, 0, 0, 0, 0, 0, 0, 0]); assert(!G.red);
+  console.log("OK  no sustituye a uno que acierta más");
+  const medio = [3, .5, 0, 0, 0, 0, 0, 0];
+  G = await hastaMedir(medio);
+  const delAhora = M.medirNuevo(M.apartados(1059.5).lista, {w: medio, red: null}, {w: medio, red: null}).a; // los Inicios apartados son los posteriores a los 60 primeros
+  assert.strictEqual(G.nuevo.estado, "activo");
+  assert(G.hist.at(-1).de.includes(`del ${Math.round(delAhora * 100)} % al`), `el historial no dice el ${Math.round(delAhora * 100)} % del sustituido: ${G.hist.at(-1).de}`);
+  console.log("OK  el porcentaje es el del sustituido");
 
   // 10. El actual sigue funcionando y, con el nuevo activo, la red crece sobre la suya
   M = mundo(); inicios(M, 60, 1000, 9); M.S.genes = {nuevo: {estado: "activo", version: 1}};

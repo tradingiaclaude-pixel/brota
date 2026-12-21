@@ -32,6 +32,12 @@ La Biblioteca no tiene Inicio: solo entrena, con lo fechado antes del corte: se 
 | Tiempo | Entrenar el nuevo tarda como mucho el doble que el actual (mediana de 5, en el mismo dispositivo) |
 | Freno | Con el freno de tiempo puesto no se cambia nada |
 
+Si el actual ha cambiado desde el corte, además el nuevo no pierde contra el de ahora en esos mismos Inicios (el actual puede haber aprendido de ellos, así que la regla peca de prudente), y el porcentaje que se enseña es el del que se sustituye.
+
+Con la mejora automática apagada, la propuesta se queda hasta que se acepta, se rechaza o se enciende; mientras, no hay corte nuevo.
+
+Para ver el olvido, uno de cada cinco Inicios anteriores al corte no entra en el entrenamiento del nuevo. El actual también mide solo con Inicios; si no llegan a 10 parejas, no apunta acierto ni cambia nada.
+
 Con menos datos: «reuniendo datos». Si entra, se instala ese mismo modelo medido. Límite conocido: cada nuevo intento con datos nuevos es otra ocasión de que gane por azar.
 
 ## El algoritmo nuevo
