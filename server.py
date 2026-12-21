@@ -1682,7 +1682,14 @@ class Handler(SimpleHTTPRequestHandler):
         if not u and self.guest():
             return self.json({"ok": False})  # un invitado sin cuenta guarda en su navegador, nunca aquí
         with DB_LOCK:
-            rev = save_state(user_file(u) if u else "datos.json", s)
+            nombre = user_file(u) if u else "datos.json"
+            prev = jload(nombre, {})
+            if isinstance(prev, dict):  # lo que esta versión no conoce (p. ej. lo de la versión en Rust) se queda como estaba en disco
+                s = {**{k: v for k, v in prev.items() if k not in s}, **s}
+                if isinstance(s.get("blockedIds"), dict) and isinstance(prev.get("blocked"), list):  # desbloquear aquí quita también su id
+                    quitados = [n for n in prev["blocked"] if n not in s["blocked"]]
+                    s["blockedIds"] = {n: i for n, i in s["blockedIds"].items() if n not in quitados}
+            rev = save_state(nombre, s)
             if rev and not u:
                 write_note(s)
         if rev is None:  # otra ventana guardó después: esta tiene que cargar lo último antes de volver a guardar

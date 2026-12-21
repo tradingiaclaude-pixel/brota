@@ -38,6 +38,7 @@
 /herramientas/*
 !/herramientas/canal.py
 !/herramientas/prueba_rutas.py
+!/herramientas/prueba_conservar_claves.py
 !/herramientas/comprobar-web-idiomas.py
 !/herramientas/medir.py
 !/herramientas/prueba_comunidades_canales.py

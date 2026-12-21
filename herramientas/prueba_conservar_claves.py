@@ -1,0 +1,44 @@
+# La 3.8 comparte datos.json con la versión en Rust: al guardar no puede borrar las claves que no conoce.
+# Usa una carpeta temporal y un puerto libre en 127.0.0.1: no toca datos reales ni llama a Google.
+import http.cookiejar, json, os, sys, tempfile, threading, urllib.request
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+os.environ["BROTA_HOME"] = tempfile.mkdtemp()  # antes de importar: nada apunta a carpetas de verdad
+import server
+
+json.dump({"google_client_id": "prueba"}, open(os.path.join(server.HOME, "config.json"), "w"))
+server.google_user = lambda c: {"sub": "1", "email": "ana@x.com", "name": "Ana", "picture": ""}
+httpd = server.make_server(0); threading.Thread(target=httpd.serve_forever, daemon=True).start()
+base = "http://127.0.0.1:%d" % httpd.server_address[1]
+
+def call(op, path, body=None):
+    req = urllib.request.Request(base + path, data=json.dumps(body).encode() if body is not None else None, headers={"Content-Type": "application/json"})
+    return json.loads(op.open(req).read())
+
+ok = lambda cond, msg: print(("OK  " if cond else "MAL ") + msg) or (cond or sys.exit(1))
+DE_RUST = {"blockedIds": {"Canal X": "UC" + "x" * 22}, "noShorts": True, "subsSeen": {"UC" + "a" * 22: "abc"}, "inventada": [1, {"b": 2}]}
+# lo que manda la interfaz 3.8 al guardar: ninguna de las claves de arriba
+GUARDADO = {"history": [], "liked": [], "blocked": ["Canal X"], "interests": "nuevo", "subs": [], "later": [], "claude": False}
+CSV = "Channel Id,Channel Url,Channel Title\nUC" + "b" * 22 + ",x,inventado\n"
+
+def probar(op, archivo, quien):
+    ruta = os.path.join(server.HOME, archivo)
+    leer = lambda: json.load(open(ruta, encoding="utf-8"))
+    os.makedirs(os.path.dirname(ruta), exist_ok=True)
+    json.dump({**DE_RUST, "blocked": ["Canal X"], "interests": "viejo", "rev": 3}, open(ruta, "w", encoding="utf-8"))
+    r = call(op, "/api/state", {**GUARDADO, "rev": 3, "intrusa": "x", "noShorts": False})
+    d = leer()
+    ok(r.get("ok") and d["interests"] == "nuevo" and d["rev"] == 4, f"{quien}: el guardado normal entra")
+    ok(all(d.get(k) == v for k, v in DE_RUST.items()), f"{quien}: las claves que la 3.8 no conoce siguen iguales (faltan o cambian: {[k for k, v in DE_RUST.items() if d.get(k) != v]})")
+    ok("intrusa" not in d, f"{quien}: una clave desconocida que llega en la petición no se guarda")
+    ok(call(op, "/api/importar-subs", {"csv": CSV}).get("importados") == 1, f"{quien}: la importación de suscripciones entra")
+    d = leer()
+    ok(all(d.get(k) == v for k, v in DE_RUST.items()), f"{quien}: la importación también las conserva")
+
+    call(op, "/api/state", {**GUARDADO, "blocked": [], "rev": d["rev"]})
+    ok(leer()["blockedIds"] == {} and leer()["subsSeen"] == DE_RUST["subsSeen"], f"{quien}: desbloquear un canal quita también su id, y nada más")
+
+probar(urllib.request.build_opener(), "datos.json", "sin cuenta")
+ana = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+call(ana, "/api/login", {"credential": "inventada"})
+probar(ana, server.user_file({"sub": "1"}), "con cuenta")
+print("Todo bien")
