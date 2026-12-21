@@ -1,47 +1,62 @@
-# Algoritmo de Brota 3.8.2: primero medir bien (T73)
+# Algoritmo de Brota 3.8.2: nuevo en modo prueba (T73)
 
-Estado: diseño, pendiente de revisión del CPO. No se cambia `index.html` hasta que se apruebe.
+Estado: diseño, pendiente de revisión del CPO. El algoritmo no se programa hasta que se apruebe.
+
+## Qué hace la 3.8.2
+1. Sigue mandando el algoritmo actual: el orden del Inicio no cambia.
+2. El nuevo se entrena y se mide en el dispositivo, sin mover el Inicio y sin enviar nada.
+3. Entra solo, en ese dispositivo, cuando cumple la tabla. Si no la cumple, sigue el actual. Siempre se puede volver al anterior.
+4. La app dice en qué está: «reuniendo datos (X de 20 Inicios y Y de 300 parejas)», «no mejora» o «activo» (textos del CPO).
+5. Las notas de la versión no dicen que recomienda mejor: dicen que lo prueba y lo activa si gana.
 
 ## El problema de hoy
-- `evolve()` reparte **parejas sueltas** entre entrenar y medir (`i % 5`). Parejas del mismo Inicio, con los mismos vídeos, caen en los dos lados y el acierto sale inflado.
-- Decide con 10 parejas y 1 punto de diferencia: con tan pocas, puede ser azar.
-- Solo se guardan 30 Inicios (`S.shown.slice(-30)`).
+- `evolve()` reparte **parejas sueltas** (`i % 5`): parejas del mismo Inicio caen en entrenamiento y en prueba, y el acierto sale inflado.
+- Solo se guardan 30 Inicios (`S.shown.slice(-30)`), pocos para medir.
 
 ## Palabras
-- **Inicio:** una entrada de `S.shown`: una pantalla de inicio calculada, con su fecha y hasta 24 vídeos con sus 8 rasgos. Siempre va entera a un lado.
-- **Pareja:** «elegiste este y no aquel» dentro del mismo Inicio. Peso como hoy: ×2 si el primero tiene «me gusta», ×2 si el segundo se saltó u ocultó.
+- **Inicio:** una entrada de `S.shown`: una pantalla de inicio calculada, con su fecha y hasta 24 vídeos con sus 8 rasgos.
+- **Pareja:** «elegiste este y no aquel» dentro del mismo Inicio. Peso como hoy (`feedPairs`): ×2 si el primero tiene «me gusta», ×2 si el segundo se saltó u ocultó.
 
-## Medida (decide si el algoritmo nuevo sustituye al de 3.8.1)
-| Punto | Regla |
+## Medida: una prueba hacia delante
+1. **Corte.** En una fecha se congelan los dos: el actual tal como está y el nuevo entrenado solo con lo anterior.
+2. **Apartados.** Todos los Inicios posteriores al corte, enteros, hasta juntar al menos 20 Inicios con pareja **y** 300 parejas. Ninguno de los dos los ha visto.
+3. **Una sola medición** con esos Inicios. Para volver a medir hace falta un corte nuevo y otros 20 Inicios y 300 parejas que no se hayan usado.
+
+La Biblioteca no tiene Inicio: solo entrena, con lo fechado antes del corte. Nunca se mide con ella.
+
+| Punto | «Entra si» se cumple **todo** |
 |---|---|
-| Apartado | Los Inicios más recientes, enteros. Al menos 20 Inicios con parejas y 300 parejas |
-| Fuga | Los vídeos de los Inicios apartados se quitan de las parejas de entrenamiento |
-| Biblioteca | No tiene Inicio: solo sirve para entrenar, nunca para medir. Sin nada fechado después del corte |
-| Acierto | Parte de las parejas apartadas bien ordenadas, ponderada por el peso de la pareja, como hoy |
-| Azar | Semillas 1 a 5 (generador con semilla en lugar de `Math.random` al medir); se compara la media |
-| Intervalo | Se remuestrean Inicios apartados enteros 10.000 veces, con las mismas parejas para los dos; intervalo del 95 % de la diferencia (percentiles) |
-| Entra si | La media sube 1 punto o más **y** el extremo bajo del intervalo queda por encima de 0 |
-| Faltan datos | «No se decide» y se queda el actual |
-| Tiempo | Mediana de 5 entrenamientos con los mismos datos en el mismo equipo; el nuevo, como mucho el doble |
-| Olvido | Acierto en los Inicios antiguos tras aprender de los nuevos; cae como máximo 2 puntos |
+| Acierto | Parejas apartadas bien ordenadas, ponderadas por su peso. La media de 5 semillas del nuevo (1 a 5) sube 1 punto o más sobre el actual |
+| Intervalo | Se remuestrean Inicios apartados enteros 10.000 veces, mismas parejas para los dos. El extremo bajo de la diferencia queda por encima de 0 |
+| Intentos repetidos | El intento 1 usa el intervalo del 95 %; el 2, 97,5 %; el 3, 98,75 %… (se parte a la mitad el margen de error), para que insistir no fabrique un «gana» |
+| Olvido | En los Inicios anteriores al corte, el nuevo no baja más de 2 puntos respecto a su versión anterior |
+| Tiempo | Entrenar el nuevo tarda como mucho el doble que el actual (mediana de 5, en el mismo dispositivo) |
+| Freno | Con el freno de tiempo puesto no se cambia nada |
 
-Las parejas inventadas solo prueban que el medidor funciona. Decidir necesita parejas reales: un archivo solo con números (rasgos, peso, fecha, número de Inicio), exportado por el usuario en su equipo y con su permiso. No entra en el repositorio.
+Con menos datos: «reuniendo datos». Si entra, se usa la semilla 1 (fijada aquí, no la mejor).
 
-## Consecuencia que hay que saber
-Con 30 Inicios guardados no hay datos para decidir: apartando 20 quedan 10 para entrenar, y muchos Inicios no dan ninguna pareja. Por eso:
-1. 3.8.2 guarda **150 Inicios** (unos cientos de KB en el dispositivo; se mide antes).
-2. Hasta que haya datos, el resultado honesto es «no se decide»: se queda la red actual.
-3. La regla de la tabla vale también para la automejora dentro de la app. Aplicará cambios con mucha menos frecuencia que hoy.
+## El algoritmo nuevo
+- La misma red de 8 rasgos y una capa. **Parte de la red ya aprendida** (`S.genes.red`); solo si no hay ninguna empieza con 4 neuronas.
+- **Crece cuando se queda corta:** cada 10 pasadas, si la pérdida ha bajado menos de un 1 % y el acierto de entrenamiento está por debajo del 90 %, añade 2 neuronas (tope 16). Las nuevas salen con peso de salida 0: al crecer no cambia ninguna predicción.
+- **No olvida:** cada entrenamiento usa mitad parejas de los 20 Inicios más recientes y mitad de los anteriores, al azar.
+- Se mantienen el interruptor `sinRed`, «¿Por qué veo esto?», el algoritmo sano (con sus topes), el freno de tiempo y la vuelta atrás.
 
-## Algoritmo candidato (se construye después del medidor)
-- La misma red de 8 rasgos y una capa, que empieza con 4 neuronas y añade 2 cuando el error de entrenamiento deja de bajar, con tope 16.
-- Para no olvidar: cada entrenamiento mezcla parejas antiguas y recientes.
-- Sigue en el dispositivo, con su interruptor, «¿Por qué veo esto?» y vuelta atrás.
+## El algoritmo actual
+No cambia, salvo su medida: aparta Inicios enteros (los más recientes) en lugar de parejas sueltas, con sus mismos umbrales. El porcentaje que enseña puede **bajar** al medirse bien; la app lo explica.
+
+## Datos de 3.8.1
+Se abren tal cual: no se borra ni se reinicia `S.genes` ni `S.shown`; solo se añaden campos. Se guardan 150 Inicios en lugar de 30 (unos cientos de KB; se mide). Los Inicios ya guardados sirven para entrenar, no para medir.
+
+## Que no haga lenta la app
+Se mide el entrenamiento en PC y, si se puede, en Android. Si bloquea la pantalla más de 1 segundo, se avisa antes de seguir.
+
+## Lo que no demuestran las pruebas
+Con parejas inventadas (semillas 1 a 5) se comprueba que el medidor y el crecimiento funcionan y se compara 3.8.1 con el nuevo en ese mundo inventado. **No demuestran que recomiende mejor a una persona real**: eso solo lo dirá la prueba en su dispositivo.
 
 ## Pasos
 1. Partir por Inicio y sacar el medidor, con pruebas (Node, sin dependencias).
-2. Guardar 150 Inicios.
-3. Red que crece y repaso; medir contra la actual.
+2. Guardar 150 Inicios, sin perder datos.
+3. Red que crece y repaso; corte, prueba y texto de estado.
 
 ## Deshacer
-Cada paso es una PR que se revierte con `git revert`.
+Cada paso es una PR que se revierte con `git revert`. En la app, «volver al anterior» y el interruptor `sinRed`.
