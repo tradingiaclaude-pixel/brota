@@ -35,6 +35,8 @@ r = call("/api/importar-subs", {"csv": EN + "\nUCcorto,x,Falso\n" + "UC" + "!" *
 ok(r["importados"] == 1 and r["malas"] == 3 and len(r["subs"]) == 5, "ids falsos (cortos, con símbolos, @handle) se ignoran; el bueno entra")
 r = call("/api/importar-subs", {"csv": ES + "\n" + fila(8, "\"'@canal\"")})
 ok([c["name"] for c in r["subs"] if c["id"] == cid(8)] == ["@canal"], "ida y vuelta con «Exportar CSV»: el apóstrofo contra fórmulas no se queda en el nombre")
+r = call("/api/importar-subs", {"csv": ES + "\n" + fila(9, "\"'\tcanal\"")})
+ok([c["name"] for c in r["subs"] if c["id"] == cid(9)] == ["canal"], "tampoco delante de un tabulador")
 for malo, que in [("", "vacío"), (EN + "\n", "solo cabecera"), ("hola\nmundo\n", "texto cualquiera"), (EN + "\nUCcorto,x,y\n", "solo ids falsos")]:
     r = call("/api/importar-subs", {"csv": malo})
     ok(r.get("http") == 400 and "no es el subscriptions.csv" in r["error"], f"CSV {que}: «no es el subscriptions.csv»")
@@ -46,7 +48,7 @@ ok(r.get("http") == 400 and "demasiado grande" in r["error"] and call("/api/stat
 r = call("/api/importar-subs", {"csv": EN + "\n" + fila(6, "x" * (2 << 20))})
 ok(r.get("http") == 400 and "demasiado grande" in r["error"] and call("/api/state")["subs"] == antes, "más de 2 MB: mensaje y no se importa nada")
 r = call("/api/importar-subs", {"csv": EN + "\n" + "\n".join(fila(n) for n in range(10, 10 + 5000)) + "\n"})
-ok(r.get("ok") and r["importados"] == 2994 and r["fuera"] == 2006 and len(r["subs"]) == 3000, "5.000 filas justas entran hasta el tope de 3.000 suscripciones y avisa de las que no caben")
+ok(r.get("ok") and r["importados"] == 2993 and r["fuera"] == 2007 and len(r["subs"]) == 3000, "5.000 filas justas entran hasta el tope de 3.000 suscripciones y avisa de las que no caben")
 ok(len(call("/api/state")["subs"]) == 3000, "el guardado normal ya no recorta a 300")
 orig = server.Handler.guest
 server.Handler.guest = lambda self: True

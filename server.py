@@ -125,8 +125,8 @@ def leer_subs_csv(texto):
         if cid in vistos:
             continue
         vistos.add(cid)
-        nombre = re.sub(r"[\x00-\x1f\x7f]", " ", f[2] if len(f) > 2 else "").strip()[:100]
-        nombre = re.sub(r"^'(?=[=+\-@])", "", nombre)  # quita el apóstrofo que «Exportar CSV» pone contra las fórmulas
+        nombre = re.sub(r"^'(?=[=+\-@\t\r])", "", f[2] if len(f) > 2 else "")  # quita el apóstrofo que «Exportar CSV» pone contra las fórmulas
+        nombre = re.sub(r"[\x00-\x1f\x7f]", " ", nombre).strip()[:100]
         canales.append({"id": cid, "name": nombre or cid})
     if not canales:
         raise ValueError(MSG_CSV_NO)
