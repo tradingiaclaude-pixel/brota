@@ -1132,11 +1132,12 @@ const pages = {
     const T = (t, n) => `<a href="#/channel/${esc(cid)}/${t}" class="${tab === t ? "on" : ""}">${n}</a>`;
     m.innerHTML = `${d.banner ? `<div class="banner" style="background-image:url('${im(d.banner)}')"></div>` : ""}
       <div class="chead">${d.avatar ? `<img class="av" src="${im(d.avatar)}" alt="">` : `<span class="av">${letter(d.name)}</span>`}
-        <div><h1>${esc(d.name)}</h1><div class="meta">${esc(d.handle || "")} · ${fmt(d.followers)} suscriptores</div>
+        <div><h1>${esc(d.name)}</h1><div class="meta" id="nsubs">${d.followers != null ? `${esc(d.handle || "")} · ${fmt(d.followers)} suscriptores` : esc(d.handle || "")}</div>
         <p class="meta" style="max-width:70ch;margin:8px 0 14px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(d.description || "")}</p>
         <div class="row" style="margin:0"><button class="sub ${subbed ? "on" : ""}" id="subBtn">${subbed ? "Suscrito" : "Suscribirse"}</button><a class="pill" href="#/analizar/${encodeURIComponent(id)}" title="Busca en todo lo que dice en sus vídeos y saca sus repositorios y enlaces">${ic("search")}Analizar canal</a></div></div></div>
       <nav class="tabs">${T("videos", "Vídeos")}${T("shorts", "Shorts")}${T("streams", "Directos")}</nav>${grid(d.videos)}`;
     $("subBtn").onclick = () => { subscribe({id, name: d.name, avatar: d.avatar}); route(); };
+    if (d.followers == null) sinSubs(id, d.handle, d.videos);
   },
   async curso(m, [cid = ""]) { // Brota 3.0: un canal analizado, convertido en curso con preguntas
     cid = decodeURIComponent(cid); title("Curso");
@@ -1391,6 +1392,11 @@ async function importSubs(f, texto) { // subscriptions.csv de Google Takeout: el
   sidebar(currentRoute()); route();
   toast(r.importados ? (r.importados === 1 ? `Importado 1 canal, ${r.ya} ya los tenías` : `Importados ${r.importados} canales, ${r.ya} ya los tenías`) : `No hay canales nuevos. Ya los tenías todos (${r.ya}).`);
   if (r.fuera) setTimeout(() => toast(`Brota guarda hasta 3.000 canales: ${r.fuera} se han quedado fuera.`, true), 2800);
+}
+async function sinSubs(id, handle, videos) { // la página del canal ya no trae el número (YouTube cambió su cabecera): se toma de la ficha de su primer vídeo
+  const v = videos?.find(x => x.channel_id === id) || videos?.[0]; if (!v) return;
+  const d = await fetch(`/api/video?id=${encodeURIComponent(v.id)}&h=${HQ}`).then(r => r.ok ? r.json() : null).catch(() => null), e = $("nsubs");
+  if (e && d?.channel_id === id && d.channel_follower_count != null) e.textContent = `${handle || ""} · ${fmt(d.channel_follower_count)} suscriptores`;
 }
 function subscribe(c) {
   const i = S.subs.findIndex(x => x.id === c.id);

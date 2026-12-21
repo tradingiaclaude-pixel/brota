@@ -5,6 +5,7 @@ Brota es una app de vídeo con un servidor en Python (`server.py`) y una interfa
 ## Cómo probar (todo contra 127.0.0.1, nunca contra los datos de Noé)
 - Servidor de desarrollo con datos temporales: `BROTA_HOME=<carpeta temporal> python server.py 8091`.
 - Pruebas de Python: `python -X utf8 herramientas/prueba_robustez.py`, `herramientas/prueba_cuentas.py` y `herramientas/prueba_comunidades_canales.py` (todas deben acabar sin fallos).
+- Rutas: `herramientas/prueba_rutas.py` falla si Brota escribe fuera de la carpeta temporal. En desarrollo o con `BROTA_HOME` la nota de Obsidian nunca va a la ruta real.
 - Algoritmo sano: `herramientas/prueba_sano.js` (el modo de uso está en su cabecera).
 - Interfaz: probar a mano en el servidor de desarrollo; no instalar Playwright.
 - Tras cambiar `index.html`, pasar el linter de diseño que use el equipo (0 fallos).
@@ -14,7 +15,7 @@ Brota es una app de vídeo con un servidor en Python (`server.py`) y una interfa
 - Las compilaciones van a GitHub Actions (`.github/workflows/compilar.yml`): Windows, Linux y Android; sin macOS ni iOS.
 - Una etiqueta `v*` compila y publica la release. Solo con el sí de Noé.
 - Versión: `app.py`, `server.py`, `version.txt`, `movil/pyproject.toml` y `docs/index.html` (3 sitios).
-- yt-dlp va fijado (`YTDLP_FIJA` en `server.py`, `requirements.txt` y `compilar.yml`); subirlo es un cambio de Brota con prueba y aviso.
+- yt-dlp va fijado (`YTDLP_FIJA` en `server.py`, `requirements.txt`, `requirements-ytdlp.txt` con su huella y `movil/pyproject.toml`); subirlo es un cambio de Brota con prueba y aviso.
 
 ## Normas
 - Una rama por tarea (`equipo/<tarea>-<fecha>`) y una PR; la fusión pide pruebas en verde y la revisión cruzada del CPO. Publicar (releases, web) necesita el sí de Noé.
