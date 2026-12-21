@@ -590,7 +590,7 @@ async function buildFeed() {
     let left = r.n - S.history.filter(h => new Date(h.t).toDateString() === today && ruleHit(r, h)).length;
     out = out.filter(v => !ruleHit(r, v) || left-- > 0);
   });
-  if (!T && !S.genes.sinAprender) S.shown = [...S.shown, {t: Date.now(), v: out.slice(0, 24).map(o => [o.id, o.f])}].slice(-30); // para aprender qué eliges (el de otra persona no toca tus gustos)
+  if (!T && !S.genes.sinAprender) S.shown = guardaInicio(S.shown, out); // para aprender qué eliges (el de otra persona no toca tus gustos)
   return out.map(({tw, score, rank, discover, f, hotk, propio, ...v}) => v);
 }
 let LASTCAND = [], CURSO = null;
@@ -716,13 +716,23 @@ function explain(id) {
   $("xpl").querySelector(".sub").focus();
 } // los pesos guardados con menos rasgos (antes de la 2.0) se completan con los de fábrica
 const dot = (w, f) => w.reduce((s, x, i) => s + x * (f[i] || 0), 0);
-function feedPairs() { // parejas «lo que elegiste» contra «lo que no», dentro de cada Inicio que viste
+const guardaInicio = (shown, out) => [...shown, {t: Date.now(), v: out.slice(0, 24).map(o => [o.id, o.f.map(x => +x.toFixed(4))])}].slice(-150); // hasta 150 Inicios: hacen falta para medir
+const feedPairs = () => parejasDe(S.shown).slice(-3000);
+function parejasDe(shown) { // parejas «lo que elegiste» contra «lo que no», dentro de cada Inicio que viste
   const watched = new Set(S.history.filter(v => !sano() || (v.vis || 0) >= .7).map(v => v.id)), liked = new Set(S.liked.map(v => v.id)), bad = new Set([...S.skips, ...S.hidden].map(v => v.id)), pairs = [];
-  S.shown.forEach(s => {
+  shown.forEach(s => {
     const good = s.v.filter(([id]) => (watched.has(id) || liked.has(id)) && !bad.has(id)), rest = s.v.filter(x => !good.includes(x));
     good.forEach(([id, f]) => rest.forEach(([id2, f2]) => pairs.push([f, f2, (liked.has(id) ? 2 : 1) * (bad.has(id2) ? 2 : 1), s.t])));
   });
-  return pairs.slice(-3000);
+  return pairs;
+}
+function partir(casa, bib) { // aparta Inicios enteros (los más recientes): parejas del mismo Inicio en los dos lados inflaban el acierto
+  const t = [...new Set(casa.map(p => p[3]))].sort((a, b) => a - b), k = t.length >= 3 ? Math.max(1, Math.round(t.length / 5)) : 0;
+  const prueba = new Set(t.slice(t.length - k)), valida = new Set(t.slice(t.length - 2 * k, t.length - k));
+  const trozo = r => bib.filter((_, i) => i % 5 === r), cTest = casa.filter(p => prueba.has(p[3]));
+  const cTrain = casa.filter(p => !prueba.has(p[3]) && !valida.has(p[3])), bTrain = bib.filter((_, i) => i % 5 < 3);
+  return {cTrain, bTrain, train: [...cTrain, ...bTrain], valid: [...casa.filter(p => valida.has(p[3])), ...trozo(3)],
+    test: cTest.length >= 15 ? cTest : [...cTest, ...trozo(4)]}; // se mide sobre todo con lo que eliges en el Inicio
 }
 const accuracy = (w, pairs) => { let ok = 0, all = 0; pairs.forEach(([a, b, k]) => { all += k; if (dot(w, a) > dot(w, b)) ok += k; }); return ok / (all || 1); };
 function bibPairs() { // tu Biblioteca también enseña: lo que te gusta, guardas en listas o ves casi entero, frente a lo que cierras pronto u ocultas
@@ -755,9 +765,9 @@ function ga(pairs, M, base) { // algoritmo genético: 32 juegos de pesos, 40 gen
 }
 // --- Brota 3.4: red neuronal (8 rasgos → N neuronas → 1 puntuación). Aprende las combinaciones que los pesos sueltos no ven
 // («este canal me gusta, pero solo lo reciente»). Se entrena encima de los pesos, con las mismas parejas «lo elegiste frente a lo que no» (RankNet) ---
-function redNueva(H, X) { // pesos al azar pequeños, y la media y la escala de cada rasgo para que todos entren igualados
+function redNueva(H, X, rnd = Math.random) { // pesos al azar pequeños, y la media y la escala de cada rasgo para que todos entren igualados
   const n = X.length || 1, mu = Array.from({length: 8}, (_, i) => X.reduce((s, x) => s + (x[i] || 0), 0) / n);
-  const sd = mu.map((m, i) => Math.sqrt(X.reduce((s, x) => s + ((x[i] || 0) - m) ** 2, 0) / n) || 1), r = () => (Math.random() - .5) * .6;
+  const sd = mu.map((m, i) => Math.sqrt(X.reduce((s, x) => s + ((x[i] || 0) - m) ** 2, 0) / n) || 1), r = () => (rnd() - .5) * .6;
   return {H, mu: mu.map(x => +x.toFixed(3)), sd: sd.map(x => +x.toFixed(3)), W1: Array.from({length: H}, () => Array.from({length: 8}, r)), b1: Array(H).fill(0), W2: Array.from({length: H}, r)};
 }
 function redFw(R, f) { // la puntuación de la red y lo que hace falta para aprender
@@ -772,9 +782,15 @@ function redAporte(R, f) { // cuánto suma o resta cada rasgo dentro de la red (
   return z.map((x, i) => +(x * hh.reduce((s, v, j) => s + R.W2[j] * (1 - v * v) * R.W1[j][i], 0)).toFixed(3));
 }
 function redEntrena(pairs, W, H, lr, epocas = 30) { // descenso por gradiente: P(a antes que b) = σ(puntuación a − puntuación b)
-  const R = redNueva(H, pairs.flatMap(p => [p[0], p[1]]).slice(0, 2000)), idx = pairs.map((_, i) => i), dec = lr * 1e-3;
-  for (let e = 0; e < epocas; e++) {
-    for (let i = idx.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [idx[i], idx[j]] = [idx[j], idx[i]]; }
+  const R = redNueva(H, pairs.flatMap(p => [p[0], p[1]]).slice(0, 2000)), idx = pairs.map((_, i) => i);
+  for (let e = 0; e < epocas; e++) redPasada(R, pairs, idx, W, lr);
+  return redRedondea(R);
+}
+const barajar = (l, rnd = Math.random) => { for (let i = l.length - 1; i > 0; i--) { const j = rnd() * (i + 1) | 0; [l[i], l[j]] = [l[j], l[i]]; } return l; };
+const redRedondea = R => { R.W1 = R.W1.map(w => w.map(x => +x.toFixed(3))); R.W2 = R.W2.map(x => +x.toFixed(3)); R.b1 = R.b1.map(x => +x.toFixed(3)); return R; };
+function redPasada(R, pairs, idx, W, lr, rnd = Math.random) { // una pasada: todas las parejas una vez, en orden al azar
+    const H = R.H, dec = lr * 1e-3;
+    barajar(idx, rnd);
     for (const k of idx) {
       const [a, b, peso] = pairs[k], [oa, ha, za] = redFw(R, a), [ob, hb, zb] = redFw(R, b);
       const g = -peso / (1 + Math.exp(dot(W, a) + oa - dot(W, b) - ob)) * lr; // gradiente de la pérdida logística
@@ -785,17 +801,12 @@ function redEntrena(pairs, W, H, lr, epocas = 30) { // descenso por gradiente: P
         for (let i = 0; i < 8; i++) R.W1[j][i] -= g * (da * za[i] - db * zb[i]) + dec * R.W1[j][i];
       }
     }
-  }
-  R.W1 = R.W1.map(w => w.map(x => +x.toFixed(3))); R.W2 = R.W2.map(x => +x.toFixed(3)); R.b1 = R.b1.map(x => +x.toFixed(3));
-  return R;
 }
 const accRed = (W, R, pairs) => { let ok = 0, all = 0; pairs.forEach(([a, b, k]) => { all += k; if (dot(W, a) + redOut(R, a) > dot(W, b) + redOut(R, b)) ok += k; }); return ok / (all || 1); };
 function evolve() {
   const casa = feedPairs(), bib = bibPairs(), G = S.genes, pct = x => Math.round(x * 100) + " %", r3 = x => +x.toFixed(3);
   if (casa.length + bib.length < 25) return;
-  const trozo = (l, r) => l.filter((_, i) => i % 5 === r), sin = (l, rs) => l.filter((_, i) => !rs.includes(i % 5));
-  const train = [...sin(casa, [3, 4]), ...sin(bib, [3, 4])], valid = [...trozo(casa, 3), ...trozo(bib, 3)];
-  const test = trozo(casa, 4).length >= 15 ? trozo(casa, 4) : [...trozo(casa, 4), ...trozo(bib, 4)]; // se mide sobre todo con lo que eliges en el Inicio
+  const {cTrain, bTrain, train, valid, test} = partir(casa, bib), activo = G.nuevo?.estado === "activo";
   const cur = genes(), M = {...META0, ...G.meta}, M2 = metaVecina(M);
   // cada forma de aprender se juzga por la media de dos pasadas: el algoritmo genético tiene azar y una sola pasada engaña
   const corre = Mx => { const r = [ga(train, Mx, cur), ga(train, Mx, cur)].map(w => [accuracy(w, valid), w]).sort((p, q) => q[0] - p[0]); return [(r[0][0] + r[1][0]) / 2, r[0][1]]; };
@@ -803,7 +814,10 @@ function evolve() {
   const mejoro = v2 > v1 + .004, best = mejoro ? w2 : w1, Mn = mejoro ? M2 : M, ahoraR = G.sinRed ? null : G.red || null;
   // La red neuronal: su tamaño y su velocidad de aprender también se mejoran solos (la suya frente a una vecina); solo entra si de verdad suma
   let candR = null, nnCfg = null, nnVecina = false;
-  if (!G.sinRed && train.length >= 60) {
+  if (activo && !G.sinRed && train.length >= 60) { // en este dispositivo ganó el nuevo: la red crece sobre la que ya tiene y repasa lo antiguo
+    const R = redCrece(cTrain, bTrain, best, G.red || null, Mn.nnLr || .05);
+    if (accRed(best, R, valid) > accuracy(best, valid) + .005) candR = R;
+  } else if (!G.sinRed && train.length >= 60) {
     const c1 = {H: Mn.nnH || 8, lr: Mn.nnLr || .05}, c2 = {H: Math.min(16, Math.max(3, c1.H + (Math.random() < .5 ? -2 : 2))), lr: +Math.min(.3, Math.max(.005, c1.lr * Math.exp((Math.random() - .5) * 1.2))).toFixed(4)};
     const [r1, r2] = [c1, c2].map(c => { const R = redEntrena(train, best, c.H, c.lr); return [accRed(best, R, valid), R, c]; }), ganadora = r2[0] > r1[0] + .004 ? r2 : r1;
     if (ganadora[0] > accuracy(best, valid) + .005) { candR = ganadora[1]; nnCfg = ganadora[2]; nnVecina = ganadora === r2; }
@@ -816,20 +830,20 @@ function evolve() {
   const V = S.genes.vigila; // la última versión que se puso sola, vigilada con lo que eliges después
   if (V && sano() && V.min > 5) { // vuelta atrás también si, tras el cambio, pasas más del 10 % más de tiempo en Brota
     const dias = Math.floor((Date.now() - V.t) / 864e5);
-    if (dias >= 3 && mediaMin(0, dias) > V.min * 1.1) { delete S.genes.vigila; curva(a, ahoraR); return algoSet(V.w, "Vuelta atrás automática: desde ese cambio pasas más tiempo en Brota", true, V.red); }
+    if (dias >= 3 && mediaMin(0, dias) > V.min * 1.1) { delete S.genes.vigila; curva(a, ahoraR); if (V.nuevo) dejarNuevo(); return algoSet(V.w, "Vuelta atrás automática: desde ese cambio pasas más tiempo en Brota", true, V.red); }
   }
   if (V) {
     const nuevas = casa.filter(p => p[3] > V.t);
     if (nuevas.length >= 20) {
       const antes = accRed(V.w, V.red, nuevas), ahora = accRed(cur, ahoraR, nuevas);
       delete S.genes.vigila;
-      if (antes - ahora >= .02) { curva(antes, V.red); return algoSet(V.w, `Vuelta atrás automática: la versión anterior acertaba más con lo que elegiste después (${pct(antes)} frente a ${pct(ahora)})`, true, V.red); }
+      if (antes - ahora >= .02) { curva(antes, V.red); if (V.nuevo) dejarNuevo(); return algoSet(V.w, `Vuelta atrás automática: la versión anterior acertaba más con lo que elegiste después (${pct(antes)} frente a ${pct(ahora)})`, true, V.red); }
     }
   }
   const frena = frenoTiempo(); if (frena && b - a >= .01) S.genes.freno = Date.now(); // no se aplica nada si pasas más tiempo en pantalla que la semana pasada
   if (!frena && b - a >= .01 && test.length >= 10) {
     if (!S.genes.manual) { // mejora automática: se aplica sola, queda en el historial y se vigila
-      S.genes.vigila = {w: cur, red: ahoraR, t: Date.now(), min: mediaMin(0, 7)};
+      S.genes.vigila = {w: cur, red: ahoraR, t: Date.now(), min: mediaMin(0, 7), nuevo: activo};
       curva(b, candR);
       algoSet(best, `Automejora${candR ? " con red neuronal" : ""}: del ${pct(a)} al ${pct(b)} de acierto con ${test.length} parejas apartadas`, true, candR);
       return toast(`Tu algoritmo ha mejorado solo: del ${pct(a)} al ${pct(b)} de acierto. Lo tienes en Ajustes`);
@@ -842,6 +856,91 @@ function evolve() {
   }
   curva(a, ahoraR);
   save();
+}
+// --- Brota 3.8.2: el algoritmo nuevo, a prueba (docs/designs/algoritmo-3.8.2.md). La misma red, que crece cuando se queda corta y repasa lo antiguo.
+// Se mide con Inicios que no ha visto y solo entra, en este dispositivo, si gana. Mientras, manda el de siempre ---
+const conSemilla = s => () => { let t = s += 0x6D2B79F5; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; // azar con semilla: el modelo que se mide se puede repetir
+const redCopia = R => ({H: R.H, mu: [...R.mu], sd: [...R.sd], W1: R.W1.map(w => [...w]), b1: [...R.b1], W2: [...R.W2]});
+function redCrecer(R, rnd) { // 2 neuronas más (tope 16) con peso de salida 0: al crecer no cambia ninguna predicción
+  for (const hasta = Math.min(16, R.H + 2); R.H < hasta; R.H++) { R.W1.push(Array.from({length: 8}, () => (rnd() - .5) * .6)); R.b1.push(0); R.W2.push(0); }
+  return R;
+}
+function repaso(casa, bib, rnd) { // para no olvidar: mitad parejas de los 20 Inicios más recientes y mitad de lo anterior, al azar
+  const nuevos = new Set([...new Set(casa.map(p => p[3]))].sort((a, b) => a - b).slice(-20));
+  const rec = barajar(casa.filter(p => nuevos.has(p[3])), rnd), ant = barajar([...casa.filter(p => !nuevos.has(p[3])), ...bib], rnd);
+  if (!rec.length || !ant.length) return [...rec, ...ant];
+  const m = Math.min(1500, Math.ceil((rec.length + ant.length) / 2));
+  return [rec, ant].flatMap(l => Array.from({length: m}, (_, i) => l[i % l.length]));
+}
+const perdida = (W, R, pairs) => { let s = 0, all = 0; pairs.forEach(([a, b, k]) => { all += k; s += k * Math.log1p(Math.exp(dot(W, b) + redOut(R, b) - dot(W, a) - redOut(R, a))); }); return s / (all || 1); };
+function redCrece(casa, bib, W, base, lr = .05, semilla = 1) { // parte de la red ya aprendida; tras la pasada 10 y la 20 crece si se ha atascado
+  const rnd = conSemilla(semilla), pairs = repaso(casa, bib, rnd), idx = pairs.map((_, i) => i);
+  const R = base ? redCopia(base) : redNueva(4, pairs.flatMap(p => [p[0], p[1]]).slice(0, 2000), rnd);
+  let antes = perdida(W, R, pairs);
+  for (let e = 1; e <= 30; e++) {
+    redPasada(R, pairs, idx, W, lr, rnd);
+    if (e === 10 || e === 20) { const ahora = perdida(W, R, pairs); if (ahora > antes * .99 && accRed(W, R, pairs) < .9) redCrecer(R, rnd); antes = ahora; }
+  }
+  return redRedondea(R);
+}
+function apartados(corte) { // los Inicios posteriores al corte, enteros, hasta 20 con pareja y 300 parejas
+  const lista = []; let parejas = 0;
+  for (const s of [...S.shown].filter(s => s.t > corte).sort((a, b) => a.t - b.t)) {
+    const p = parejasDe([s]);
+    if (!p.length) continue;
+    lista.push(p); parejas += p.length;
+    if (lista.length >= 20 && parejas >= 300) break;
+  }
+  return {lista, inicios: lista.length, parejas, listo: lista.length >= 20 && parejas >= 300};
+}
+function medirNuevo(inicios, actual, nuevo) { // acierto de los dos con las mismas parejas y extremo bajo del intervalo del 95 % (10.000 remuestreos de Inicios enteros)
+  const t = inicios.map(ps => { let all = 0, a = 0, b = 0; ps.forEach(([x, y, k]) => { all += k; if (dot(actual.w, x) + redOut(actual.red, x) > dot(actual.w, y) + redOut(actual.red, y)) a += k; if (dot(nuevo.w, x) + redOut(nuevo.red, x) > dot(nuevo.w, y) + redOut(nuevo.red, y)) b += k; }); return [all, a, b]; });
+  const rnd = conSemilla(1), dif = new Float64Array(10000), sum = i => t.reduce((s, x) => s + x[i], 0);
+  for (let r = 0; r < dif.length; r++) { let all = 0, a = 0, b = 0; for (let i = 0; i < t.length; i++) { const x = t[rnd() * t.length | 0]; all += x[0]; a += x[1]; b += x[2]; } dif[r] = (b - a) / all; }
+  dif.sort();
+  return {a: sum(1) / sum(0), b: sum(2) / sum(0), bajo: dif[250]};
+}
+const dejarNuevo = () => { const N = S.genes.nuevo; if (N) S.genes = {...S.genes, nuevo: {estado: "no mejora", ultimo: N.ultimo}}; }; // otra vuelta a la prueba: corte nuevo y datos sin usar
+const ponerNuevo = ultimo => { S.genes = {...S.genes, nuevo: {estado: "activo", version: algoHist().at(-1).n, ultimo}}; save(); };
+const respiro = () => new Promise(r => setTimeout(r));
+async function tarda(f) { const t = []; for (let i = 0; i < 5; i++) { await respiro(); const t0 = performance.now(); f(); t.push(performance.now() - t0); } return t.sort((a, b) => a - b)[2]; }
+async function probarNuevo() {
+  const G = S.genes, N = G.nuevo, pct = x => Math.round(x * 100) + " %";
+  if (G.sinRed || N?.estado === "activo" || frenoTiempo()) return; // con el freno de tiempo puesto no se cambia nada
+  if (!N?.corte) { // corte: se congelan el actual, tal como está, y el nuevo entrenado solo con lo de antes
+    const casa = feedPairs(), bib = bibPairs();
+    if (casa.length + bib.length < 60) return;
+    const w = genes(), base = G.red || null, lr = G.meta?.nnLr || .05, red = redCrece(casa, bib, w, base, lr);
+    const olvida = casa.length > 0 && accRed(w, red, casa) < accRed(w, base, casa) - .02;
+    S.genes = {...S.genes, nuevo: {estado: N?.ultimo ? "no mejora" : "reuniendo datos", corte: Date.now(), w, base, red, lr, olvida, inicios: 0, parejas: 0, ultimo: N?.ultimo}};
+    return save();
+  }
+  const T = apartados(N.corte);
+  if (!T.listo) {
+    if (T.inicios === N.inicios && T.parejas === N.parejas) return;
+    S.genes = {...S.genes, nuevo: {...N, inicios: T.inicios, parejas: T.parejas}};
+    return save();
+  }
+  const r = medirNuevo(T.lista, {w: N.w, red: N.base}, {w: N.w, red: N.red}); // una sola medición con estos datos
+  let entra = r.b - r.a >= .01 && r.bajo > 0 && !N.olvida;
+  if (entra) { // entrenar el nuevo puede tardar como mucho el doble que el actual
+    const casa = feedPairs(), bib = bibPairs(), todo = [...casa, ...bib];
+    const viejo = await tarda(() => redEntrena(todo, N.w, N.base?.H || 8, N.lr)), nuevo = await tarda(() => redCrece(casa, bib, N.w, N.base, N.lr));
+    if (S.genes.nuevo !== N || S.genes.sinRed || frenoTiempo()) return; // algo ha cambiado mientras medía
+    entra = nuevo <= 2 * viejo;
+  }
+  const ultimo = {...r, inicios: T.inicios, parejas: T.parejas, t: Date.now()};
+  S.genes = {...S.genes, nuevo: {estado: "no mejora", ultimo}};
+  if (!entra) return save();
+  const cur = genes(), ahoraR = S.genes.red || null;
+  if (S.genes.manual) { // si decides tú, se propone como cualquier otro cambio
+    const now = simFeed(cur, ahoraR), then = simFeed(N.w, N.red), inNow = new Set(now.map(v => v.id)), inThen = new Set(then.map(v => v.id)), sl = v => ({id: v.id, title: v.title, channel: v.channel});
+    S.genes.prop = {w: N.w, red: N.red, nuevo: true, antes: r.a, despues: r.b, prueba: T.parejas, t: Date.now(), entran: then.filter(v => !inNow.has(v.id)).slice(0, 5).map(sl), salen: now.filter(v => !inThen.has(v.id)).slice(0, 5).map(sl)};
+    return save();
+  }
+  S.genes.vigila = {w: cur, red: ahoraR, t: Date.now(), min: mediaMin(0, 7), nuevo: true};
+  algoSet(N.w, `Automejora con red neuronal: del ${pct(r.a)} al ${pct(r.b)} de acierto con ${T.parejas} parejas apartadas`, true, N.red);
+  ponerNuevo(ultimo);
 }
 // --- Brota 3.3: el algoritmo es de cada dispositivo. Sus pesos, lo que aprende y los Inicios que te enseñó se guardan aquí y no viajan con tu perfil ---
 const ALG_K = "brota-algoritmo";
@@ -856,13 +955,14 @@ function algoOpc(k, v) { // los interruptores del algoritmo
 }
 const algoHist = () => S.genes.hist?.length ? S.genes.hist : [{n: 1, w: genes(), t: S.genes.t || Date.now(), de: S.genes.w ? "Pesos afinados antes de la 3.0" : "De fábrica"}];
 function algoSet(w, de, solo, red = null) { // solo: un cambio automático, sin repintar lo que estás viendo; red: la red neuronal de esa versión
+  if (w === GENES0) dejarNuevo();
   const h = algoHist();
   S.genes = {...S.genes, w, red, hist: [...h, {n: h.at(-1).n + 1, w, red, t: Date.now(), de}].slice(-20)};
   delete S.genes.prop; save(); if (!solo) route();
 }
-const algoAccept = () => { const P = S.genes.prop; if (P) algoSet(P.w, `Propuesta aceptada: del ${Math.round(P.antes * 100)} % al ${Math.round(P.despues * 100)} % de acierto`, false, P.red || null); };
+const algoAccept = () => { const P = S.genes.prop; if (P?.nuevo) { algoSet(P.w, `Propuesta aceptada: del ${Math.round(P.antes * 100)} % al ${Math.round(P.despues * 100)} % de acierto`, false, P.red); return ponerNuevo(S.genes.nuevo?.ultimo); } if (P) algoSet(P.w, `Propuesta aceptada: del ${Math.round(P.antes * 100)} % al ${Math.round(P.despues * 100)} % de acierto`, false, P.red || null); };
 const algoReject = () => { S.genes = {...S.genes, no: Date.now()}; delete S.genes.prop; save(); route(); toast("Vale: tus pesos se quedan como están"); };
-const algoBack = n => { const h = algoHist().find(x => x.n === n); if (h) algoSet(h.w, `Vuelta a la versión ${n}`, false, h.red || null); };
+const algoBack = n => { const h = algoHist().find(x => x.n === n); if (h && n < S.genes.nuevo?.version) dejarNuevo(); if (h) algoSet(h.w, `Vuelta a la versión ${n}`, false, h.red || null); };
 function algoPanel() { // las versiones de tu algoritmo, como los cambios de un proyecto: tú apruebas cada una
   const G = S.genes, P = G.prop, hist = algoHist(), cur = genes(), pct = x => Math.round(x * 100) + " %", last = hist.at(-1).n;
   const vlist = l => l.length ? `<ul class="plist">${l.map(v => `<li><a href="#/watch/${esc(v.id)}">${esc(v.title)}</a><span class="meta"> · ${esc(v.channel || "")}</span></li>`).join("")}</ul>` : `<p class="meta">Ninguno: tus primeros 24 vídeos no cambiarían.</p>`;
@@ -981,7 +1081,7 @@ const pages = {
     const f = await buildFeed(); // el último feed se ve al instante; este lo sustituye cuando llega
     if (!f.length) return;
     try { localStorage.feed = JSON.stringify(f.slice(0, 60)); } catch {}
-    save(); if (Date.now() - (S.genes.t || 0) > 36e5 && !trial() && !S.genes.sinAprender && !S.genes.apagado) setTimeout(evolve, 3000); // una vez por hora, cuando el Inicio ya está pintado
+    save(); if (Date.now() - (S.genes.t || 0) > 36e5 && !trial() && !S.genes.sinAprender && !S.genes.apagado) setTimeout(() => { evolve(); probarNuevo(); }, 3000); // una vez por hora, cuando el Inicio ya está pintado
     if ($("feed") && document.querySelector(".chip.on")?.textContent === "Todo") $("feed").innerHTML = grid(noShorts(f), true);
   },
   async explore(m, [cat = "Tendencias"]) {

@@ -48,6 +48,7 @@
 !/herramientas/prueba_actualizar.py
 !/herramientas/prueba_v1_extremo.py
 !/herramientas/prueba_sano.js
+!/herramientas/prueba_algoritmo.js
 !/herramientas/hacer-deb.sh
 __pycache__/
 !/movil/
