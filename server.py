@@ -65,11 +65,13 @@ except Exception:
 CACHE = {}  # ponytail: caché en memoria de 10 min, sin límite de tamaño; basta para uso personal
 HD_LOCKS = {}  # un candado por (vídeo, calidad) para la extracción en alta calidad
 DATA = os.path.join(HOME, "datos.json")
+# Solo el programa instalado, sin BROTA_HOME, toca archivos del usuario fuera de HOME. En desarrollo y en pruebas todo queda dentro de HOME.
+REAL = FROZEN and not os.environ.get("BROTA_HOME")
 VIEJO = os.path.expanduser("~/Documents/Brota/datos.json")
-if FROZEN and not os.path.exists(DATA) and os.path.exists(VIEJO):
+if REAL and not os.path.exists(DATA) and os.path.exists(VIEJO):
     shutil.copyfile(VIEJO, DATA)  # la primera vez, el programa instalado se lleva tus datos de la versión de desarrollo
 # Nota que Claude lee en cualquier sesión (vault «Nexo - Memoria»)
-NOTA = os.path.expanduser("~/Documents/Nexo - Memoria/01 Notas/Brota - lo que veo y me gusta.md")
+NOTA = os.path.join(os.path.expanduser("~/Documents/Nexo - Memoria/01 Notas") if REAL else os.path.join(HOME, "nota"), "Brota - lo que veo y me gusta.md")
 EMPTY = {"history": [], "liked": [], "blocked": [], "interests": "", "subs": [], "later": [], "hidden": [], "skips": [], "knobs": {}, "wb": {}, "insights": {}, "lists": [], "shown": [], "genes": {}, "rev": 0, "claude": False, "reglas": [], "prueba": None, "cursos": {}, "fed": []}
 VID = re.compile(r"^[\w-]{11}$")
 CHAN = re.compile(r"^(UC[\w-]{22}|@[\w.\-]{1,100})$")
@@ -125,7 +127,8 @@ def leer_subs_csv(texto):
         if cid in vistos:
             continue
         vistos.add(cid)
-        nombre = re.sub(r"[\x00-\x1f\x7f]", " ", f[2] if len(f) > 2 else "").strip()[:100]
+        nombre = re.sub(r"^'(?=[=+\-@\t\r])", "", f[2] if len(f) > 2 else "")  # quita el apóstrofo que «Exportar CSV» pone contra las fórmulas
+        nombre = re.sub(r"[\x00-\x1f\x7f]", " ", nombre).strip()[:100]
         canales.append({"id": cid, "name": nombre or cid})
     if not canales:
         raise ValueError(MSG_CSV_NO)
@@ -2184,7 +2187,7 @@ MANT = {}
 if __name__ == "__main__":  # desarrollo: python server.py 8091 (el 8090 es del Brota instalado)
     if sys.argv[1:2] in (["verificar"], ["entrega"]):  # sobre los datos del Brota instalado si existen
         instalado = carpeta_datos()
-        if os.path.isdir(instalado):
+        if os.path.isdir(instalado) and not os.environ.get("BROTA_HOME"):
             HOME = instalado
         if sys.argv[1] == "verificar":  # comprobar la auditoría de un día: python server.py verificar AAAA-MM-DD
             try:
