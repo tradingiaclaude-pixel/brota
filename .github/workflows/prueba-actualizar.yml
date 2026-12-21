@@ -2,7 +2,7 @@
 name: Prueba del botón de actualizar
 on:
   pull_request:
-    paths: ["server.py", "herramientas/prueba_actualizar.py", ".github/workflows/prueba-actualizar.yml"]
+    paths: ["server.py", "herramientas/prueba_actualizar.py", "herramientas/prueba_rutas.py", "app.py", ".github/workflows/prueba-actualizar.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,6 +16,10 @@ jobs:
           python-version: "3.12"
       - name: Dependencias (las mismas que la compilación de Linux)
         run: pip install yt-dlp==2026.12.12 yt-dlp-ejs==0.9.0
+      - name: Nada se escribe fuera de la carpeta temporal
+        env:
+          PYTHONUTF8: "1"
+        run: python herramientas/prueba_rutas.py
       - name: Probar
         env:
           PYTHONUTF8: "1"

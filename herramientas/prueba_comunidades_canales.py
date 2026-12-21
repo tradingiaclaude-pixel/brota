@@ -2,6 +2,7 @@
 # Si hay FFmpeg, crea dos vídeos de 2 segundos (MP4 y AVI) para probar la subida, la conversión y la reproducción por trozos.
 import base64, json, os, shutil, subprocess, sys, tempfile, threading, time, urllib.request, urllib.error, http.cookiejar
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+os.environ["BROTA_HOME"] = tempfile.mkdtemp()  # antes de importar: nada apunta a carpetas de verdad
 import server
 
 if hasattr(sys.stdout, "reconfigure"):
