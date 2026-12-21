@@ -34,6 +34,11 @@ def probar(op, archivo, quien):
     d = leer()
     ok(all(d.get(k) == v for k, v in DE_RUST.items()), f"{quien}: la importación también las conserva")
 
+    call(op, "/api/state", {**{k: v for k, v in GUARDADO.items() if k != "blocked"}, "rev": d["rev"]})
+    d = leer()
+    ok(d["blockedIds"] == DE_RUST["blockedIds"], f"{quien}: un guardado sin «blocked» no borra los ids bloqueados")
+    call(op, "/api/state", {**GUARDADO, "rev": d["rev"]})  # vuelve a estar bloqueado por nombre
+    d = leer()
     call(op, "/api/state", {**GUARDADO, "blocked": [], "rev": d["rev"]})
     ok(leer()["blockedIds"] == {} and leer()["subsSeen"] == DE_RUST["subsSeen"], f"{quien}: desbloquear un canal quita también su id, y nada más")
 
