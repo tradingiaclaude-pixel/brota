@@ -66,3 +66,4 @@ __pycache__/
 !/notas-v1.md
 !/herramientas/firma_apk.py
 !/notas-beta.md
+!/herramientas/comprobar-app-idiomas.py

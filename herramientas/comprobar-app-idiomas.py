@@ -1,0 +1,22 @@
+"""Falla si a la app le falta un texto en algún idioma. Uso: python -X utf8 herramientas/comprobar-app-idiomas.py [index.html]"""
+import json
+import pathlib
+import re
+import sys
+
+IDIOMAS = ["en", "fr", "de", "zh-CN", "zh-TW", "ja"]  # el español es el texto de partida
+
+ruta = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else pathlib.Path(__file__).parent.parent / "index.html")
+codigo = ruta.read_text(encoding="utf-8")
+linea = next(l for l in codigo.splitlines() if l.startswith("const I18N = "))
+dic = json.loads(linea[len("const I18N = "):].rstrip().rstrip(";"))
+usadas = {json.loads(m) for m in re.findall(r'\btr\(\s*("(?:[^"\\\n]|\\.)*")\s*[,)]', codigo)}
+claves = set().union(usadas, *dic.values())
+
+fallos = [f"falta el idioma {i}" for i in IDIOMAS if i not in dic]
+for idioma, textos in dic.items():
+    fallos += [f"{idioma}: falta {k!r}" for k in sorted(claves - set(textos))]
+    fallos += [f"{idioma}: vacío {k!r}" for k, v in textos.items() if k.strip() and not v.strip()]
+
+print("\n".join(fallos) or f"Bien: {len(claves)} textos en {len(dic)} idiomas.")
+sys.exit(1 if fallos else 0)
