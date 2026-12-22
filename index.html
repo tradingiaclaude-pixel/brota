@@ -388,6 +388,7 @@ async function enTandas(items, n, pide, alTerminar) { // si una petición falla 
   return out;
 }
 const CANAL_A_LA_VEZ = 8;
+const VIDEOS_POR_CANAL = 8; // todos piden los mismos vídeos de cada canal: el servidor guarda la respuesta por ese número y así vale para todos
 const fallo = d => { const l = d?.videos || []; if (!d) l.failed = true; return l; }; // sin respuesta: lista vacía marcada para que enTandas retroceda
 // --- Brota 3.5: de dónde salen los vídeos. YouTube es una fuente más (se puede apagar), junto a PeerTube, Internet Archive y otros Brota ---
 const FUENTES0 = {yt: true, pt: true, ia: true}, FNOMBRE = {yt: "YouTube", pt: "PeerTube", ia: "Internet Archive"};
@@ -552,8 +553,8 @@ async function feedNoche() { // modo noche: lo que guardaste y lo último de tus
 }
 async function feedNeutral() { // con el algoritmo apagado: lo último de tus suscripciones, sin pesos ni gustos; sin suscripciones, las tendencias
   const hidden = new Set(S.hidden.map(v => v.id)), subs = S.subs.slice(0, 15);
-  const lists = subs.length && fOn("yt") ? (await enTandas(subs, CANAL_A_LA_VEZ, c => api(`/api/channel?id=${encodeURIComponent(c.id)}&n=6`).then(fallo))) : [await exploreList("Tendencias")];
-  const out = []; for (let i = 0; i < 30; i++) lists.forEach(l => l[i] && !hidden.has(l[i].id) && out.push(l[i])); // lo más nuevo de cada canal primero
+  const lists = subs.length && fOn("yt") ? (await enTandas(subs, CANAL_A_LA_VEZ, c => api(`/api/channel?id=${encodeURIComponent(c.id)}&n=${VIDEOS_POR_CANAL}`).then(fallo))) : [await exploreList("Tendencias")];
+  const out = []; for (let i = 0; i < 30; i++) lists.forEach(l => i < 6 && l[i] && !hidden.has(l[i].id) && out.push(l[i])); // lo más nuevo de cada canal primero
   return out.map(v => ({...v, why: subs.length && fOn("yt") ? "Algoritmo apagado: lo último de tus suscripciones" : "Algoritmo apagado: tendencias"}));
 }
 async function buildFeed() {
@@ -583,7 +584,7 @@ async function buildFeed() {
     [...S.later, ...S.lists.flatMap(l => l.items || [])].forEach(v => { if (v.id && v.title && !cand.has(v.id) && !seen.has(v.id) && !hidden.has(v.id) && !S.blocked.includes(v.channel)) cand.set(v.id, {...v, why: "De tus listas"}); });
     if (S.subs.length && fOn("yt") && !fxOn()) {
       const subs = [...S.subs].sort(() => Math.random() - .5).slice(0, 3);
-      (await Promise.all(subs.map(c => api(`/api/channel?id=${encodeURIComponent(c.id)}&n=5`).then(d => d?.videos || [])))).flat().forEach(v => { if (v.id && !cand.has(v.id) && !seen.has(v.id) && !hidden.has(v.id) && !S.blocked.includes(v.channel)) cand.set(v.id, {...v, why: "De tus suscripciones"}); });
+      (await Promise.all(subs.map(c => api(`/api/channel?id=${encodeURIComponent(c.id)}&n=${VIDEOS_POR_CANAL}`).then(d => (d?.videos || []).slice(0, 5))))).flat().forEach(v => { if (v.id && !cand.has(v.id) && !seen.has(v.id) && !hidden.has(v.id) && !S.blocked.includes(v.channel)) cand.set(v.id, {...v, why: "De tus suscripciones"}); });
     }
   }
   // Descubrir de verdad = un canal que nunca has visto, hablando de tus temas
@@ -1167,7 +1168,7 @@ const pages = {
       const mixed = []; for (let i = 0; i < 8; i++) lists.forEach(l => l && l[i] && mixed.push(l[i])); // lo más nuevo de cada canal primero
       if (location.hash === aqui && $("r") && mixed.length) $("r").innerHTML = grid(mixed.slice(0, 160).map(v => nuevos.has(v.id) ? {...v, why: "Nuevo de tu suscripción"} : v), true);
     };
-    const lists = await enTandas(subs, CANAL_A_LA_VEZ, c => location.hash === aqui ? api(`/api/channel?id=${encodeURIComponent(c.id)}&n=8`).then(fallo) : [],
+    const lists = await enTandas(subs, CANAL_A_LA_VEZ, c => location.hash === aqui ? api(`/api/channel?id=${encodeURIComponent(c.id)}&n=${VIDEOS_POR_CANAL}`).then(fallo) : [],
       l => (++llegados === 1 || llegados % 8 === 0) && pinta(l));
     pinta(lists);
     apuntaNuevos(subs, lists); // lo que acaba de traer la vista vale como comprobación
@@ -2508,7 +2509,7 @@ async function checkNew() {
   comprobando = true; comprobado = Date.now();
   try {
     const subs = [...S.subs];
-    apuntaNuevos(subs, await enTandas(subs, CANAL_A_LA_VEZ, c => api(`/api/channel?id=${encodeURIComponent(c.id)}&n=5`).then(fallo)));
+    apuntaNuevos(subs, await enTandas(subs, CANAL_A_LA_VEZ, c => api(`/api/channel?id=${encodeURIComponent(c.id)}&n=${VIDEOS_POR_CANAL}`).then(fallo)));
     paintBadge();
   } finally { comprobando = false; }
 }
@@ -2773,7 +2774,7 @@ const avatars = () => { try { return JSON.parse(localStorage.avatars || "{}"); }
 async function fillAvatars() { // fotos reales de los canales, de una en una y guardadas para la próxima vez
   const A = avatars();
   for (const c of (window.STORIES || []).filter(c => !c.avatar && !A[c.id]).slice(0, 10)) {
-    const d = await api(`/api/channel?id=${encodeURIComponent(c.id)}&n=5`); // n=5, como los avisos: el servidor lo guarda una vez y vale para los dos (REA vio el canal pedido dos veces)
+    const d = await api(`/api/channel?id=${encodeURIComponent(c.id)}&n=${VIDEOS_POR_CANAL}`); // como los avisos (REA vio el canal pedido dos veces)
     if (!d?.avatar) continue;
     A[c.id] = c.avatar = d.avatar; try { localStorage.avatars = JSON.stringify(A); } catch {}
     document.querySelectorAll(`.story[data-id="${CSS.escape(c.id)}"] .ring`).forEach(r => r.innerHTML = `<img class="av" src="${im(d.avatar, 96)}" alt="">`);
@@ -2803,7 +2804,7 @@ async function openStory(i) {
     <button class="nav" aria-label="Anterior" onclick="storyStep(-1)">${ic("left")}</button><div class="stage" id="stage">${loading()}</div>
     <button class="nav" aria-label="Siguiente" onclick="storyStep(1)">${ic("right")}</button><button class="iconbtn close" aria-label="Cerrar" onclick="closeStory()">${ic("close")}</button></div>`);
   let d = await api(`/api/channel?id=${encodeURIComponent(c.id)}&tab=shorts&n=5`);
-  if (!d?.videos?.length) d = await api(`/api/channel?id=${encodeURIComponent(c.id)}&n=3`);
+  if (!d?.videos?.length) { d = await api(`/api/channel?id=${encodeURIComponent(c.id)}&n=${VIDEOS_POR_CANAL}`); if (d?.videos) d = {...d, videos: d.videos.slice(0, 3)}; }
   if (!$("viewer")) return;
   if (d?.avatar && !c.avatar) c.avatar = d.avatar;
   const s = seenStories(); s[c.id] = new Date().toDateString(); try { localStorage.seenStories = JSON.stringify(s); } catch {}
