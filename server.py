@@ -1679,6 +1679,8 @@ class Handler(SimpleHTTPRequestHandler):
              "prueba": s.get("prueba") if isinstance(s.get("prueba"), dict) else None,  # el algoritmo de otra persona que estás probando
              "fed": [u for u in s.get("fed", []) if isinstance(u, str) and FEDURL.match(u)][:20] if isinstance(s.get("fed"), list) else [],  # otros Brota que sigues
              "reglas": [{"src": str(r.get("src", ""))[:120], "t": r["t"] if isinstance(r.get("t"), int) else 0} for r in s.get("reglas", [])[:30] if isinstance(r, dict)] if isinstance(s.get("reglas"), list) else []}
+        if isinstance(crudo.get("noShorts"), bool):  # «Ocultar Shorts»: un solo valor en el estado, para la web y la app
+            s["noShorts"] = crudo["noShorts"]
         if isinstance(crudo.get("subsSeen"), dict) and len(json.dumps(crudo["subsSeen"])) < 200000:  # lo visto en «Suscripciones»: la web lo guarda aquí para coincidir con la app
             s["subsSeen"] = crudo["subsSeen"]
         u = self.me()

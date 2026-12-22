@@ -25,7 +25,7 @@ def probar(op, archivo, quien):
     leer = lambda: json.load(open(ruta, encoding="utf-8"))
     os.makedirs(os.path.dirname(ruta), exist_ok=True)
     json.dump({**DE_RUST, "blocked": ["Canal X"], "interests": "viejo", "rev": 3}, open(ruta, "w", encoding="utf-8"))
-    r = call(op, "/api/state", {**GUARDADO, "rev": 3, "intrusa": "x", "noShorts": False})
+    r = call(op, "/api/state", {**GUARDADO, "rev": 3, "intrusa": "x"})
     d = leer()
     ok(r.get("ok") and d["interests"] == "nuevo" and d["rev"] == 4, f"{quien}: el guardado normal entra")
     ok(all(d.get(k) == v for k, v in DE_RUST.items()), f"{quien}: las claves que la 3.8 no conoce siguen iguales (faltan o cambian: {[k for k, v in DE_RUST.items() if d.get(k) != v]})")
@@ -42,6 +42,12 @@ def probar(op, archivo, quien):
     call(op, "/api/state", {**GUARDADO, "blocked": [], "rev": d["rev"]})
     ok(leer()["blockedIds"] == {} and leer()["subsSeen"] == DE_RUST["subsSeen"], f"{quien}: desbloquear un canal quita también su id, y nada más")
 
+    call(op, "/api/state", {**GUARDADO, "rev": leer()["rev"], "noShorts": False})
+    ok(leer()["noShorts"] is False, f"{quien}: «Ocultar Shorts» que manda la web se guarda en el servidor")
+    call(op, "/api/state", {**GUARDADO, "rev": leer()["rev"], "noShorts": "no"})
+    ok(leer()["noShorts"] is False, f"{quien}: un «noShorts» que no es verdadero/falso se ignora")
+    call(op, "/api/state", {**GUARDADO, "rev": leer()["rev"]})
+    ok(leer()["noShorts"] is False, f"{quien}: un guardado sin «noShorts» no lo borra")
     visto = {"UC" + "c" * 22: ["v1", "v2"]}
     call(op, "/api/state", {**GUARDADO, "rev": leer()["rev"], "subsSeen": visto})
     ok(leer()["subsSeen"] == visto, f"{quien}: lo visto en «Suscripciones» que manda la web se guarda en el servidor")

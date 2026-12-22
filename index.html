@@ -1116,7 +1116,10 @@ function sidebar(route) { // máxima simplicidad: cinco destinos, tus canales y 
     <nav>${item("#/settings", "sliders", "Ajustes")}</nav>`;
   paintBadge();
 }
-const noShorts = l => (localStorage.noShorts !== "false") ? l.filter(v => !(v.duration && v.duration < 62)) : l;
+// «Ocultar Shorts»: un solo valor en el estado (S.noShorts, que la app también lee); activado si nunca se tocó. localStorage queda de copia.
+const shortsOff = () => typeof S.noShorts === "boolean" ? S.noShorts : localStorage.noShorts !== "false";
+const setNoShorts = v => { S.noShorts = v; try { localStorage.noShorts = v; } catch {} save(); };
+const noShorts = l => shortsOff() ? l.filter(v => !(v.duration && v.duration < 62)) : l;
 
 // --- Páginas ---
 const pages = {
@@ -1194,14 +1197,14 @@ const pages = {
         <label style="display:block">Reproductor<select id="mode" class="field" style="max-width:320px;margin-top:8px;display:block" onchange="localStorage.mode=this.value"><option value="native">Brota, sin anuncios (hasta 1080p)</option><option value="embed">YouTube (puede poner anuncios)</option></select><span class="meta" style="display:block;margin-top:6px">El reproductor de Brota saca el vídeo directamente: sin anuncios. Si alguno no se puede ver así, pasa solo al de YouTube.</span></label>
         <label><input type="checkbox" id="sbOn" onchange="localStorage.sponsor=this.checked?1:0"> Saltar patrocinios, autopromoción y «suscríbete» dentro del vídeo</label>
         <label><input type="checkbox" id="pvOn" onchange="localStorage.preview=this.checked?1:0"> Vista previa al pasar el ratón</label>
-        <label><input type="checkbox" id="noShorts" onchange="localStorage.noShorts=this.checked"> Ocultar Shorts en las listas</label></div></section>
+        <label><input type="checkbox" id="noShorts" onchange="setNoShorts(this.checked)"> Ocultar Shorts en las listas</label></div></section>
       ${fxOn() ? "" : knobsPanel().replace('<details class="knobs">', '<details class="knobs" open style="max-width:820px">') + rulesPanel() + algoPanel() + crecePanel()}
       <section class="wb"><div class="links">${[["#/interests", "target", "Mis intereses", "Los temas de los que parte tu Inicio"], ["#/bienestar", "leaf", "Bienestar", "Tiempo visto, límite diario, concentración y perfil infantil"], ["#/privacidad", "shield", "Tus datos", "Brota Insights, descargar y borrar"]]
         .map(([h, i, t, d]) => `<a class="lrow" href="${h}">${ic(i)}<span><b>${t}</b><br><span class="meta">${d}</span></span></a>`).join("")}</div></section>
       <section class="wb"><h3>Atajos de teclado</h3><div class="keys" style="margin:0"><span><kbd>/</kbd> buscar</span><span><kbd>K</kbd> pausa</span><span><kbd>J</kbd> <kbd>L</kbd> ±10 s</span><span><kbd>F</kbd> pantalla completa</span><span><kbd>T</kbd> modo cine</span><span><kbd>M</kbd> silencio</span><span><kbd>Mayús</kbd>+<kbd>N</kbd> siguiente</span></div></section>
       <p class="hecho">${bandera()}<span>Hecho en Gran Canaria</span> · Brota ${VERSION}</p>`;
     googleButton($("gbtn"));
-    try { $("mode").value = localStorage.mode || "native"; $("noShorts").checked = localStorage.noShorts !== "false"; $("sbOn").checked = localStorage.sponsor !== "0"; $("pvOn").checked = localStorage.preview !== "0"; } catch {}
+    try { $("mode").value = localStorage.mode || "native"; $("noShorts").checked = shortsOff(); $("sbOn").checked = localStorage.sponsor !== "0"; $("pvOn").checked = localStorage.preview !== "0"; } catch {}
   },
   privacidad: m => {
     title("Tus datos");
@@ -2857,7 +2860,7 @@ addEventListener("keydown", e => {
   if (e.shiftKey && k === "n") { e.preventDefault(); next(); } else if (act) { e.preventDefault(); act(); }
 });
 try { if (localStorage.mini === "1") document.body.classList.add("mini"); applyFx(); } catch {}
-loadConfig().then(() => local() ? (() => { try { return JSON.parse(localStorage.brota || "{}"); } catch { return {}; } })() : fetch("/api/state").then(r => r.json())).then(s => { S = {...S, ...s}; algCargar(); S.interests = cleanInterests(S.interests); try { if (localStorage.sinAnuncios !== "1") { localStorage.mode = "native"; localStorage.sinAnuncios = "1"; } } catch {} route(); setTimeout(novedades, 1200); setTimeout(() => exploreList("Tendencias"), 9000); setTimeout(checkNew, 5000); setInterval(checkNew, 30 * 60e3); }).catch(route);
+loadConfig().then(() => local() ? (() => { try { return JSON.parse(localStorage.brota || "{}"); } catch { return {}; } })() : fetch("/api/state").then(r => r.json())).then(s => { S = {...S, ...s}; if (typeof S.noShorts !== "boolean") try { if (localStorage.noShorts === "false") setNoShorts(false); } catch {} algCargar(); S.interests = cleanInterests(S.interests); try { if (localStorage.sinAnuncios !== "1") { localStorage.mode = "native"; localStorage.sinAnuncios = "1"; } } catch {} route(); setTimeout(novedades, 1200); setTimeout(() => exploreList("Tendencias"), 9000); setTimeout(checkNew, 5000); setInterval(checkNew, 30 * 60e3); }).catch(route);
 </script>
 </body>
 </html>

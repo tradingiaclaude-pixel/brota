@@ -245,8 +245,16 @@ fn guardar_escribe_lo_mismo_que_python() {
     assert_eq!(p.json("nota apagada", None, &json!({"rev": 6, "claude": false})), 200);
     assert_eq!(p.json("con Google, su archivo y sin nota", Some(DE_GOOGLE), &pagina(7)), 200);
     assert_eq!(p.json("solo nombre: como sin cuenta", Some(SOLO_NOMBRE), &pagina(7)), 200);
-    // lo visto en «Suscripciones» que manda la web se guarda; si no es un objeto, se queda lo que habia
+    // «Ocultar Shorts» que manda la web se guarda; si no es verdadero/falso, se queda lo que habia
     let rev = |p: &Pareja| serde_json::from_slice::<Value>(&std::fs::read(p.b.path().join("datos.json")).unwrap()).unwrap()["rev"].as_u64().unwrap();
+    let leer = |p: &Pareja| serde_json::from_slice::<Value>(&std::fs::read(p.b.path().join("datos.json")).unwrap()).unwrap();
+    assert_eq!(p.json("noShorts apagado", None, &json!({"rev": rev(&p), "noShorts": false})), 200);
+    assert_eq!(leer(&p)["noShorts"], json!(false));
+    assert_eq!(p.json("noShorts que no es booleano", None, &json!({"rev": rev(&p), "noShorts": "no"})), 200);
+    assert_eq!(leer(&p)["noShorts"], json!(false));
+    assert_eq!(p.json("sin noShorts", None, &json!({"rev": rev(&p)})), 200);
+    assert_eq!(leer(&p)["noShorts"], json!(false));
+    // lo visto en «Suscripciones» que manda la web se guarda; si no es un objeto, se queda lo que habia
     assert_eq!(p.json("subsSeen de la pagina", None, &json!({"rev": rev(&p), "subsSeen": {"UC9": ["z"]}})), 200);
     let datos: Value = serde_json::from_slice(&std::fs::read(p.b.path().join("datos.json")).unwrap()).unwrap();
     assert_eq!(datos["subsSeen"], json!({"UC9": ["z"]}));

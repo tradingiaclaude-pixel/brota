@@ -350,9 +350,9 @@ fn bloqueados() -> (Vec<Value>, Map<String, Value>) {
     }
 }
 
-/// El ajuste «Ocultar Shorts en las listas» (apagado de fabrica, como la 3.8).
+/// El ajuste «Ocultar Shorts en las listas» (activado de fabrica, como la web: un solo valor en el estado).
 fn sin_shorts_activo() -> bool {
-    leer().ok().and_then(|s| s.get("noShorts").and_then(|v| v.as_bool())).unwrap_or(false)
+    leer().map(|s| nucleo::listas::ocultar_shorts(&s)).unwrap_or(true)
 }
 
 /// Lo que se ve en una lista de Biblioteca: el ajuste de Shorts se aplica (la 3.8 lo prometia pero no lo hacia en las listas).
