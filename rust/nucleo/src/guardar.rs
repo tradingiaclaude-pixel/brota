@@ -134,6 +134,9 @@ pub fn recortar(cuerpo: &Value) -> Result<Map<String, Value>> {
     pon("prueba", c.get("prueba").filter(|v| v.is_object()).cloned().unwrap_or(Value::Null));
     pon("fed", Value::Array(fed));
     pon("reglas", Value::Array(reglas));
+    if let Some(v) = c.get("subsSeen").filter(|v| v.is_object() && largo_ascii(v) < 200_000) {
+        pon("subsSeen", v.clone());
+    }
     Ok(s)
 }
 

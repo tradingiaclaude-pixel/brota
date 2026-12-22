@@ -2455,7 +2455,10 @@ function pv(el, id) {
 function pvOff(el) { clearTimeout(PVT); el._in = 0; el.querySelector(".pv")?.remove(); }
 
 // --- Avisos de vídeos nuevos de tus suscripciones: un número junto a «Suscripciones», sin notificaciones ---
-const getSeen = () => { try { return JSON.parse(localStorage.subsSeen || "{}"); } catch { return {}; } };
+// Lo visto vive en el estado del servidor (S.subsSeen: así coinciden la web y la app); localStorage queda de copia y para invitados.
+const unirSeen = (a, b) => { for (const [c, ids] of Object.entries(b)) if (Array.isArray(ids) && (a[c] === undefined || Array.isArray(a[c]))) a[c] = [...new Set([...(a[c] || []), ...ids])].slice(0, 40); return a; };
+const getSeen = () => { let l = {}; try { l = JSON.parse(localStorage.subsSeen || "{}"); } catch {} return unirSeen(unirSeen({}, S.subsSeen && typeof S.subsSeen === "object" ? S.subsSeen : {}), l); };
+const putSeen = seen => { try { localStorage.subsSeen = JSON.stringify(seen); } catch {} S.subsSeen = seen; save(); };
 let NEWS = {}; // canal → vídeos que aún no has visto en «Suscripciones»
 async function checkNew() {
   if (!fOn("yt")) return; // los avisos de vídeos nuevos miran tus canales de YouTube
@@ -2466,7 +2469,7 @@ async function checkNew() {
     if (!seen[c.id]) seen[c.id] = ids; // la primera vez nada cuenta como nuevo
     else NEWS[c.id] = ids.filter(id => !seen[c.id].includes(id));
   }
-  try { localStorage.subsSeen = JSON.stringify(seen); } catch {}
+  putSeen(unirSeen(getSeen(), seen)); // lo marcado como visto mientras se revisaba no se pisa
   paintBadge();
 }
 const newCount = () => Object.values(NEWS).reduce((n, l) => n + l.length, 0);
@@ -2478,7 +2481,7 @@ function paintBadge() {
 function markSubsSeen() {
   const seen = getSeen();
   for (const [cid, ids] of Object.entries(NEWS)) seen[cid] = [...new Set([...ids, ...(seen[cid] || [])])].slice(0, 40);
-  NEWS = {}; try { localStorage.subsSeen = JSON.stringify(seen); } catch {} paintBadge();
+  NEWS = {}; putSeen(seen); paintBadge();
 }
 
 // --- Mini reproductor: el vídeo sigue en una esquina al salir de la ficha ---
