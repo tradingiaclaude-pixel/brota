@@ -1664,6 +1664,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     def guardar_estado(self, s):
         trae_blocked = "blocked" in s  # sin «blocked» en la petición no hay forma de saber qué se desbloqueó
+        crudo = s
         s = {"history": s.get("history", [])[-500:], "liked": s.get("liked", [])[-300:],
              "blocked": s.get("blocked", []), "interests": str(s.get("interests", ""))[:300],
              "subs": s.get("subs", [])[:SUBS_MAX], "later": s.get("later", [])[-300:],
@@ -1678,6 +1679,8 @@ class Handler(SimpleHTTPRequestHandler):
              "prueba": s.get("prueba") if isinstance(s.get("prueba"), dict) else None,  # el algoritmo de otra persona que estás probando
              "fed": [u for u in s.get("fed", []) if isinstance(u, str) and FEDURL.match(u)][:20] if isinstance(s.get("fed"), list) else [],  # otros Brota que sigues
              "reglas": [{"src": str(r.get("src", ""))[:120], "t": r["t"] if isinstance(r.get("t"), int) else 0} for r in s.get("reglas", [])[:30] if isinstance(r, dict)] if isinstance(s.get("reglas"), list) else []}
+        if isinstance(crudo.get("subsSeen"), dict) and len(json.dumps(crudo["subsSeen"])) < 200000:  # lo visto en «Suscripciones»: la web lo guarda aquí para coincidir con la app
+            s["subsSeen"] = crudo["subsSeen"]
         u = self.me()
         u = u if u and not u.get("anon") else None  # cada cuenta de Google, con sus gustos aparte; la nota de Obsidian es solo la del dueño del equipo
         if not u and self.guest():

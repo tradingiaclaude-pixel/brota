@@ -212,7 +212,7 @@ impl Pareja {
 }
 
 fn guardado() -> Value {
-    json!({"history": [], "blocked": ["Uno", "Dos"], "blockedIds": {"Uno": "UC1", "Dos": "UC2"}, "noShorts": ["UC3"],
+    json!({"history": [], "blocked": ["Uno", "Dos"], "blockedIds": {"Uno": "UC1", "Dos": "UC2"}, "noShorts": true,
            "subsSeen": {"UC4": "20261201"}, "campoNuevo": {"a": [1.5, null]}, "interests": "huertos", "rev": 3, "claude": true})
 }
 
@@ -237,7 +237,7 @@ fn guardar_escribe_lo_mismo_que_python() {
     let p = pareja(false, Some(&guardado()));
     assert_eq!(p.json("guardado completo", None, &pagina(3)), 200);
     let datos: Value = serde_json::from_slice(&std::fs::read(p.b.path().join("datos.json")).unwrap()).unwrap();
-    assert_eq!((&datos["noShorts"], &datos["subsSeen"], &datos["blockedIds"]), (&json!(["UC3"]), &json!({"UC4": "20261201"}), &json!({"Uno": "UC1"})));
+    assert_eq!((&datos["noShorts"], &datos["subsSeen"], &datos["blockedIds"]), (&json!(true), &json!({"UC4": "20261201"}), &json!({"Uno": "UC1"})));
     assert_eq!(p.json("rev vieja", None, &pagina(3)), 409);
     assert_eq!(p.json("parcial", None, &json!({"rev": 4, "interests": 7})), 200);
     assert_eq!(p.json("sin rev", None, &json!({})), 409);
@@ -245,6 +245,14 @@ fn guardar_escribe_lo_mismo_que_python() {
     assert_eq!(p.json("nota apagada", None, &json!({"rev": 6, "claude": false})), 200);
     assert_eq!(p.json("con Google, su archivo y sin nota", Some(DE_GOOGLE), &pagina(7)), 200);
     assert_eq!(p.json("solo nombre: como sin cuenta", Some(SOLO_NOMBRE), &pagina(7)), 200);
+    // lo visto en «Suscripciones» que manda la web se guarda; si no es un objeto, se queda lo que habia
+    let rev = |p: &Pareja| serde_json::from_slice::<Value>(&std::fs::read(p.b.path().join("datos.json")).unwrap()).unwrap()["rev"].as_u64().unwrap();
+    assert_eq!(p.json("subsSeen de la pagina", None, &json!({"rev": rev(&p), "subsSeen": {"UC9": ["z"]}})), 200);
+    let datos: Value = serde_json::from_slice(&std::fs::read(p.b.path().join("datos.json")).unwrap()).unwrap();
+    assert_eq!(datos["subsSeen"], json!({"UC9": ["z"]}));
+    assert_eq!(p.json("subsSeen que no es un objeto", None, &json!({"rev": rev(&p), "subsSeen": [1]})), 200);
+    let datos: Value = serde_json::from_slice(&std::fs::read(p.b.path().join("datos.json")).unwrap()).unwrap();
+    assert_eq!(datos["subsSeen"], json!({"UC9": ["z"]}));
     p.rust.parar();
 }
 
