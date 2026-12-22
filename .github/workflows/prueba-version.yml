@@ -1,8 +1,8 @@
-# La versión sale de un solo sitio (server.VERSION): app.py (Aplicaciones instaladas) y version.txt (Brota.exe) tienen que coincidir.
+# La versión sale de un solo sitio (server.VERSION): app.py (Aplicaciones instaladas), version.txt (Brota.exe) y el pie (index.html) tienen que coincidir.
 name: Versión en un solo sitio
 on:
   pull_request:
-    paths: ["server.py", "app.py", "version.txt", "herramientas/prueba_version.py", ".github/workflows/prueba-version.yml"]
+    paths: ["server.py", "app.py", "index.html", "version.txt", "herramientas/prueba_version.py", ".github/workflows/prueba-version.yml"]
 permissions:
   contents: read
 jobs:
