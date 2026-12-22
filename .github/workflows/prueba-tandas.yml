@@ -1,0 +1,14 @@
+# Suscripciones: los canales se piden de 8 en 8 y, si una petición falla, de 4 en 4 (enTandas, en index.html).
+name: Prueba de las tandas de suscripciones
+on:
+  pull_request:
+    paths: ["index.html", "herramientas/prueba_tandas.js", ".github/workflows/prueba-tandas.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probar:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: node herramientas/prueba_tandas.js
