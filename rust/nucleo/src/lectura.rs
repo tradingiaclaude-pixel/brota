@@ -30,12 +30,12 @@ pub(crate) fn error_de(m: String) -> Error {
 // ---------- sugerencias, SponsorBlock, comentarios, canal de YouTube, imagenes ----------
 
 /// Sugerencias de busqueda de YouTube (predictor y corrector); sin red, lista vacia.
-pub fn sugerencias(e: &Estado, q: &str, ahora_ms: i64) -> Value {
+pub fn sugerencias(e: &Estado, q: &str, hl: &str, ahora_ms: i64) -> Value {
     if q.trim().is_empty() {
         return json!([]);
     }
-    con_cache(e, &format!("g\u{1}{q}"), ahora_ms, || {
-        let url = format!("https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&hl=es&ie=utf-8&oe=utf-8&q={}", quote(q));
+    con_cache(e, &format!("g\u{1}{hl}\u{1}{q}"), ahora_ms, || {
+        let url = format!("https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&hl={hl}&ie=utf-8&oe=utf-8&q={}", quote(q));
         let Ok(b) = (e.obtener)(&url, "Mozilla/5.0", 1 << 20, 5) else { return json!([]) };
         let Ok(v) = serde_json::from_slice::<Value>(&b) else { return json!([]) };
         match v.get(1).and_then(|x| x.as_array()) {
@@ -89,12 +89,12 @@ fn cambiar_fin(u: &str, de: &str, a: &str) -> String {
 }
 
 /// La ficha de un canal de YouTube con sus videos (`channel` de `server.py`).
-pub fn canal_yt(e: &Estado, cid: &str, tab: &str, n: i64, ahora_ms: i64) -> Value {
-    let clave = format!("c\u{1}{cid}\u{1}{tab}\u{1}{n}");
+pub fn canal_yt(e: &Estado, cid: &str, tab: &str, n: i64, hl: &str, ahora_ms: i64) -> Value {
+    let clave = format!("c\u{1}{cid}\u{1}{tab}\u{1}{n}\u{1}{hl}");
     let fallo = std::cell::Cell::new(false);
     let r = con_cache(e, &clave, ahora_ms, || {
         let ruta = if cid.starts_with("UC") { format!("channel/{cid}") } else { cid.to_string() };
-        let d = jget(e, &[format!("https://www.youtube.com/{ruta}/{tab}"), txt("--flat-playlist"), txt("-J"), txt("-I"), format!("1:{n}")]);
+        let d = jlista(e, hl, &[format!("https://www.youtube.com/{ruta}/{tab}"), txt("--flat-playlist"), txt("-J"), txt("-I"), format!("1:{n}")]);
         fallo.set(d.as_object().is_some_and(|o| o.is_empty())); // yt-dlp no dio nada: no se queda en la memoria, que se pueda reintentar
         let mut miniaturas: HashMap<String, String> = HashMap::new();
         for t in d.get("thumbnails").and_then(|t| t.as_array()).into_iter().flatten() {
@@ -604,7 +604,7 @@ fn param<'a>(q: &'a HashMap<String, String>, k: &str) -> &'a str {
 
 pub(crate) fn r_suggest(e: &Estado, p: &Peticion, ahora_ms: i64) -> Result<Respuesta, Error> {
     let q = consulta(&p.ruta);
-    Ok(json_con(200, &sugerencias(e, &recortar(param(&q, "q"), 100), ahora_ms), None))
+    Ok(json_con(200, &sugerencias(e, &recortar(param(&q, "q"), 100), idioma_de(p), ahora_ms), None))
 }
 
 pub(crate) fn r_sponsor(e: &Estado, p: &Peticion, ahora_ms: i64) -> Result<Respuesta, Error> {
@@ -650,7 +650,7 @@ pub(crate) fn r_channel(e: &Estado, p: &Peticion, ahora_ms: i64) -> Result<Respu
         None => 30,
         Some(s) => s.trim().parse().map_err(|_| Error::Aviso(format!("invalid literal for int() with base 10: '{s}'")))?,
     };
-    let d = canal_yt(e, cid, tab, n.min(60), ahora_ms);
+    let d = canal_yt(e, cid, tab, n.min(60), idioma_de(p), ahora_ms);
     if !verdad(d.get("name")) && !verdad(d.get("videos")) && cid.starts_with("UC") && canal_no_existe(e, cid, ahora_ms) {
         return Ok(vacio(404)); // solo con el 404 de YouTube: sin conexion no se dice que el canal ya no existe
     }
