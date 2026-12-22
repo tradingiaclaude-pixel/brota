@@ -10,8 +10,8 @@
 
 **Qué aún no está (aparece como «Próximamente»):** @PROXIMAMENTE@
 
-**Android y .deb de Linux:** esta serie solo trae Windows y Linux (`Brota-Linux.tar.gz`). Si usas Android o el .deb, quédate en la 3.8.1: el botón no te ofrecerá esta versión.
+**Android y .deb de Linux:** esta serie solo trae Windows y Linux (`Brota-Linux.tar.gz`). Si usas Android o el .deb, quédate en la 3.8.2: el botón no te ofrecerá esta versión.
 
-**Cómo deshacerlo:** reinstala la 3.8.1 desde su página de releases; tus datos no cambian de formato.
+**Cómo deshacerlo:** reinstala la 3.8.2 desde su página de releases; tus datos no cambian de formato.
 
-*Brota @VERSION@ is now fully written in Rust and uses your existing 3.8 data. On Windows, update from 3.8.1 via Settings → Check for updates. Android and the Linux .deb stay on 3.8.1.*
+*Brota @VERSION@ is now fully written in Rust and uses your existing 3.8 data. On Windows, update from 3.8.2 via Settings → Check for updates. Android and the Linux .deb stay on 3.8.2.*
