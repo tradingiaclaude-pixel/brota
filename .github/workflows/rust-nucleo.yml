@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
   push:
     branches: ["main", "equipo/t23-f*", "equipo/t28-*"]
-    paths: ["rust/**", ".github/workflows/rust-nucleo.yml"]
+    paths: ["rust/**", "server.py", ".github/workflows/rust-nucleo.yml"]
   pull_request:
-    paths: ["rust/**", ".github/workflows/rust-nucleo.yml"]
+    paths: ["rust/**", "server.py", ".github/workflows/rust-nucleo.yml"]
 permissions:
   contents: read
 jobs:

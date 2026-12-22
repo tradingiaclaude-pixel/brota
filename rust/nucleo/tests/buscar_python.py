@@ -76,7 +76,10 @@ for c in casos:
     for _ in range(c["veces"]):
         llamadas.clear()
         con = http.client.HTTPConnection("127.0.0.1", srv.server_address[1], timeout=30)
-        con.request("GET", c["ruta"], headers={"Range": c["rango"]} if c.get("rango") is not None else {})
+        cabeceras = {"Range": c["rango"]} if c.get("rango") is not None else {}
+        if c.get("cookies"):  # una por vez, en orden
+            cabeceras["Cookie"] = c["cookies"][_ % len(c["cookies"])]
+        con.request("GET", c["ruta"], headers=cabeceras)
         r = con.getresponse()
         bruto = r.read()
         cuerpo = bruto.decode("utf-8", "replace")
