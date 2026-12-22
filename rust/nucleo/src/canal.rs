@@ -188,6 +188,28 @@ pub fn marcar_vistos(vistos: &mut Map<String, Value>, nuevos: &HashMap<String, V
     }
 }
 
+/// Une lo que este hilo apunto como visto (`otro`) con lo que hay ahora guardado (`actual`), sin quitar nada de lo guardado:
+/// si mientras se revisaban los canales se abrio Suscripciones, esas marcas siguen ahi. Hasta 40 ids por canal.
+pub fn unir_vistos(actual: &mut Map<String, Value>, otro: &Map<String, Value>) {
+    for (cid, ids) in otro {
+        let Some(ids) = ids.as_array() else { continue };
+        match actual.get_mut(cid) {
+            None => {
+                actual.insert(cid.clone(), Value::Array(ids.clone()));
+            }
+            Some(Value::Array(mios)) => {
+                for i in ids {
+                    if !mios.contains(i) {
+                        mios.push(i.clone());
+                    }
+                }
+                mios.truncate(40);
+            }
+            Some(_) => {}
+        }
+    }
+}
+
 /// El texto del globo junto a «Suscripciones»: vacio si no hay nada nuevo, «9+» si pasa de 9.
 pub fn insignia(n: usize) -> String {
     match n {
@@ -204,6 +226,29 @@ pub fn contar(nuevos: &HashMap<String, Vec<String>>) -> usize {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn una_revision_larga_no_borra_lo_marcado_mientras_corria() {
+        // la revision lee `subsSeen` al empezar (copia vieja) y tarda; entre medias se abre Suscripciones
+        let mut guardado = json!({"UC1": ["a", "b"]}).as_object().unwrap().clone();
+        let copia_vieja = guardado.clone();
+        let mut nuevos = HashMap::new();
+        nuevos.insert("UC1".to_string(), vec!["c".to_string()]);
+        marcar_vistos(&mut guardado, &nuevos);
+        assert_eq!(guardado["UC1"], json!(["c", "a", "b"]));
+        // la revision mira un canal nuevo y termina: antes se escribia su copia entera (y «c» volvia a ser nuevo)
+        let mut revisada = copia_vieja.clone();
+        revisada.insert("UC2".into(), json!(["x"]));
+        unir_vistos(&mut guardado, &revisada);
+        assert_eq!(guardado["UC1"], json!(["c", "a", "b"]));
+        assert_eq!(guardado["UC2"], json!(["x"]));
+        assert_eq!(novedades_de(&mut guardado, "UC1", &["c".to_string()]), Vec::<String>::new());
+        // lo que no es una lista no se toca ni rompe nada
+        let mut raro = json!({"UC4": "20261201"}).as_object().unwrap().clone();
+        unir_vistos(&mut raro, &json!({"UC4": ["q"], "UC5": 3}).as_object().unwrap().clone());
+        assert_eq!(raro["UC4"], json!("20261201"));
+        assert!(!raro.contains_key("UC5"));
+    }
 
     #[test]
     fn solo_hay_tres_pestanas() {

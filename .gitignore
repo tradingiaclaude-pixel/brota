@@ -44,6 +44,7 @@
 !/herramientas/prueba_comunidades_canales.py
 !/herramientas/prueba_robustez.py
 !/herramientas/prueba_registro.py
+!/herramientas/prueba_version.py
 !/herramientas/prueba_cuentas.py
 !/herramientas/prueba_importar_subs.py
 !/herramientas/prueba_actualizar.py
@@ -67,3 +68,4 @@ __pycache__/
 !/notas-v1.md
 !/herramientas/firma_apk.py
 !/notas-beta.md
+!/herramientas/comprobar-app-idiomas.py

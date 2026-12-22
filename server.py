@@ -24,6 +24,16 @@ HOME = os.environ.get("BROTA_HOME") or (carpeta_datos() if FROZEN else os.path.d
 os.makedirs(HOME, exist_ok=True)
 LOG = os.path.join(HOME, "brota.log")
 _LOG_CANDADO, _LOG_ULTIMO = threading.Lock(), {}
+# Rutas de cualquier disco o carpeta. Entre comillas se quita lo entrecomillado; sin comillas no se sabe dónde acaba
+# (puede llevar espacios), así que se quita hasta el final del mensaje.
+_RUTA = r"(?:(?<![A-Za-z])[A-Za-z]:[\\/]|(?<![\]~\\\w])\\\\|(?<![\w\]~./\\])/(?=[^/\s]))"
+_RUTAS = re.compile(r"""(['"])(?:(?!\1).)*?""" + _RUTA + r"""(?:(?!\1).)*\1|""" + _RUTA + r".*", re.S)
+def sin_rutas(msg):
+    msg = re.sub(r"https?://\S+|\S+@\S+", "[…]", msg)
+    for ruta, nombre in ((HOME, "[datos]"), (os.path.expanduser("~"), "~")):
+        for forma in (ruta.replace("\\", "\\\\"), ruta):  # los errores de archivo traen las barras dobles
+            msg = msg.replace(forma, nombre)
+    return _RUTAS.sub("[ruta]", msg)
 def registrar(donde):
     """Apunta en brota.log (en tu carpeta de datos, nunca sale de tu equipo) el fallo que se está tratando en un `except`.
     Solo el tipo de error y un mensaje corto, sin direcciones web, correos ni rutas de tu equipo. Un mismo fallo se apunta una vez por minuto
@@ -32,10 +42,7 @@ def registrar(donde):
         e = sys.exc_info()[1]
         if e is None:
             return
-        msg = re.sub(r"https?://\S+|\S+@\S+", "[…]", str(e))
-        for ruta, nombre in ((HOME, "[datos]"), (os.path.expanduser("~"), "~")):
-            msg = msg.replace(ruta, nombre)
-        msg = " ".join(msg.split())[:200]
+        msg = " ".join(sin_rutas(str(e)).split())[:200]
         clave, ahora = (donde, type(e).__name__), time.time()
         with _LOG_CANDADO:
             if ahora - _LOG_ULTIMO.get(clave, 0) < 60:
@@ -1321,6 +1328,17 @@ class Handler(SimpleHTTPRequestHandler):
                 if self.guest() or not self.same_site() or not FEDURL.match(base):  # una web ajena no puede usar tu Brota para mirar otras direcciones
                     return self.send_error(403 if self.guest() or not self.same_site() else 400)
                 return self.json(cached(("fed", base), lambda: leer_json(base.rstrip("/") + "/api/federado", 1 << 20, 6)))
+            if url.path == "/api/registro":  # tu registro de errores, para descargarlo desde «Tus datos»: solo en este equipo
+                if self.guest() or not self.same_site():
+                    return self.send_error(403)
+                texto = b"".join(open(f, "rb").read() for f in (LOG + ".1", LOG) if os.path.isfile(f))
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Content-Disposition", 'attachment; filename="brota.log"')
+                self.send_header("Content-Length", str(len(texto)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                return self.wfile.write(texto)
             if url.path == "/api/state":  # un invitado (otro dispositivo o la web) sin cuenta no ve los datos de nadie
                 u = self.me()
                 u = u if u and not u.get("anon") else None  # un perfil de solo nombre es para los mensajes: tus gustos siguen donde estaban
@@ -1328,7 +1346,7 @@ class Handler(SimpleHTTPRequestHandler):
             if url.path == "/api/config":  # qué necesita saber la página: el botón de Google, quién eres, si administras y si eres invitado
                 u = self.me()
                 return self.json({"google": cfg().get("google_client_id", ""), "me": u, "admin": es_admin(u),
-                                  "guest": self.guest(), "ffmpeg": bool(FFMPEG), "version": VERSION, "ytdlp": None if self.guest() else ytd_info(), "nota": None if self.guest() else {"ruta": NOTA, "carpeta": os.path.isdir(os.path.dirname(NOTA))}, "red": "" if self.guest() else (f"http://{lan_ip()}:{RED_PORT}/" if "httpd" in LAN else "")})
+                                  "guest": self.guest(), "ffmpeg": bool(FFMPEG), "version": VERSION, "registro": not self.guest(), "ytdlp": None if self.guest() else ytd_info(), "nota": None if self.guest() else {"ruta": NOTA, "carpeta": os.path.isdir(os.path.dirname(NOTA))}, "red": "" if self.guest() else (f"http://{lan_ip()}:{RED_PORT}/" if "httpd" in LAN else "")})
             if url.path == "/api/admin":  # el panel de administración, solo para los correos de config.json → admins
                 u = self.me()
                 if not es_admin(u):
@@ -1528,6 +1546,15 @@ class Handler(SimpleHTTPRequestHandler):
         if not isinstance(s, dict):
             return self.send_error(400)
         try:
+            if path == "/api/registro/borrar":
+                if self.guest() or not self.same_site():
+                    return self.send_error(403)
+                with _LOG_CANDADO:
+                    for f in (LOG + ".1", LOG):
+                        if os.path.isfile(f):
+                            os.remove(f)
+                    _LOG_ULTIMO.clear()
+                return self.json({"ok": True})
             if path == "/api/login":  # «Iniciar sesión con Google»: Google firma quién eres y aquí se comprueba
                 try:
                     u = google_user(str(s.get("credential", "")))
@@ -1710,6 +1737,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     def guardar_estado(self, s):
         trae_blocked = "blocked" in s  # sin «blocked» en la petición no hay forma de saber qué se desbloqueó
+        crudo = s
         s = {"history": s.get("history", [])[-500:], "liked": s.get("liked", [])[-300:],
              "blocked": s.get("blocked", []), "interests": str(s.get("interests", ""))[:300],
              "subs": s.get("subs", [])[:SUBS_MAX], "later": s.get("later", [])[-300:],
@@ -1724,6 +1752,8 @@ class Handler(SimpleHTTPRequestHandler):
              "prueba": s.get("prueba") if isinstance(s.get("prueba"), dict) else None,  # el algoritmo de otra persona que estás probando
              "fed": [u for u in s.get("fed", []) if isinstance(u, str) and FEDURL.match(u)][:20] if isinstance(s.get("fed"), list) else [],  # otros Brota que sigues
              "reglas": [{"src": str(r.get("src", ""))[:120], "t": r["t"] if isinstance(r.get("t"), int) else 0} for r in s.get("reglas", [])[:30] if isinstance(r, dict)] if isinstance(s.get("reglas"), list) else []}
+        if isinstance(crudo.get("subsSeen"), dict) and len(json.dumps(crudo["subsSeen"])) < 200000:  # lo visto en «Suscripciones»: la web lo guarda aquí para coincidir con la app
+            s["subsSeen"] = crudo["subsSeen"]
         u = self.me()
         u = u if u and not u.get("anon") else None  # cada cuenta de Google, con sus gustos aparte; la nota de Obsidian es solo la del dueño del equipo
         if not u and self.guest():
