@@ -29,7 +29,7 @@ La Biblioteca no tiene Inicio: solo entrena, con lo fechado antes del corte: se 
 | Acierto | Parejas apartadas bien ordenadas, ponderadas por su peso. Se mide exactamente el modelo que se instalaría (semilla 1, fijada aquí): sube 1 punto o más sobre el actual |
 | Intervalo | Se remuestrean Inicios apartados enteros 10.000 veces, mismas parejas para los dos. El extremo bajo del intervalo del 95 % de la diferencia queda por encima de 0 |
 | Olvido | En los Inicios anteriores al corte, el nuevo no baja más de 2 puntos respecto a su versión anterior |
-| Tiempo | Entrenar el nuevo tarda como mucho el doble que el actual (mediana de 5, en el mismo dispositivo) |
+| Tiempo | Entrenar el nuevo tarda como mucho el triple que el actual (mediana de 5, en el mismo dispositivo). Era el doble: se cambió el 22/12 porque el cálculo ya no para la pantalla y, con unas 1,8 veces medidas, el ruido del reloj podía descartar a un ganador y gastar sus 20 Inicios |
 | Freno | Con el freno de tiempo puesto no se cambia nada |
 
 Si el actual ha cambiado desde el corte, además el nuevo no pierde contra el de ahora en esos mismos Inicios (el actual puede haber aprendido de ellos, así que la regla peca de prudente), y el porcentaje que se enseña es el del que se sustituye.
@@ -38,7 +38,7 @@ Con la mejora automática apagada, la propuesta se queda hasta que se acepta, se
 
 El punto mínimo de mejora y el intervalo se calculan contra el actual congelado en el corte; contra el de ahora solo se exige no perder. Para ver el olvido, uno de cada cinco Inicios anteriores al corte no entra en el entrenamiento del nuevo. El actual también mide solo con Inicios; si no llegan a 10 parejas, no apunta acierto ni cambia nada.
 
-Con menos datos: «reuniendo datos». La 3.8.2 no muestra textos de estado (sin cambios de interfaz): el estado solo se guarda. Si entra, se instala ese mismo modelo medido. Límite conocido: cada nuevo intento con datos nuevos es otra ocasión de que gane por azar.
+Con menos datos: «reuniendo datos». La 3.8.2 no muestra textos de estado (sin cambios de interfaz): el estado solo se guarda. Si entra, se instala ese mismo modelo medido. Límite conocido: cada nuevo intento con datos nuevos es otra ocasión de que gane por azar. El cálculo pesado (entrenar y remuestrear) va en un Worker con las mismas funciones, para no parar la pantalla; si no hay Worker se calcula donde antes. Si mientras tanto cambias o borras el algoritmo, el resultado se descarta.
 
 ## El algoritmo nuevo
 - La misma red de 8 rasgos y una capa. **Parte de la red ya aprendida** (`S.genes.red`); solo si no hay ninguna empieza con 4 neuronas.
