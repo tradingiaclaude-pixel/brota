@@ -38,7 +38,7 @@ Con la mejora automática apagada, la propuesta se queda hasta que se acepta, se
 
 El punto mínimo de mejora y el intervalo se calculan contra el actual congelado en el corte; contra el de ahora solo se exige no perder. Para ver el olvido, uno de cada cinco Inicios anteriores al corte no entra en el entrenamiento del nuevo. El actual también mide solo con Inicios; si no llegan a 10 parejas, no apunta acierto ni cambia nada.
 
-Con menos datos: «reuniendo datos». La 3.8.2 no muestra textos de estado (sin cambios de interfaz): el estado solo se guarda. Si entra, se instala ese mismo modelo medido. Límite conocido: cada nuevo intento con datos nuevos es otra ocasión de que gane por azar.
+Con menos datos: «reuniendo datos». La 3.8.2 no muestra textos de estado (sin cambios de interfaz): el estado solo se guarda. Si entra, se instala ese mismo modelo medido. Límite conocido: cada nuevo intento con datos nuevos es otra ocasión de que gane por azar. El cálculo pesado (entrenar y remuestrear) va en un Worker con las mismas funciones, para no parar la pantalla; si no hay Worker se calcula donde antes. Si mientras tanto cambias o borras el algoritmo, el resultado se descarta.
 
 ## El algoritmo nuevo
 - La misma red de 8 rasgos y una capa. **Parte de la red ya aprendida** (`S.genes.red`); solo si no hay ninguna empieza con 4 neuronas.

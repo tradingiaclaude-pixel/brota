@@ -1,11 +1,11 @@
 // Algoritmo nuevo a prueba (docs/designs/algoritmo-3.8.2.md). Uso: node herramientas/prueba_algoritmo.js
 // Saca las funciones de index.html y las prueba con parejas inventadas: no abre la app ni toca datos de nadie.
 // Comprueba el medidor y el crecimiento; no demuestra que recomiende mejor a una persona real.
-const fs = require("fs"), path = require("path"), assert = require("assert");
+const fs = require("fs"), path = require("path"), assert = require("assert"), vm = require("vm");
 const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8").replace(/\r\n/g, "\n");
 const linea = inicio => { const l = html.split("\n").find(x => x.startsWith(inicio)); assert(l, "falta en index.html: " + inicio); return l; };
 const trozo = html.slice(html.indexOf("\nconst dot = "), html.indexOf("\nconst algoBack = ")) + "\n" + linea("const algoBack = ");
-const NOMBRES = ["dot", "guardaInicio", "parejasDe", "feedPairs", "partir", "redNueva", "redCrecer", "redCrece", "redOut", "repaso", "conSemilla", "accRed", "medirNuevo", "apartados", "probarNuevo", "algoAccept", "algoReject", "algoOpc", "evolve", "algoSet", "algoBack", "genes"];
+const NOMBRES = ["dot", "guardaInicio", "parejasDe", "feedPairs", "partir", "redNueva", "redCrecer", "redCrece", "redOut", "repaso", "conSemilla", "accRed", "medirNuevo", "apartados", "probarNuevo", "aprender", "fuenteObrero", "algoAccept", "algoReject", "algoOpc", "evolve", "algoSet", "algoBack", "genes"];
 
 // 0. Todo el guion de la página compila (un nombre repetido dejaba la app en blanco)
 new Function(html.slice(html.indexOf("<script>") + 8, html.lastIndexOf("</script>")));
@@ -52,7 +52,7 @@ function inicios(M, n, desde, semilla, gusto = gusta) {
   const par = t => [Array(8).fill(1), Array(8).fill(0), 1, t];
   assert(M.partir([par(1), par(2), par(3)], Array.from({length: 40}, () => par(0))).test.every(p => p[3]), "se mide con la Biblioteca");
   const soloBib = mundo(), v = i => ({id: "b" + i, title: "x", channel: "c"});
-  soloBib.S.liked = Array.from({length: 10}, (_, i) => v(i)); soloBib.S.hidden = Array.from({length: 10}, (_, i) => v(100 + i)); soloBib.evolve();
+  soloBib.S.liked = Array.from({length: 10}, (_, i) => v(i)); soloBib.S.hidden = Array.from({length: 10}, (_, i) => v(100 + i)); await soloBib.evolve();
   assert(soloBib.S.genes.t && !soloBib.S.genes.curva && soloBib.S.genes.acierto === undefined, "apunta un acierto sin haber medido");
   console.log("OK  la Biblioteca no mide");
 
@@ -60,9 +60,26 @@ function inicios(M, n, desde, semilla, gusto = gusta) {
   const M2c = mundo(); inicios(M2c, 30, 1000, 2);
   const bib = Array.from({length: 40}, () => par(0)), Pb = M2c.partir(M2c.feedPairs(), bib);
   assert([...Pb.valid, ...Pb.test].every(p => p[3]), "la Biblioteca elige o mide"); assert.strictEqual(Pb.bTrain.length, 40);
-  const solo = mundo(); solo.S.liked = soloBib.S.liked; solo.S.hidden = soloBib.S.hidden; solo.evolve();
+  const solo = mundo(); solo.S.liked = soloBib.S.liked; solo.S.hidden = soloBib.S.hidden; await solo.evolve();
   assert.deepStrictEqual(Object.keys(solo.S.genes).sort(), ["bib", "parejas", "t"], "con solo Biblioteca cambia pesos, red, meta o nivel: " + Object.keys(solo.S.genes));
   console.log("OK  la Biblioteca solo entrena");
+
+  // 2d. El Worker ejecuta las mismas funciones: con la misma semilla, el mismo resultado
+  const M2d = mundo(); inicios(M2d, 30, 1000, 2);
+  const Q = M2d.partir(M2d.feedPairs(), []), meta = {sigma: .3, pm: .2, lambda: .01};
+  const pedido = {cur: M2d.genes(), M: meta, M2: meta, red: null, activo: false, train: Q.train, valid: Q.valid, cTrain: Q.cTrain, bTrain: Q.bTrain};
+  const azar = Math.random, conAzar = f => { Math.random = M2d.conSemilla(9); try { return f(); } finally { Math.random = azar; } };
+  let salida; const hilo = vm.createContext({postMessage: x => { salida = JSON.stringify(x); }}); hilo.self = hilo;
+  vm.runInContext(M2d.fuenteObrero(), hilo); hilo.semilla = vm.runInContext("(" + M2d.conSemilla + ")(9)", vm.createContext({})); vm.runInContext("Math.random = semilla", hilo);
+  hilo.onmessage({data: {f: "aprender", args: [pedido], sano: true}});
+  assert.strictEqual(salida, JSON.stringify(conAzar(() => M2d.aprender(pedido))));
+  console.log("OK  en segundo plano sale lo mismo");
+
+  // 2e. Si borras o cambias el algoritmo mientras calcula, ese resultado no se aplica
+  const M2e = mundo(); inicios(M2e, 30, 1000, 2);
+  const vuelta = M2e.evolve(); M2e.S.genes = {}; await vuelta;
+  assert.deepStrictEqual(M2e.S.genes, {});
+  console.log("OK  lo borrado no vuelve");
 
   // 3. Crecer no cambia ninguna predicción y para en 16
   const rnd = M.conSemilla(3), X = Array.from({length: 50}, () => Array.from({length: 8}, rnd)), R = M.redNueva(4, X, rnd), antes = X.map(f => M.redOut(R, f));
@@ -129,7 +146,7 @@ function inicios(M, n, desde, semilla, gusto = gusta) {
 
   // 9b. La propuesta se queda hasta que se acepta, se rechaza o se enciende la mejora automática; mientras, no hay corte nuevo
   const propuesta = JSON.stringify(M.S.genes.prop);
-  M.evolve(); await M.probarNuevo(); M.algoSet(M.genes(), "otra versión", true);
+  await M.evolve(); await M.probarNuevo(); M.algoSet(M.genes(), "otra versión", true);
   assert.strictEqual(JSON.stringify(M.S.genes.prop), propuesta, "la propuesta se ha perdido");
   assert(!M.S.genes.nuevo.corte, "corte nuevo con una propuesta pendiente");
   const pendiente = JSON.stringify(M.S.genes);
@@ -156,12 +173,12 @@ function inicios(M, n, desde, semilla, gusto = gusta) {
 
   // 10. El actual sigue funcionando y, con el nuevo activo, la red crece sobre la suya
   M = mundo(); inicios(M, 60, 1000, 9); M.S.genes = {nuevo: {estado: "activo", version: 1}};
-  let t0 = Date.now(); M.evolve(); assert.strictEqual(M.S.genes.nuevo.estado, "activo"); assert(M.S.genes.curva.length);
+  let t0 = Date.now(); await M.evolve(); assert.strictEqual(M.S.genes.nuevo.estado, "activo"); assert(M.S.genes.curva.length);
   console.log(`OK  evolve con el nuevo activo (${Date.now() - t0} ms)`);
 
   // Tiempos con el tope de datos (150 Inicios), para ver si bloquea la pantalla
   M = mundo(); inicios(M, 150, 1000, 11);
   t0 = Date.now(); M.redCrece(M.feedPairs(), [], M.genes(), null); const tn = Date.now() - t0;
-  t0 = Date.now(); M.evolve(); const tv = Date.now() - t0;
+  t0 = Date.now(); await M.evolve(); const tv = Date.now() - t0;
   console.log(`    150 Inicios, ${M.feedPairs().length} parejas: entrenar el nuevo ${tn} ms; vuelta completa del actual ${tv} ms; guardado ${Math.round(JSON.stringify(M.S.shown).length / 1024)} KB`);
 })().catch(e => { console.error("FALLA", e.message); process.exit(1); });

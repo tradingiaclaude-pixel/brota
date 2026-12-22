@@ -801,26 +801,52 @@ function redPasada(R, pairs, idx, W, lr, rnd = Math.random) { // una pasada: tod
     }
 }
 const accRed = (W, R, pairs) => { let ok = 0, all = 0; pairs.forEach(([a, b, k]) => { all += k; if (dot(W, a) + redOut(R, a) > dot(W, b) + redOut(R, b)) ok += k; }); return ok / (all || 1); };
-function evolve() {
+function aprender({cur, M, M2, red, sinRed, activo, train, valid, cTrain, bTrain}) { // lo que se prueba para mejorar: la parte pesada, sin tocar S
+  // cada forma de aprender se juzga por la media de dos pasadas: el algoritmo genético tiene azar y una sola pasada engaña
+  const corre = Mx => { const r = [ga(train, Mx, cur), ga(train, Mx, cur)].map(w => [accuracy(w, valid), w]).sort((p, q) => q[0] - p[0]); return [(r[0][0] + r[1][0]) / 2, r[0][1]]; };
+  const [v1, w1] = corre(M), [v2, w2] = corre(M2);
+  const mejoro = v2 > v1 + .004, best = mejoro ? w2 : w1, Mn = mejoro ? M2 : M;
+  // La red neuronal: su tamaño y su velocidad de aprender también se mejoran solos (la suya frente a una vecina); solo entra si de verdad suma
+  let candR = null, nnCfg = null, nnVecina = false;
+  if (activo && !sinRed && train.length >= 60) { // en este dispositivo ganó el nuevo: la red crece sobre la que ya tiene y repasa lo antiguo
+    const R = redCrece(cTrain, bTrain, best, red, Mn.nnLr || .05);
+    if (accRed(best, R, valid) > accuracy(best, valid) + .005) candR = R;
+  } else if (!sinRed && train.length >= 60) {
+    const c1 = {H: Mn.nnH || 8, lr: Mn.nnLr || .05}, c2 = {H: Math.min(16, Math.max(3, c1.H + (Math.random() < .5 ? -2 : 2))), lr: +Math.min(.3, Math.max(.005, c1.lr * Math.exp((Math.random() - .5) * 1.2))).toFixed(4)};
+    const [r1, r2] = [c1, c2].map(c => { const R = redEntrena(train, best, c.H, c.lr); return [accRed(best, R, valid), R, c]; }), ganadora = r2[0] > r1[0] + .004 ? r2 : r1;
+    if (ganadora[0] > accuracy(best, valid) + .005) { candR = ganadora[1]; nnCfg = ganadora[2]; nnVecina = ganadora === r2; }
+  }
+  return {mejoro, best, Mn, candR, nnCfg, nnVecina};
+}
+// --- El cálculo pesado va en un Worker (otro hilo del navegador): la pantalla no se queda parada. Ejecuta estas mismas funciones ---
+const fuenteObrero = () => `const GENES0 = ${JSON.stringify(GENES0)};\nlet SANO; const sano = () => SANO;\n`
+  + Object.entries({dot, accuracy, ga, redNueva, redFw, redOut, redEntrena, barajar, redRedondea, redPasada, accRed, conSemilla, redCopia, redCrecer, repaso, perdida, redCrece, medirNuevo, aprender, tardanza}).map(([n, f]) => `var ${n} = ${f};`).join("\n")
+  + `\nonmessage = e => { SANO = e.data.sano; postMessage(self[e.data.f](...e.data.args)); };`;
+let URL_OBRERO = null;
+const aparte = (f, ...args) => new Promise((ok, mal) => { // si no hay Worker o falla, se calcula aquí, con el mismo resultado
+  const aqui = () => { try { ok(f(...args)); } catch (e) { mal(e); } };
+  let w;
+  try { w = new Worker(URL_OBRERO ||= URL.createObjectURL(new Blob([fuenteObrero()], {type: "text/javascript"}))); } catch { return aqui(); }
+  w.onmessage = e => { w.terminate(); ok(e.data); };
+  w.onerror = e => { e.preventDefault?.(); w.terminate(); aqui(); };
+  w.postMessage({f: f.name, args, sano: sano()});
+});
+let APRENDIENDO = false;
+async function aprenderAhora() { // una vuelta cada vez: la anterior puede seguir calculando
+  if (APRENDIENDO) return;
+  APRENDIENDO = true;
+  try { await evolve(); await probarNuevo(); } finally { APRENDIENDO = false; }
+}
+async function evolve() {
   const casa = feedPairs(), bib = bibPairs(), G = S.genes, pct = x => Math.round(x * 100) + " %", r3 = x => +x.toFixed(3);
   if (casa.length + bib.length < 25) return;
   const {cTrain, bTrain, train, valid, test} = partir(casa, bib), activo = G.nuevo?.estado === "activo";
   const cur = genes(), M = {...META0, ...G.meta}, M2 = metaVecina(M);
   const elige = valid.length >= 10; // sin Inicios con los que validar no se cambian pesos, red ni forma de aprender
-  // cada forma de aprender se juzga por la media de dos pasadas: el algoritmo genético tiene azar y una sola pasada engaña
-  const corre = Mx => { const r = [ga(train, Mx, cur), ga(train, Mx, cur)].map(w => [accuracy(w, valid), w]).sort((p, q) => q[0] - p[0]); return [(r[0][0] + r[1][0]) / 2, r[0][1]]; };
-  const [v1, w1] = elige ? corre(M) : [0, cur], [v2, w2] = elige ? corre(M2) : [0, cur];
-  const mejoro = v2 > v1 + .004, best = mejoro ? w2 : w1, Mn = mejoro ? M2 : M, ahoraR = G.sinRed ? null : G.red || null;
-  // La red neuronal: su tamaño y su velocidad de aprender también se mejoran solos (la suya frente a una vecina); solo entra si de verdad suma
-  let candR = elige ? null : ahoraR, nnCfg = null, nnVecina = false;
-  if (!elige) { /* se queda como está */ } else if (activo && !G.sinRed && train.length >= 60) { // en este dispositivo ganó el nuevo: la red crece sobre la que ya tiene y repasa lo antiguo
-    const R = redCrece(cTrain, bTrain, best, G.red || null, Mn.nnLr || .05);
-    if (accRed(best, R, valid) > accuracy(best, valid) + .005) candR = R;
-  } else if (!G.sinRed && train.length >= 60) {
-    const c1 = {H: Mn.nnH || 8, lr: Mn.nnLr || .05}, c2 = {H: Math.min(16, Math.max(3, c1.H + (Math.random() < .5 ? -2 : 2))), lr: +Math.min(.3, Math.max(.005, c1.lr * Math.exp((Math.random() - .5) * 1.2))).toFixed(4)};
-    const [r1, r2] = [c1, c2].map(c => { const R = redEntrena(train, best, c.H, c.lr); return [accRed(best, R, valid), R, c]; }), ganadora = r2[0] > r1[0] + .004 ? r2 : r1;
-    if (ganadora[0] > accuracy(best, valid) + .005) { candR = ganadora[1]; nnCfg = ganadora[2]; nnVecina = ganadora === r2; }
-  }
+  const ahoraR = G.sinRed ? null : G.red || null;
+  const {mejoro, best, Mn, candR, nnCfg, nnVecina} = elige ? await aparte(aprender, {cur, M, M2, red: G.red || null, sinRed: G.sinRed, activo, train, valid, cTrain, bTrain})
+    : {mejoro: false, best: cur, Mn: M, candR: ahoraR, nnCfg: null, nnVecina: false};
+  if (S.genes !== G || trial()) return; // mientras calculaba has cambiado, borrado o prestado el algoritmo: este resultado ya no vale
   const a = accRed(cur, ahoraR, test), b = accRed(best, candR, test), mide = test.length >= 10; // sin Inicios bastantes no hay acierto que apuntar
   S.genes = {...G, ...(elige ? {meta: {...Mn, ...(nnCfg ? {nnH: nnCfg.H, nnLr: nnCfg.lr} : {})}, nivel: (G.nivel || 0) + (mejoro ? 1 : 0) + (nnVecina ? 1 : 0)} : {}), ...(mide ? {acierto: r3(a), antes: r3(accuracy(GENES0, test)), prueba: test.length} : {}),
     parejas: casa.length + bib.length, bib: bib.length, t: Date.now()};
@@ -901,8 +927,10 @@ function medirNuevo(inicios, actual, nuevo) { // acierto de los dos con las mism
 }
 const dejarNuevo = () => { const N = S.genes.nuevo; if (N) S.genes = {...S.genes, nuevo: {estado: "no mejora", ultimo: N.ultimo}}; }; // otra vuelta a la prueba: corte nuevo y datos sin usar
 const ponerNuevo = ultimo => { S.genes = {...S.genes, nuevo: {estado: "activo", version: algoHist().at(-1).n, ultimo}}; save(); };
-const respiro = () => new Promise(r => setTimeout(r));
-async function tarda(f) { const t = []; for (let i = 0; i < 5; i++) { await respiro(); const t0 = performance.now(); f(); t.push(performance.now() - t0); } return t.sort((a, b) => a - b)[2]; }
+function tardanza(todo, casa, bib, W, base, lr) { // cuánto tarda entrenar el de siempre y el nuevo: la mediana de 5
+  const t = f => Array.from({length: 5}, () => { const t0 = performance.now(); f(); return performance.now() - t0; }).sort((a, b) => a - b)[2];
+  return [t(() => redEntrena(todo, W, base?.H || 8, lr)), t(() => redCrece(casa, bib, W, base, lr))];
+}
 async function probarNuevo() {
   const G = S.genes, N = G.nuevo, pct = x => Math.round(x * 100) + " %";
   if (G.sinRed || N?.estado === "activo" || G.prop?.nuevo || frenoTiempo()) return; // con el freno de tiempo puesto no se cambia nada
@@ -911,7 +939,8 @@ async function probarNuevo() {
     const fuera = new Set([...new Set(casa.map(p => p[3]))].sort((a, b) => a - b).filter((_, i) => i % 5 === 0)); // uno de cada cinco Inicios no entra en el entrenamiento: con ellos se ve si olvida
     const resto = casa.filter(p => !fuera.has(p[3])), reserva = casa.filter(p => fuera.has(p[3]));
     if (resto.length + bib.length < 60) return;
-    const w = genes(), base = G.red || null, lr = G.meta?.nnLr || .05, red = redCrece(resto, bib, w, base, lr);
+    const w = genes(), base = G.red || null, lr = G.meta?.nnLr || .05, red = await aparte(redCrece, resto, bib, w, base, lr);
+    if (S.genes !== G) return;
     const olvida = reserva.length > 0 && accRed(w, red, reserva) < accRed(w, base, reserva) - .02;
     S.genes = {...S.genes, nuevo: {estado: "reuniendo datos", corte: Date.now(), w, base, red, lr, olvida, inicios: 0, parejas: 0, ultimo: N?.ultimo}};
     return save();
@@ -922,15 +951,16 @@ async function probarNuevo() {
     S.genes = {...S.genes, nuevo: {...N, inicios: T.inicios, parejas: T.parejas}};
     return save();
   }
-  const r = medirNuevo(T.lista, {w: N.w, red: N.base}, {w: N.w, red: N.red}); // una sola medición con estos datos
+  const r = await aparte(medirNuevo, T.lista, {w: N.w, red: N.base}, {w: N.w, red: N.red}); // una sola medición con estos datos
   let entra = r.b - r.a >= .01 && r.bajo > 0 && !N.olvida;
   if (entra) { // entrenar el nuevo puede tardar como mucho el doble que el actual
     const casa = feedPairs(), bib = bibPairs(), todo = [...casa, ...bib];
-    const viejo = await tarda(() => redEntrena(todo, N.w, N.base?.H || 8, N.lr)), nuevo = await tarda(() => redCrece(casa, bib, N.w, N.base, N.lr));
+    const [viejo, nuevo] = await aparte(tardanza, todo, casa, bib, N.w, N.base, N.lr);
     if (S.genes.nuevo !== N || S.genes.sinRed || frenoTiempo()) return; // algo ha cambiado mientras medía
     entra = nuevo <= 2 * viejo;
   }
-  const cur = genes(), ahoraR = S.genes.red || null, real = medirNuevo(T.lista, {w: cur, red: ahoraR}, {w: N.w, red: N.red}); // el que se sustituiría es el de ahora, que puede haber cambiado desde el corte
+  const antesDeMedir = S.genes, cur = genes(), ahoraR = S.genes.red || null, real = await aparte(medirNuevo, T.lista, {w: cur, red: ahoraR}, {w: N.w, red: N.red}); // el que se sustituiría es el de ahora, que puede haber cambiado desde el corte
+  if (S.genes !== antesDeMedir) return;
   entra = entra && real.b >= real.a;
   const ultimo = {...r, sustituido: real.a, inicios: T.inicios, parejas: T.parejas, t: Date.now()};
   S.genes = {...S.genes, nuevo: {estado: "no mejora", ultimo}};
@@ -1084,7 +1114,7 @@ const pages = {
     const f = await buildFeed(); // el último feed se ve al instante; este lo sustituye cuando llega
     if (!f.length) return;
     try { localStorage.feed = JSON.stringify(f.slice(0, 60)); } catch {}
-    save(); if (Date.now() - (S.genes.t || 0) > 36e5 && !trial() && !S.genes.sinAprender && !S.genes.apagado) setTimeout(() => { evolve(); probarNuevo(); }, 3000); // una vez por hora, cuando el Inicio ya está pintado
+    save(); if (Date.now() - (S.genes.t || 0) > 36e5 && !trial() && !S.genes.sinAprender && !S.genes.apagado) setTimeout(aprenderAhora, 3000); // una vez por hora, cuando el Inicio ya está pintado
     if ($("feed") && document.querySelector(".chip.on")?.textContent === "Todo") $("feed").innerHTML = grid(noShorts(f), true);
   },
   async explore(m, [cat = "Tendencias"]) {
