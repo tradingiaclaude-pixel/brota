@@ -1160,11 +1160,17 @@ const pages = {
     if (!S.subs.length) return m.innerHTML = head + loading("Aún no tienes suscripciones. Entra en un canal y pulsa «Suscribirse», o trae las tuyas de YouTube: en takeout.google.com elige solo YouTube y, dentro, «suscripciones»; luego importa el archivo subscriptions.csv.");
     m.innerHTML = head + `<div id="r">${skel(12)}</div>`;
     const nuevos = new Set(Object.values(NEWS).flat());
+    const aqui = location.hash, subs = [...S.subs]; // todos los canales, en tandas; si sales de la vista, deja de pedir
+    let llegados = 0;
     const pinta = lists => { // sale por tandas: lo que ya llegó se ve enseguida
       const mixed = []; for (let i = 0; i < 8; i++) lists.forEach(l => l && l[i] && mixed.push(l[i])); // lo más nuevo de cada canal primero
-      if ($("r") && mixed.length) $("r").innerHTML = grid(mixed.map(v => nuevos.has(v.id) ? {...v, why: "Nuevo de tu suscripción"} : v), true);
+      if (location.hash === aqui && $("r") && mixed.length) $("r").innerHTML = grid(mixed.slice(0, 160).map(v => nuevos.has(v.id) ? {...v, why: "Nuevo de tu suscripción"} : v), true);
     };
-    pinta(await enTandas(S.subs.slice(0, 20), CANAL_A_LA_VEZ, c => api(`/api/channel?id=${encodeURIComponent(c.id)}&n=8`).then(fallo), pinta));
+    const lists = await enTandas(subs, CANAL_A_LA_VEZ, c => location.hash === aqui ? api(`/api/channel?id=${encodeURIComponent(c.id)}&n=8`).then(fallo) : [],
+      l => (++llegados === 1 || llegados % 8 === 0) && pinta(l));
+    pinta(lists);
+    apuntaNuevos(subs, lists); // lo que acaba de traer la vista vale como comprobación
+    if (location.hash === aqui) comprobado = Date.now();
     markSubsSeen(); // al verlos aquí, dejan de contar como nuevos
   },
   history: m => { title("Historial"); m.innerHTML = `<div class="row"><h2 class="grow">Historial</h2>${S.history.length ? `<button class="pill" onclick="if(this.dataset.sure){S.history=[];save();route()}else{this.dataset.sure=1;this.lastChild.textContent='Pulsa otra vez para borrar todo'}">${ic("trash")}<span>Borrar historial</span></button>` : ""}</div>` + grid([...S.history].reverse()); },
@@ -2484,17 +2490,26 @@ const unirSeen = (a, b) => { for (const [c, ids] of Object.entries(b)) if (Array
 const getSeen = () => { let l = {}; try { l = JSON.parse(localStorage.subsSeen || "{}"); } catch {} return unirSeen(unirSeen({}, S.subsSeen && typeof S.subsSeen === "object" ? S.subsSeen : {}), l); };
 const putSeen = seen => { try { localStorage.subsSeen = JSON.stringify(seen); } catch {} S.subsSeen = seen; save(); };
 let NEWS = {}; // canal → vídeos que aún no has visto en «Suscripciones»
-async function checkNew() {
-  if (!fOn("yt")) return; // los avisos de vídeos nuevos miran tus canales de YouTube
+const CADA_AVISO = 30 * 60e3; // como mucho una comprobación cada 30 minutos, y solo con la app a la vista
+let comprobado = 0, comprobando = false;
+function apuntaNuevos(subs, lists) { // compara lo más nuevo de cada canal con lo ya visto
   const seen = getSeen();
-  for (const c of S.subs.slice(0, 30)) { // de uno en uno: el servidor guarda cada canal 10 minutos
-    const ids = ((await api(`/api/channel?id=${encodeURIComponent(c.id)}&n=5`))?.videos || []).map(v => v.id);
-    if (!ids.length) continue;
+  subs.forEach((c, i) => {
+    const ids = (lists[i] || []).slice(0, 5).map(v => v.id);
+    if (!ids.length) return;
     if (!seen[c.id]) seen[c.id] = ids; // la primera vez nada cuenta como nuevo
     else NEWS[c.id] = ids.filter(id => !seen[c.id].includes(id));
-  }
-  putSeen(unirSeen(getSeen(), seen)); // lo marcado como visto mientras se revisaba no se pisa
-  paintBadge();
+  });
+  putSeen(seen);
+}
+async function checkNew() {
+  if (!fOn("yt") || document.hidden || location.hash === "#/subs" || comprobando || Date.now() - comprobado < CADA_AVISO) return; // los avisos miran tus canales de YouTube
+  comprobando = true; comprobado = Date.now();
+  try {
+    const subs = [...S.subs];
+    apuntaNuevos(subs, await enTandas(subs, CANAL_A_LA_VEZ, c => api(`/api/channel?id=${encodeURIComponent(c.id)}&n=5`).then(fallo)));
+    paintBadge();
+  } finally { comprobando = false; }
 }
 const newCount = () => Object.values(NEWS).reduce((n, l) => n + l.length, 0);
 function paintBadge() {
@@ -2865,7 +2880,7 @@ addEventListener("keydown", e => {
   if (e.shiftKey && k === "n") { e.preventDefault(); next(); } else if (act) { e.preventDefault(); act(); }
 });
 try { if (localStorage.mini === "1") document.body.classList.add("mini"); applyFx(); } catch {}
-loadConfig().then(() => local() ? (() => { try { return JSON.parse(localStorage.brota || "{}"); } catch { return {}; } })() : fetch("/api/state").then(r => r.json())).then(s => { S = {...S, ...s}; if (typeof S.noShorts !== "boolean") try { if (localStorage.noShorts === "false") setNoShorts(false); } catch {} algCargar(); S.interests = cleanInterests(S.interests); try { if (localStorage.sinAnuncios !== "1") { localStorage.mode = "native"; localStorage.sinAnuncios = "1"; } } catch {} route(); setTimeout(novedades, 1200); setTimeout(() => exploreList("Tendencias"), 9000); setTimeout(checkNew, 5000); setInterval(checkNew, 30 * 60e3); }).catch(route);
+loadConfig().then(() => local() ? (() => { try { return JSON.parse(localStorage.brota || "{}"); } catch { return {}; } })() : fetch("/api/state").then(r => r.json())).then(s => { S = {...S, ...s}; if (typeof S.noShorts !== "boolean") try { if (localStorage.noShorts === "false") setNoShorts(false); } catch {} algCargar(); S.interests = cleanInterests(S.interests); try { if (localStorage.sinAnuncios !== "1") { localStorage.mode = "native"; localStorage.sinAnuncios = "1"; } } catch {} route(); setTimeout(novedades, 1200); setTimeout(() => exploreList("Tendencias"), 9000); setTimeout(checkNew, 5000); setInterval(checkNew, 60e3); }).catch(route);
 </script>
 </body>
 </html>

@@ -36,5 +36,22 @@ async function ensayo(total, falla, respuestaMala) {
     assert(r.enVuelo.slice(8).every(n => n <= 4), caso + ": tras el fallo siguen más de 4 a la vez: " + r.enVuelo);
     assert.deepStrictEqual([...r.pedidas].sort((a, b) => a - b), [...Array(20).keys()], caso + ": cada canal se pide una sola vez");
   }
-  console.log("OK  enTandas: 8 a la vez, baja a 4 tras un fallo y no reintenta");
+  // Avisos: miran todas las suscripciones de 8 en 8, como mucho cada 30 minutos y solo con la app a la vista.
+  const subs = [...Array(45).keys()].map(k => ({id: "c" + k}));
+  const pedidos = [], documento = {hidden: false};
+  let abiertas = 0, maximo = 0, ahora = 1e12;
+  const api = async p => { pedidos.push(p); maximo = Math.max(maximo, ++abiertas); await new Promise(setImmediate); abiertas--; return {videos: [{id: "v" + p}]}; };
+  const avisos = new Function("S", "api", "document", "Date", "fOn", "getSeen", "putSeen", "paintBadge", "enTandas", "fallo", "CANAL_A_LA_VEZ", "location",
+    trozo("let NEWS = {}", "  } finally { comprobando = false; }\n}\n") + "return checkNew;")(
+    {subs}, api, documento, {now: () => ahora}, () => true, () => ({}), () => {}, () => {}, enTandas, fallo, CANAL_A_LA_VEZ, {hash: "#/"});
+  await avisos();
+  assert.strictEqual(pedidos.length, 45, "los avisos miran todos los canales, no solo 30");
+  assert.strictEqual(maximo, 8);
+  ahora += 29 * 60e3; await avisos();
+  assert.strictEqual(pedidos.length, 45, "antes de 30 minutos no se vuelve a pedir");
+  ahora += 60e3; documento.hidden = true; await avisos();
+  assert.strictEqual(pedidos.length, 45, "con la app oculta no se pide");
+  documento.hidden = false; await avisos();
+  assert.strictEqual(pedidos.length, 90);
+  console.log("OK  enTandas: 8 a la vez, baja a 4 tras un fallo y no reintenta; avisos de todos los canales cada 30 min");
 })().catch(e => { console.error(e.message || e); process.exit(1); });
