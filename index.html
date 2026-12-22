@@ -729,9 +729,8 @@ function parejasDe(shown) { // parejas «lo que elegiste» contra «lo que no»,
 function partir(casa, bib) { // aparta Inicios enteros (los más recientes): parejas del mismo Inicio en los dos lados inflaban el acierto
   const t = [...new Set(casa.map(p => p[3]))].sort((a, b) => a - b), k = t.length >= 3 ? Math.max(1, Math.round(t.length / 5)) : 0;
   const prueba = new Set(t.slice(t.length - k)), valida = new Set(t.slice(t.length - 2 * k, t.length - k));
-  const trozo = r => bib.filter((_, i) => i % 5 === r), cTest = casa.filter(p => prueba.has(p[3]));
-  const cTrain = casa.filter(p => !prueba.has(p[3]) && !valida.has(p[3])), bTrain = bib.filter((_, i) => i % 5 < 3);
-  return {cTrain, bTrain, train: [...cTrain, ...bTrain], valid: [...casa.filter(p => valida.has(p[3])), ...trozo(3)], test: cTest}; // solo se mide con Inicios: la Biblioteca únicamente enseña
+  const cTrain = casa.filter(p => !prueba.has(p[3]) && !valida.has(p[3])), de = s => casa.filter(p => s.has(p[3]));
+  return {cTrain, bTrain: bib, train: [...cTrain, ...bib], valid: de(valida), test: de(prueba)}; // la Biblioteca solo entrena: se elige y se mide con Inicios
 }
 const accuracy = (w, pairs) => { let ok = 0, all = 0; pairs.forEach(([a, b, k]) => { all += k; if (dot(w, a) > dot(w, b)) ok += k; }); return ok / (all || 1); };
 function bibPairs() { // tu Biblioteca también enseña: lo que te gusta, guardas en listas o ves casi entero, frente a lo que cierras pronto u ocultas
@@ -807,13 +806,14 @@ function evolve() {
   if (casa.length + bib.length < 25) return;
   const {cTrain, bTrain, train, valid, test} = partir(casa, bib), activo = G.nuevo?.estado === "activo";
   const cur = genes(), M = {...META0, ...G.meta}, M2 = metaVecina(M);
+  const elige = valid.length >= 10; // sin Inicios con los que validar no se cambian pesos, red ni forma de aprender
   // cada forma de aprender se juzga por la media de dos pasadas: el algoritmo genético tiene azar y una sola pasada engaña
   const corre = Mx => { const r = [ga(train, Mx, cur), ga(train, Mx, cur)].map(w => [accuracy(w, valid), w]).sort((p, q) => q[0] - p[0]); return [(r[0][0] + r[1][0]) / 2, r[0][1]]; };
-  const [v1, w1] = corre(M), [v2, w2] = corre(M2);
+  const [v1, w1] = elige ? corre(M) : [0, cur], [v2, w2] = elige ? corre(M2) : [0, cur];
   const mejoro = v2 > v1 + .004, best = mejoro ? w2 : w1, Mn = mejoro ? M2 : M, ahoraR = G.sinRed ? null : G.red || null;
   // La red neuronal: su tamaño y su velocidad de aprender también se mejoran solos (la suya frente a una vecina); solo entra si de verdad suma
-  let candR = null, nnCfg = null, nnVecina = false;
-  if (activo && !G.sinRed && train.length >= 60) { // en este dispositivo ganó el nuevo: la red crece sobre la que ya tiene y repasa lo antiguo
+  let candR = elige ? null : ahoraR, nnCfg = null, nnVecina = false;
+  if (!elige) { /* se queda como está */ } else if (activo && !G.sinRed && train.length >= 60) { // en este dispositivo ganó el nuevo: la red crece sobre la que ya tiene y repasa lo antiguo
     const R = redCrece(cTrain, bTrain, best, G.red || null, Mn.nnLr || .05);
     if (accRed(best, R, valid) > accuracy(best, valid) + .005) candR = R;
   } else if (!G.sinRed && train.length >= 60) {
@@ -822,7 +822,7 @@ function evolve() {
     if (ganadora[0] > accuracy(best, valid) + .005) { candR = ganadora[1]; nnCfg = ganadora[2]; nnVecina = ganadora === r2; }
   }
   const a = accRed(cur, ahoraR, test), b = accRed(best, candR, test), mide = test.length >= 10; // sin Inicios bastantes no hay acierto que apuntar
-  S.genes = {...G, meta: {...Mn, ...(nnCfg ? {nnH: nnCfg.H, nnLr: nnCfg.lr} : {})}, nivel: (G.nivel || 0) + (mejoro ? 1 : 0) + (nnVecina ? 1 : 0), ...(mide ? {acierto: r3(a), antes: r3(accuracy(GENES0, test)), prueba: test.length} : {}),
+  S.genes = {...G, ...(elige ? {meta: {...Mn, ...(nnCfg ? {nnH: nnCfg.H, nnLr: nnCfg.lr} : {})}, nivel: (G.nivel || 0) + (mejoro ? 1 : 0) + (nnVecina ? 1 : 0)} : {}), ...(mide ? {acierto: r3(a), antes: r3(accuracy(GENES0, test)), prueba: test.length} : {}),
     parejas: casa.length + bib.length, bib: bib.length, t: Date.now()};
   const curva = (x, red) => { if (mide) S.genes.curva = [...(S.genes.curva || []), {t: Date.now(), a: r3(x), red: !!red}].slice(-60); }; // para ver cómo crece
   if (!(S.genes.manual && S.genes.prop?.nuevo)) delete S.genes.prop; // la propuesta del algoritmo nuevo espera tu respuesta: medirla ya ha gastado sus Inicios

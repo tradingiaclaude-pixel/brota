@@ -56,6 +56,14 @@ function inicios(M, n, desde, semilla, gusto = gusta) {
   assert(soloBib.S.genes.t && !soloBib.S.genes.curva && soloBib.S.genes.acierto === undefined, "apunta un acierto sin haber medido");
   console.log("OK  la Biblioteca no mide");
 
+  // 2c. La Biblioteca solo entrena: tampoco elige entre candidatos. Sin Inicios con los que validar no cambia nada
+  const M2c = mundo(); inicios(M2c, 30, 1000, 2);
+  const bib = Array.from({length: 40}, () => par(0)), Pb = M2c.partir(M2c.feedPairs(), bib);
+  assert([...Pb.valid, ...Pb.test].every(p => p[3]), "la Biblioteca elige o mide"); assert.strictEqual(Pb.bTrain.length, 40);
+  const solo = mundo(); solo.S.liked = soloBib.S.liked; solo.S.hidden = soloBib.S.hidden; solo.evolve();
+  assert.deepStrictEqual(Object.keys(solo.S.genes).sort(), ["bib", "parejas", "t"], "con solo Biblioteca cambia pesos, red, meta o nivel: " + Object.keys(solo.S.genes));
+  console.log("OK  la Biblioteca solo entrena");
+
   // 3. Crecer no cambia ninguna predicción y para en 16
   const rnd = M.conSemilla(3), X = Array.from({length: 50}, () => Array.from({length: 8}, rnd)), R = M.redNueva(4, X, rnd), antes = X.map(f => M.redOut(R, f));
   for (let i = 0; i < 10; i++) M.redCrecer(R, rnd);

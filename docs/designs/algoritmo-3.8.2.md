@@ -22,7 +22,7 @@ Estado: diseño, pendiente de revisión del CPO. El algoritmo no se programa has
 2. **Apartados.** Todos los Inicios posteriores al corte, enteros, hasta juntar al menos 20 Inicios con pareja **y** 300 parejas. Ninguno de los dos los ha visto.
 3. **Una sola medición** con esos Inicios. Para volver a medir hace falta un corte nuevo y otros 20 Inicios y 300 parejas que no se hayan usado.
 
-La Biblioteca no tiene Inicio: solo entrena, con lo fechado antes del corte: se excluyen sus parejas de Inicios posteriores al corte. Con ella nunca se mide el acierto ni se decide si el nuevo entra: solo sirve para entrenar y, en el actual, también para elegir entre sus propios candidatos.
+La Biblioteca no tiene Inicio: solo entrena, con lo fechado antes del corte: se excluyen sus parejas de Inicios posteriores al corte. Con ella nunca se mide el acierto ni se decide si el nuevo entra: solo sirve para entrenar. Tampoco elige entre candidatos: sin 10 parejas de Inicios para validar, el actual no cambia pesos, red ni forma de aprender.
 
 | Punto | «Entra si» se cumple **todo** |
 |---|---|
@@ -38,7 +38,7 @@ Con la mejora automática apagada, la propuesta se queda hasta que se acepta, se
 
 El punto mínimo de mejora y el intervalo se calculan contra el actual congelado en el corte; contra el de ahora solo se exige no perder. Para ver el olvido, uno de cada cinco Inicios anteriores al corte no entra en el entrenamiento del nuevo. El actual también mide solo con Inicios; si no llegan a 10 parejas, no apunta acierto ni cambia nada.
 
-Con menos datos: «reuniendo datos». Si entra, se instala ese mismo modelo medido. Límite conocido: cada nuevo intento con datos nuevos es otra ocasión de que gane por azar.
+Con menos datos: «reuniendo datos». La 3.8.2 no muestra textos de estado (sin cambios de interfaz): el estado solo se guarda. Si entra, se instala ese mismo modelo medido. Límite conocido: cada nuevo intento con datos nuevos es otra ocasión de que gane por azar.
 
 ## El algoritmo nuevo
 - La misma red de 8 rasgos y una capa. **Parte de la red ya aprendida** (`S.genes.red`); solo si no hay ninguna empieza con 4 neuronas.

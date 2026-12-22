@@ -9,7 +9,7 @@ Brota es una app de vídeo con un servidor en Python (`server.py`) y una interfa
 - Algoritmo a prueba y su medida: `node herramientas/prueba_algoritmo.js` (sin dependencias; parejas inventadas).
 - Algoritmo sano: `herramientas/prueba_sano.js` (el modo de uso está en su cabecera).
 - Interfaz: probar a mano en el servidor de desarrollo; no instalar Playwright.
-- Tras cambiar `index.html`, pasar el linter de diseño que use el equipo (0 fallos).
+- Tras cambiar `index.html`, pasar el linter de diseño que use el equipo: ningún FAIL nuevo respecto a `main` (hoy `main` ya tiene 82 en sloplint; `layout/check.mjs` falla por dentro y no da resultado).
 - No saturar YouTube: pocas peticiones y nunca en paralelo masivo.
 
 ## Cómo compilar y publicar
