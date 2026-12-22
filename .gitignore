@@ -70,3 +70,5 @@ __pycache__/
 !/herramientas/firma_apk.py
 !/notas-beta.md
 !/herramientas/comprobar-app-idiomas.py
+!/herramientas/prueba_listas.py
+!/herramientas/prueba_titulos.js

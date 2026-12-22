@@ -478,7 +478,14 @@ def write_note(s):
 
 class _Mudo:  # el .exe no tiene consola: yt-dlp no debe escribir nada
     def debug(self, m): pass
-    info = warning = error = debug
+    info = error = debug
+
+    def warning(self, m):  # «Giving up»: yt-dlp se rindió a medias y lo que devuelve puede venir cortado
+        if "Giving up" in str(m):
+            ULTIMO.cortado = True
+
+
+ULTIMO = threading.local()  # qué pasó en la última llamada a yt-dlp de este hilo (error y si la respuesta vino cortada)
 
 
 def ytdlp(*args):
@@ -499,7 +506,8 @@ def ytdlp(*args):
                 time.sleep(min(10, max(0, max(f.get("available_at") or 0 for f in fmts) - time.time())))
                 return "\n".join(f["url"] for f in fmts if f.get("url"))
             return json.dumps(ydl.sanitize_info(info))
-    except Exception:
+    except Exception as e:
+        ULTIMO.error = str(e)
         registrar("extraer informacion de un video")
         return ""
 
@@ -508,7 +516,8 @@ def cached(key, fn):
     if key in CACHE and time.time() - CACHE[key][0] < 600:
         return CACHE[key][1]
     val = fn()
-    if val and not (isinstance(val, dict) and "title" in val and not val["title"]):  # un fallo pasajero de YouTube no se guarda 10 minutos
+    mal = isinstance(val, dict) and (("title" in val and not val["title"]) or val.get("fallo") or val.get("cortado"))
+    if val and not mal:  # un fallo pasajero de YouTube no se guarda 10 minutos
         CACHE[key] = (time.time(), val)
     return val
 
@@ -541,15 +550,59 @@ def lista(hl, *args):
     return d
 
 
-def search(q, n, sort, hl="es"):
+TITULOS = {}  # (idioma, vídeo) -> None mientras se pide, "" si no ha llegado, o el título traducido
+TRADUCIENDO = threading.Semaphore(4)  # las peticiones de títulos van detrás, como mucho 4 a la vez
+
+
+def titulos_despues(hl, vids, args):
+    """La lista sale ya, con el título que trae, y el traducido se pide después (/api/titulos). Si esa petición falla, se queda el que tenía."""
+    if not vids:
+        return vids
+    if len(TITULOS) > 5000:
+        TITULOS.clear()
+    for v in vids:
+        v["tp"] = True
+        TITULOS[(hl, v["id"])] = None
+
+    def tarea():
+        titulos = {}
+        try:
+            with TRADUCIENDO:
+                d = jget(*args, "--extractor-args", f"youtube:lang={hl}")
+            titulos = {e.get("id"): e.get("title") for e in d.get("entries") or []}
+        except Exception:
+            registrar("pedir los titulos traducidos")
+        finally:
+            for v in vids:
+                t = titulos.get(v["id"]) or ""
+                v["title"] = t or v["title"]  # solo se cambian valores: el orden y las claves no se tocan
+                v["tp"] = False
+                TITULOS[(hl, v["id"])] = t
+
+    threading.Thread(target=tarea, daemon=True).start()
+    return vids
+
+
+def titulos_listos(hl, ids):
+    return {"t": {i: TITULOS[(hl, i)] for i in ids if TITULOS.get((hl, i))},
+            "p": [i for i in ids if (hl, i) in TITULOS and TITULOS[(hl, i)] is None]}
+
+
+def search(q, n, sort, hl="es", luego=False):
+    despues = luego and hl not in ("es", "en")
+
+    def pide(*args):
+        l = flat(lista("en" if despues else hl, *args).get("entries") or [])
+        return l, (lambda: titulos_despues(hl, l, args) if despues else l)
+
     def get():
         if sort == "date":  # YouTube ya no ordena por fecha (y yt-dlp dejó «ytsearchdate»): lo subido esta semana; si hay poco, este mes
             for sp in ("EgIIAw%3D%3D", "EgIIBA%3D%3D"):
-                l = flat(lista(hl, f"https://www.youtube.com/results?search_query={quote(q)}&sp={sp}", "--flat-playlist", "-J", "-I", f"1:{n}").get("entries") or [])
+                l, listo = pide(f"https://www.youtube.com/results?search_query={quote(q)}&sp={sp}", "--flat-playlist", "-J", "-I", f"1:{n}")
                 if len(l) >= min(8, n):
-                    return l
-        return flat(lista(hl, f"ytsearch{n}:{q}", "--flat-playlist", "-J").get("entries") or [])  # y si no, por relevancia: nunca una página vacía
-    return cached(("s", q, n, sort, hl), get)
+                    return listo()
+        return pide(f"ytsearch{n}:{q}", "--flat-playlist", "-J")[1]()  # y si no, por relevancia: nunca una página vacía
+    return cached(("s", q, n, sort, hl, despues), get)
 
 
 # --- Analizar un canal: todos sus vídeos (título, descripción y lo que se dice, con su segundo) para buscar en ellos y sacar
@@ -806,19 +859,45 @@ def comments(vid):  # los comentarios, aparte: la ficha se enseña sin esperarlo
     return cached(("cm", vid), get)
 
 
-def channel(cid, tab, n, hl="es"):
+ESPERA_REINTENTO = 2  # segundos antes del único reintento de un canal que ha venido vacío o cortado
+
+
+def channel(cid, tab, n, hl="es", luego=False):
+    despues = luego and hl not in ("es", "en")
+
     def get():
         base = f"https://www.youtube.com/{'channel/' + cid if cid.startswith('UC') else cid}/{tab}"
-        d = lista(hl, base, "--flat-playlist", "-J", "-I", f"1:{n}")
+        args = (base, "--flat-playlist", "-J", "-I", f"1:{n}")
+        d, completa, cortada = {}, False, False
+        for intento in (0, 1):
+            ULTIMO.error, ULTIMO.cortado = "", False
+            r = lista("en" if despues else hl, *args)
+            hay = len(r.get("entries") or [])
+            sin_pestana = not hay and "does not have a" in ULTIMO.error  # p. ej. un canal sin Shorts: vacío de verdad
+            cortada_r = ULTIMO.cortado and hay < n
+            if intento == 0 or hay >= len(d.get("entries") or []):
+                d, cortada = r, cortada_r
+            completa = sin_pestana or bool(hay and not cortada_r)
+            if completa:
+                break
+            if not intento:
+                time.sleep(ESPERA_REINTENTO)
         thumbs = {t.get("id"): t.get("url") for t in d.get("thumbnails", [])}
         vids = flat(d.get("entries", []))
         for v in vids:
             v["channel"] = v["channel"] or d.get("channel"); v["channel_id"] = v["channel_id"] or d.get("channel_id")
-        return {"name": d.get("channel"), "id": d.get("channel_id"), "handle": d.get("uploader_id"),
+        out = {"name": d.get("channel"), "id": d.get("channel_id"), "handle": d.get("uploader_id"),
                 "followers": d.get("channel_follower_count"), "description": d.get("description"),
                 "avatar": re.sub(r"=s0$", "=s176", thumbs.get("avatar_uncropped") or "") or None,
                 "banner": re.sub(r"=s0$", "=w1707", thumbs.get("banner_uncropped") or "") or None, "videos": vids}
-    return cached(("c", cid, tab, n, hl), get)
+        if not completa and not vids:
+            out["fallo"] = True  # no es un canal sin vídeos: no ha cargado, y no se guarda
+        elif not completa and cortada:
+            out["cortado"] = True  # se enseña lo que llegó, pero no se guarda
+        if despues:
+            titulos_despues(hl, vids, args)
+        return out
+    return cached(("c", cid, tab, n, hl, despues), get)
 
 
 def canal_no_existe(cid):
@@ -934,14 +1013,14 @@ def archivo(q, n):
         return []
 
 
-def buscar(q, n, sort, fuentes, hl="es"):
+def buscar(q, n, sort, fuentes, hl="es", luego=False):
     """Busca en las fuentes encendidas a la vez y las mezcla repartidas por la lista: con YouTube encendido, las otras ponen
     una de cada cuatro o cinco; sin YouTube, se reparten la lista entera."""
     fs = [f for f in FUENTES if f in fuentes] or ["yt"]
     if fs == ["yt"]:
-        return search(q, n, sort, hl)
+        return search(q, n, sort, hl, luego)
     cuota = {"yt": n, "pt": max(3, n // 4), "ia": max(2, n // 6)} if "yt" in fs else {f: n for f in fs}
-    fn = {"yt": lambda: search(q, cuota["yt"], sort, hl), "pt": lambda: peertube(q, cuota["pt"], sort), "ia": lambda: archivo(q, cuota["ia"])}
+    fn = {"yt": lambda: search(q, cuota["yt"], sort, hl, luego), "pt": lambda: peertube(q, cuota["pt"], sort), "ia": lambda: archivo(q, cuota["ia"])}
     with ThreadPoolExecutor(len(fs)) as ex:
         listas = [l or [] for l in ex.map(lambda f: fn[f](), fs)]
     junta = [((i + .5) / len(l), k, v) for k, l in enumerate(listas) for i, v in enumerate(l)]  # cada una repartida a lo largo de la lista, sin amontonarse
@@ -1347,7 +1426,9 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_error(403)
         try:
             if url.path == "/api/search":
-                return self.json(buscar(qs.get("q", "")[:200], min(int(qs.get("n", 20)), 50), qs.get("sort", ""), qs.get("f", "yt").split(","), self.idioma()))
+                return self.json(buscar(qs.get("q", "")[:200], min(int(qs.get("n", 20)), 50), qs.get("sort", ""), qs.get("f", "yt").split(","), self.idioma(), *([True] if qs.get("luego") else [])))
+            if url.path == "/api/titulos":  # los títulos traducidos que faltaban; no pide nada a YouTube
+                return self.json(titulos_listos(self.idioma(), [i for i in qs.get("ids", "").split(",") if VID.match(i)][:200]))
             if url.path == "/api/federado":  # los canales que su dueño comparte con otros Brota; sin perfil, solo lo público
                 return self.json(canales_federados())
             if url.path == "/api/fed":  # los canales públicos de otro Brota que sigues: lo pide tu Brota, no tu navegador
@@ -1450,7 +1531,7 @@ class Handler(SimpleHTTPRequestHandler):
                 tab = qs.get("tab", "videos")
                 if not CHAN.match(cid) or tab not in ("videos", "shorts", "streams"):
                     return self.send_error(400)
-                d = channel(cid, tab, min(int(qs.get("n", 30)), 60), self.idioma())
+                d = channel(cid, tab, min(int(qs.get("n", 30)), 60), self.idioma(), *([True] if qs.get("luego") else []))
                 if not d.get("name") and not d.get("videos") and cid.startswith("UC") and canal_no_existe(cid):
                     return self.send_error(404)  # solo con el 404 de YouTube: sin conexión no se dice que el canal ya no existe
                 return self.json(d)
