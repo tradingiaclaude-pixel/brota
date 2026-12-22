@@ -1,7 +1,7 @@
-# Lado Python de `tests/buscar.rs`: levanta el servidor de verdad (server.py) en este ordenador, con una carpeta de datos
+# Lado Python de `tests/buscar.rs` y `tests/video.rs`: levanta el servidor de verdad (server.py) en este ordenador, con una carpeta de datos
 # temporal, y le hace las mismas peticiones que la prueba hace a Rust. Nada sale a internet: yt-dlp y las otras dos
 # fuentes contestan lo que dice cada caso. Uso: buscar_python.py <server.py> <casos.json> <salida.json>
-import http.client, importlib.util, io, json, os, sys, tempfile, threading
+import http.client, importlib.util, io, json, os, socket, sys, tempfile, threading
 from functools import partial
 
 ruta_servidor, ruta_casos, ruta_salida = sys.argv[1:4]
@@ -44,7 +44,18 @@ def urlopen(req, timeout=None):
     return Cuerpo(datos.encode("utf-8"), anotado)
 
 
-server.ytdlp, server.urlopen = ytdlp, urlopen
+dns = socket.getaddrinfo
+
+
+def getaddrinfo(host, port, *a, **k):
+    if host == "127.0.0.1":
+        return dns(host, port, *a, **k)
+    if host not in caso.get("ips", {}):
+        raise socket.gaierror("nombre inventado sin direccion")
+    return [(None, None, None, "", (ip, port)) for ip in caso["ips"][host]]
+
+
+server.ytdlp, server.urlopen, socket.getaddrinfo = ytdlp, urlopen, getaddrinfo
 srv = server.ThreadingHTTPServer(("127.0.0.1", 0), partial(server.Handler, directory=server.BASE))
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 

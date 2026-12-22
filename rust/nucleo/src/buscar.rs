@@ -62,18 +62,6 @@ fn o_nada(v: Option<&Value>) -> Value {
     v.cloned().unwrap_or(Value::Null)
 }
 
-/// `PTHOST`: un nombre de internet (`sitio.org`), nunca una direccion IP ni un nombre suelto de tu red.
-fn es_host(s: &str) -> bool {
-    let p: Vec<&str> = s.split('.').collect();
-    let Some((fin, antes)) = p.split_last() else { return false };
-    let letra = |c: u8| c.is_ascii_lowercase() || c.is_ascii_digit();
-    (4..=100).contains(&s.len())
-        && !antes.is_empty()
-        && (2..=24).contains(&fin.len())
-        && fin.bytes().all(|c| c.is_ascii_lowercase())
-        && antes.iter().all(|t| (1..=63).contains(&t.len()) && t.bytes().all(|c| letra(c) || c == b'-') && !t.starts_with('-') && !t.ends_with('-'))
-}
-
 fn de_peertube(d: &Value) -> Option<Vec<Value>> {
     if !d.is_object() {
         return None;

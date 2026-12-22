@@ -4,7 +4,7 @@
 use crate::cuentas::{self, Error, LimiteNuevos};
 use crate::datos::Datos;
 use crate::web::{self, EjecutarYtdlp, Obtener};
-use crate::{buscar, canales, estado, google, guardar, lectura, medios, social, utiles, ytdlp};
+use crate::{buscar, canales, estado, google, guardar, lectura, medios, social, utiles, video, ytdlp};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -89,6 +89,12 @@ pub struct Estado {
     pub obtener: Obtener,
     /// Ejecuta yt-dlp (se cambia en las pruebas).
     pub ytdlp: EjecutarYtdlp,
+    /// Como `obtener`, para direcciones que vienen en la peticion: nunca se conecta a tu red.
+    pub obtener_publico: Obtener,
+    /// Las direcciones IP de un nombre (se cambia en las pruebas).
+    pub resolver: Box<dyn Fn(&str) -> Option<Vec<std::net::IpAddr>> + Send + Sync>,
+    /// Un candado por video y calidad: una sola extraccion a la vez.
+    pub(crate) extrayendo: Mutex<HashMap<String, Arc<Mutex<()>>>>,
     /// Abre (`true`) o cierra (`false`) Brota a la red de casa y devuelve su direccion (vacia si esta cerrado). Lo conecta quien arranca el servidor.
     pub poner_red: Box<dyn Fn(bool) -> std::io::Result<String> + Send + Sync>,
     /// Baja la yt-dlp fijada en segundo plano (sin esperar).
@@ -166,6 +172,9 @@ impl Estado {
             nota, datos, version: version.to_string(), lan_ip: None, limite: Mutex::new(LimiteNuevos::default()), consultar: Box::new(consultar_google_real),
             carpeta_web: None,
             obtener: Box::new(web::obtener_real),
+            obtener_publico: Box::new(video::obtener_publico),
+            resolver: Box::new(video::resolver_real),
+            extrayendo: Mutex::new(HashMap::new()),
             ytdlp: Box::new(move |a| web::ejecutar_ytdlp(&r1, a)),
             poner_red: Box::new(|_| Ok(String::new())),
             bajar_ytdlp: Box::new(move || {
@@ -338,6 +347,7 @@ pub fn responder(e: &Estado, p: &Peticion, ahora_ms: i64) -> Respuesta {
     match (p.metodo.as_str(), ruta) {
         ("GET", "/api/config") => config(e, p),
         ("GET", "/api/search") => buscar::r_search(e, p, ahora_ms).unwrap_or_else(|err| fallo(e, p, &err)),
+        ("GET", "/api/video") => video::r_video(e, p, ahora_ms).unwrap_or_else(|err| fallo(e, p, &err)),
         ("GET", "/api/state") => estado_get(e, p, ahora_ms).unwrap_or_else(|err| fallo(e, p, &err)),
         ("GET", "/api/chat" | "/api/comunidad" | "/api/muro" | "/api/federado" | "/api/fed") => {
             let r = match ruta {
