@@ -4,7 +4,7 @@
 use crate::cuentas::{self, Error, LimiteNuevos};
 use crate::datos::Datos;
 use crate::web::{self, EjecutarYtdlp, Obtener};
-use crate::{canales, estado, google, lectura, medios, social, utiles, ytdlp};
+use crate::{canales, estado, google, guardar, lectura, medios, social, utiles, ytdlp};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -331,7 +331,7 @@ pub fn responder(e: &Estado, p: &Peticion, ahora_ms: i64) -> Respuesta {
             };
             r.unwrap_or_else(|err| fallo(e, p, &err))
         }
-        ("POST", "/api/login" | "/api/perfil" | "/api/logout" | "/api/algoritmo" | "/api/red" | "/api/actualizar" | "/api/importar-subs" | "/api/ytdlp" | "/api/espera" | "/api/chat" | "/api/comunidad" | "/api/muro" | "/api/canalb") => post(e, p, ruta, ahora_ms),
+        ("POST", "/api/state" | "/api/login" | "/api/perfil" | "/api/logout" | "/api/algoritmo" | "/api/red" | "/api/actualizar" | "/api/importar-subs" | "/api/ytdlp" | "/api/espera" | "/api/chat" | "/api/comunidad" | "/api/muro" | "/api/canalb") => post(e, p, ruta, ahora_ms),
         ("GET" | "POST", _) => vacio(404),
         ("PUT", _) => vacio(403), // solo `/api/subir` admite PUT, y lo atiende el socket (el video no cabe en memoria)
         _ => vacio(405),
@@ -391,6 +391,23 @@ fn estado_get(e: &Estado, p: &Peticion, ahora_ms: i64) -> Result<Respuesta, Erro
     Ok(json_con(200, &Value::Object(s), None))
 }
 
+fn estado_post(e: &Estado, p: &Peticion, s: &Value, ahora_ms: i64) -> Result<Respuesta, Error> {
+    let trae_blocked = s.get("blocked").is_some();
+    let s = guardar::recortar(s).map_err(Error::Disco)?;
+    let u = social::yo(e, p, ahora_ms)?.filter(|u| u.get("anon") != Some(&Value::Bool(true)));
+    let sub = u.as_ref().and_then(|u| u.get("sub")).and_then(|s| s.as_str());
+    if sub.is_none() && e.invitado(p) {
+        return Ok(json_con(200, &json!({"ok": false}), None)); // un invitado sin cuenta guarda en su navegador, nunca aqui
+    }
+    let nombre = sub.map_or_else(|| "datos.json".to_string(), estado::archivo_de_usuario);
+    // la nota de Obsidian es solo la del dueno del equipo
+    let nota = |s: &_| if sub.is_none() { guardar::escribir_nota(&e.nota, s) } else { Ok(()) };
+    Ok(match estado::guardar_de_pagina(&e.datos, &nombre, s, trae_blocked, nota).map_err(Error::Disco)? {
+        Some(rev) => json_con(200, &json!({"ok": true, "rev": rev}), None),
+        None => json_con(409, &json!({"ok": false, "stale": true}), None), // otra ventana guardo despues
+    })
+}
+
 fn fallo(e: &Estado, p: &Peticion, err: &Error) -> Respuesta {
     match err {
         Error::Aviso(m) => json_con(400, &json!({"error": m}), None),
@@ -431,6 +448,10 @@ fn post(e: &Estado, p: &Peticion, ruta: &str, ahora_ms: i64) -> Respuesta {
     }
     let https = e.web();
     let tk = token(p);
+    if ruta == "/api/state" {
+        // si algo falla, la pagina recibe un error y avisa, en vez de perder el guardado sin saberlo
+        return estado_post(e, p, &s, ahora_ms).unwrap_or_else(|_| json_con(500, &json!({"error": "No he podido guardar. Prueba otra vez."}), None));
+    }
     let r = match ruta {
         "/api/login" => login(e, p, &s, ahora_ms, https),
         "/api/perfil" => perfil(e, p, &s, tk.as_deref(), ahora_ms, https),

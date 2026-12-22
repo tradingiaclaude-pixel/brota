@@ -61,7 +61,50 @@ fn rev_de(v: Option<&Value>) -> i64 {
 pub fn guardar_estado(d: &Datos, nombre: &str, s: &mut Map<String, Value>) -> std::io::Result<Option<i64>> {
     let _g = CANDADO.lock().unwrap_or_else(|e| e.into_inner());
     let previo = d.leer(nombre, json!({}))?;
-    let rev = if let Value::Object(m) = &previo { rev_de(m.get("rev")) } else { 0 };
+    escribir(d, nombre, &previo, s)
+}
+
+/// Lo de `guardar_estado` de `server.py` con lo que manda la pagina (`s`, ya recortado por `guardar::recortar`):
+/// lo que no viene se queda como estaba en disco, y desbloquear un canal quita tambien su id. `despues` (la nota)
+/// se llama dentro del mismo candado y solo si se ha guardado.
+pub fn guardar_de_pagina(d: &Datos, nombre: &str, mut s: Map<String, Value>, trae_blocked: bool, despues: impl FnOnce(&Map<String, Value>) -> std::io::Result<()>) -> std::io::Result<Option<i64>> {
+    let _g = CANDADO.lock().unwrap_or_else(|e| e.into_inner());
+    let previo = d.leer(nombre, json!({}))?;
+    if let Value::Object(p) = &previo {
+        let mut todo: Map<String, Value> = p.iter().filter(|(k, _)| !s.contains_key(*k)).map(|(k, v)| (k.clone(), v.clone())).collect();
+        todo.extend(std::mem::take(&mut s));
+        s = todo;
+        if let (true, Some(Value::Array(antes))) = (trae_blocked && s.get("blockedIds").is_some_and(Value::is_object), p.get("blocked")) {
+            let mut quitados = Vec::new();
+            for n in antes {
+                // `n not in s["blocked"]` de Python: lista, texto u objeto; con lo demas, error
+                let sigue = match (s.get("blocked"), n) {
+                    (Some(Value::Array(a)), _) => a.contains(n),
+                    (Some(Value::String(t)), Value::String(n)) => t.contains(n.as_str()),
+                    (Some(Value::Object(o)), Value::String(n)) => o.contains_key(n),
+                    _ => return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "«blocked» no es una lista")),
+                };
+                if !sigue {
+                    if let Value::String(n) = n {
+                        quitados.push(n.clone());
+                    }
+                }
+            }
+            if let Some(Value::Object(ids)) = s.get_mut("blockedIds") {
+                ids.retain(|n, _| !quitados.contains(n));
+            }
+        }
+    }
+    let rev = escribir(d, nombre, &previo, &mut s)?;
+    if rev.is_some() {
+        despues(&s)?;
+    }
+    Ok(rev)
+}
+
+/// `save_state`, con el candado ya puesto y lo anterior ya leido.
+fn escribir(d: &Datos, nombre: &str, previo: &Value, s: &mut Map<String, Value>) -> std::io::Result<Option<i64>> {
+    let rev = if let Value::Object(m) = previo { rev_de(m.get("rev")) } else { 0 };
     if rev_de(s.get("rev")) < rev {
         return Ok(None);
     }

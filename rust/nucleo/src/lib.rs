@@ -8,6 +8,7 @@ pub mod cuentas;
 pub mod datos;
 pub mod estado;
 pub mod google;
+pub mod guardar;
 pub mod idiomas;
 pub mod imagenes;
 pub mod instalar;

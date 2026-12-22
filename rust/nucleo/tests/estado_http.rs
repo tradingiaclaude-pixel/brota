@@ -1,5 +1,5 @@
-//! `GET /api/state`: el servidor de Python (`server.py`) y el de Rust, cada uno con su copia de los mismos
-//! datos inventados en carpetas temporales, tienen que contestar lo mismo. Necesita Python en el PATH.
+//! `GET` y `POST /api/state`: el servidor de Python (`server.py`) y el de Rust, cada uno con su copia de los mismos
+//! datos inventados en carpetas temporales, tienen que contestar y escribir lo mismo. Necesita Python en el PATH.
 use nucleo::datos::Datos;
 use nucleo::servidor::{escuchar, Estado};
 use serde_json::{json, Value};
@@ -122,4 +122,172 @@ fn state_contesta_igual_que_python() {
         assert_eq!(pedir(rust.puerto, None, Some("malo.example:80")), p, "{nombre}: Host ajeno");
         rust.parar();
     }
+}
+
+// ---------- `POST /api/state` ----------
+
+fn enviar(puerto: u16, token: Option<&str>, tipo: &str, cuerpo: &str, host: Option<&str>) -> (u16, Option<Value>) {
+    let mut r = ureq::post(&format!("http://127.0.0.1:{puerto}/api/state")).timeout(Duration::from_secs(20)).set("Content-Type", tipo);
+    if let Some(t) = token {
+        r = r.set("Cookie", &format!("brota={t}"));
+    }
+    if let Some(h) = host {
+        r = r.set("Host", h);
+    }
+    let r = match r.send_string(cuerpo) {
+        Ok(r) | Err(ureq::Error::Status(_, r)) => r,
+        Err(e) => panic!("{e}"),
+    };
+    let codigo = r.status();
+    // las paginas de error de Python son HTML y las de Rust van vacias: solo se compara el JSON
+    let json = (r.header("Content-Type") == Some("application/json")).then(|| serde_json::from_reader(r.into_reader()).unwrap());
+    (codigo, json)
+}
+
+/// Solo la cabecera, anunciando un largo que no se manda (para el 413 sin subir 4 MB).
+fn anunciar(puerto: u16, largo: &str) -> String {
+    use std::io::{BufRead, Write};
+    let mut s = TcpStream::connect(("127.0.0.1", puerto)).unwrap();
+    s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    write!(s, "POST /api/state HTTP/1.1\r\nHost: 127.0.0.1:{puerto}\r\nContent-Type: application/json\r\nContent-Length: {largo}\r\nConnection: close\r\n\r\n").unwrap();
+    let mut linea = String::new();
+    std::io::BufReader::new(s).read_line(&mut linea).unwrap();
+    linea.split(' ').nth(1).unwrap_or_default().to_string()
+}
+
+/// Todo lo que un guardado puede tocar: nombre y bytes.
+fn disco(raiz: &Path) -> std::collections::BTreeMap<String, Vec<u8>> {
+    let mut sal = std::collections::BTreeMap::new();
+    let mut falta: Vec<_> = ["datos.json", "datos.json.tmp", "usuarios", "copias", "nota"].iter().map(|n| raiz.join(n)).collect();
+    while let Some(r) = falta.pop() {
+        let nombre = r.strip_prefix(raiz).unwrap().to_string_lossy().replace('\\', "/");
+        if r.is_dir() {
+            sal.insert(format!("{nombre}/"), Vec::new());
+            falta.extend(std::fs::read_dir(&r).unwrap().map(|e| e.unwrap().path()));
+        } else if r.is_file() {
+            sal.insert(nombre, std::fs::read(&r).unwrap());
+        }
+    }
+    sal
+}
+
+struct Pareja {
+    a: tempfile::TempDir,
+    b: tempfile::TempDir,
+    _python: Python,
+    pp: u16,
+    rust: nucleo::servidor::Servidor,
+}
+
+fn pareja(web: bool, datos: Option<&Value>) -> Pareja {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    sembrar(a.path(), web, datos, true);
+    sembrar(b.path(), web, datos, true);
+    let (_python, pp) = arrancar_python(a.path());
+    let rust = escuchar(Arc::new(Estado::nuevo(Datos::en(b.path()).unwrap(), "prueba")), "127.0.0.1:0").unwrap();
+    Pareja { a, b, _python, pp, rust }
+}
+
+impl Pareja {
+    /// La misma peticion a los dos: misma respuesta y mismos archivos despues. Devuelve el codigo.
+    fn igual(&self, que: &str, token: Option<&str>, tipo: &str, cuerpo: &str, host: Option<&str>) -> u16 {
+        let p = enviar(self.pp, token, tipo, cuerpo, host);
+        let r = enviar(self.rust.puerto, token, tipo, cuerpo, host);
+        assert_eq!(r, p, "{que}: respuesta");
+        self.mismos_archivos(que);
+        p.0
+    }
+
+    fn json(&self, que: &str, token: Option<&str>, v: &Value) -> u16 {
+        self.igual(que, token, "application/json", &v.to_string(), None)
+    }
+
+    fn mismos_archivos(&self, que: &str) {
+        let (a, b) = (disco(self.a.path()), disco(self.b.path()));
+        assert_eq!(a.keys().collect::<Vec<_>>(), b.keys().collect::<Vec<_>>(), "{que}: archivos");
+        for (k, v) in &a {
+            assert_eq!(String::from_utf8_lossy(&b[k]), String::from_utf8_lossy(v), "{que}: {k}");
+        }
+    }
+}
+
+fn guardado() -> Value {
+    json!({"history": [], "blocked": ["Uno", "Dos"], "blockedIds": {"Uno": "UC1", "Dos": "UC2"}, "noShorts": ["UC3"],
+           "subsSeen": {"UC4": "20261201"}, "campoNuevo": {"a": [1.5, null]}, "interests": "huertos", "rev": 3, "claude": true})
+}
+
+fn video(n: usize) -> Value {
+    json!({"id": format!("video{n:06}"), "title": format!("Vídeo {n} ñ 😀 \"comillas\""), "channel": format!("Canal {}", n % 7), "t": 1_700_000_000_000_u64 + n as u64 * 3_600_000})
+}
+
+/// Lo que manda la pagina, con todo relleno y mas de lo que cabe.
+fn pagina(rev: u64) -> Value {
+    let videos: Vec<Value> = (0..505).map(video).collect();
+    let canales: Vec<Value> = (0..3).map(|n| json!({"id": format!("UC{n}"), "name": format!("Canal {n}")})).collect();
+    json!({"history": videos, "liked": [video(1), video(2), {"id": "x", "title": "sin canal"}], "blocked": ["Uno"], "interests": "é".repeat(400),
+           "subs": canales, "later": [video(3)], "hidden": ["a"], "skips": ["b"], "knobs": {"explore": 0.5, "fresh": 1e-7}, "wb": {"k": true},
+           "insights": {"d": 12345678901234567_u64}, "lists": [{"name": "Mi lista", "items": []}], "shown": (0..200).collect::<Vec<_>>(), "genes": {},
+           "rev": rev, "claude": true, "cursos": {"UC1": "ñ"}, "prueba": {"de": "Ana"},
+           "fed": ["http://casa.local:8090", "https://ejemplo.org/", "http://mal/ruta", "ftp://no", 5],
+           "reglas": [{"src": "más ".repeat(60), "t": 5}, "no", {"t": 1.5}], "campoQueSeDescarta": 1})
+}
+
+#[test]
+fn guardar_escribe_lo_mismo_que_python() {
+    let p = pareja(false, Some(&guardado()));
+    assert_eq!(p.json("guardado completo", None, &pagina(3)), 200);
+    let datos: Value = serde_json::from_slice(&std::fs::read(p.b.path().join("datos.json")).unwrap()).unwrap();
+    assert_eq!((&datos["noShorts"], &datos["subsSeen"], &datos["blockedIds"]), (&json!(["UC3"]), &json!({"UC4": "20261201"}), &json!({"Uno": "UC1"})));
+    assert_eq!(p.json("rev vieja", None, &pagina(3)), 409);
+    assert_eq!(p.json("parcial", None, &json!({"rev": 4, "interests": 7})), 200);
+    assert_eq!(p.json("sin rev", None, &json!({})), 409);
+    assert_eq!(p.json("cursos demasiado grandes", None, &json!({"rev": 5, "claude": true, "cursos": {"c": "ñ".repeat(40_000)}, "lists": "no"})), 200);
+    assert_eq!(p.json("nota apagada", None, &json!({"rev": 6, "claude": false})), 200);
+    assert_eq!(p.json("con Google, su archivo y sin nota", Some(DE_GOOGLE), &pagina(7)), 200);
+    assert_eq!(p.json("solo nombre: como sin cuenta", Some(SOLO_NOMBRE), &pagina(7)), 200);
+    p.rust.parar();
+}
+
+#[test]
+fn guardar_falla_igual_que_python() {
+    let p = pareja(false, Some(&guardado()));
+    for (que, tipo, cuerpo, codigo) in [
+        ("tipo", "text/plain", "{}", 415),
+        ("no es JSON", "application/json", "{", 400),
+        ("no es un objeto", "application/json", "[1]", 400),
+        ("historial imposible", "application/json", r#"{"history": 5, "rev": 3}"#, 500),
+        ("desbloquear sin lista", "application/json", r#"{"blocked": null, "rev": 3}"#, 500),
+    ] {
+        assert_eq!(p.igual(que, None, tipo, cuerpo, None), codigo, "{que}");
+    }
+    assert_eq!(p.igual("Host ajeno", None, "application/json", "{}", Some("malo.example:80")), 403);
+    for largo in ["4194305", "-1"] {
+        assert_eq!(anunciar(p.pp, largo), "413");
+        assert_eq!(anunciar(p.rust.puerto, largo), "413");
+    }
+    p.mismos_archivos("tras los rechazos");
+
+    // falla a mitad de escritura: no se puede crear el `.tmp` y lo anterior queda intacto
+    let antes = std::fs::read(p.b.path().join("datos.json")).unwrap();
+    for r in [p.a.path(), p.b.path()] {
+        std::fs::create_dir(r.join("datos.json.tmp")).unwrap();
+    }
+    assert_eq!(p.json("no se puede escribir", None, &pagina(3)), 500);
+    assert_eq!(std::fs::read(p.b.path().join("datos.json")).unwrap(), antes);
+    for r in [p.a.path(), p.b.path()] {
+        std::fs::remove_dir(r.join("datos.json.tmp")).unwrap();
+    }
+
+    // falla la nota: los datos ya estan guardados y los dos avisan con un 500
+    for r in [p.a.path(), p.b.path()] {
+        let nota = r.join("nota").join("Brota - lo que veo y me gusta.md");
+        std::fs::remove_file(&nota).unwrap();
+        std::fs::create_dir(nota).unwrap();
+    }
+    assert_eq!(p.json("no se puede escribir la nota", None, &pagina(3)), 500);
+    p.rust.parar();
+
+    let p = pareja(true, Some(&guardado()));
+    assert_eq!(p.json("invitado sin cuenta: no se guarda", None, &pagina(3)), 200);
+    p.rust.parar();
 }
