@@ -734,7 +734,7 @@ fn cargar_subs(ui: &Main, cache: Cache, limpiar_aviso: bool) {
     std::thread::spawn(move || {
         let ids: Vec<String> = subs.iter().filter_map(|c| c["id"].as_str().map(String::from)).filter(|i| nucleo::suscripciones::id_valido(i)).take(20).collect();
         let listas: Vec<Vec<Value>> = std::thread::scope(|sc| {
-            let manejos: Vec<_> = ids.chunks(5).map(|trozo| sc.spawn(move || trozo.iter().map(|i| videos_de_canal(i, 8).unwrap_or_default()).collect::<Vec<_>>())).collect();
+            let manejos: Vec<_> = ids.chunks(5).map(|trozo| sc.spawn(move || trozo.iter().map(|i| videos_de_canal(i, VIDEOS_POR_CANAL).unwrap_or_default()).collect::<Vec<_>>())).collect();
             manejos.into_iter().flat_map(|m| m.join().unwrap_or_default()).collect()
         });
         let hay_algo = listas.iter().any(|l| !l.is_empty());
@@ -914,6 +914,9 @@ fn pintar_insignia(u: &Main) {
     u.set_insignia(nucleo::canal::insignia(n).into());
 }
 
+/// Suscripciones y avisos piden los mismos videos de cada canal: la memoria va por ese numero.
+const VIDEOS_POR_CANAL: usize = 8;
+
 /// Mira los 5 ultimos videos de los primeros 30 canales (de uno en uno: cada canal queda 10 minutos en memoria)
 /// y apunta cuales no habias visto. La primera vez que se mira un canal nada cuenta como nuevo.
 fn revisar_novedades() {
@@ -923,8 +926,8 @@ fn revisar_novedades() {
     nuevos.retain(|cid, _| subs.iter().any(|c| id_de(c) == cid));
     for c in subs.iter().take(30) {
         let cid = id_de(c);
-        let Ok(v) = videos_de_canal(cid, 5) else { continue };
-        let ids: Vec<String> = v.iter().map(|x| id_de(x).to_string()).filter(|i| !i.is_empty()).collect();
+        let Ok(v) = videos_de_canal(cid, VIDEOS_POR_CANAL) else { continue };
+        let ids: Vec<String> = v.iter().take(5).map(|x| id_de(x).to_string()).filter(|i| !i.is_empty()).collect();
         if ids.is_empty() {
             continue;
         }

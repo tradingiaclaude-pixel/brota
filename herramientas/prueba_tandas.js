@@ -3,8 +3,8 @@
 const fs = require("fs"), path = require("path"), assert = require("assert");
 const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8").replace(/\r/g, "");
 const trozo = (desde, hasta) => { const a = html.indexOf(desde), b = html.indexOf(hasta, a); assert(a >= 0 && b > a, "no encuentro " + desde); return html.slice(a, b + hasta.length); };
-const {enTandas, fallo, CANAL_A_LA_VEZ} = new Function(
-  trozo("async function enTandas", "\n}\n") + trozo("const CANAL_A_LA_VEZ", "\n") + trozo("const fallo =", "\n") + "return {enTandas, fallo, CANAL_A_LA_VEZ};")();
+const {enTandas, fallo, CANAL_A_LA_VEZ, VIDEOS_POR_CANAL} = new Function(
+  trozo("async function enTandas", "\n}\n") + trozo("const CANAL_A_LA_VEZ", "\n") + trozo("const fallo =", "\n") + trozo("const VIDEOS_POR_CANAL", "\n") + "return {enTandas, fallo, CANAL_A_LA_VEZ, VIDEOS_POR_CANAL};")();
 
 // Lanza enTandas y deja contestar las peticiones de una en una, para contar cuántas hay abiertas a la vez.
 async function ensayo(total, falla, respuestaMala) {
@@ -41,9 +41,9 @@ async function ensayo(total, falla, respuestaMala) {
   const pedidos = [], documento = {hidden: false};
   let abiertas = 0, maximo = 0, ahora = 1e12;
   const api = async p => { pedidos.push(p); maximo = Math.max(maximo, ++abiertas); await new Promise(setImmediate); abiertas--; return {videos: [{id: "v" + p}]}; };
-  const avisos = new Function("S", "api", "document", "Date", "fOn", "getSeen", "putSeen", "paintBadge", "enTandas", "fallo", "CANAL_A_LA_VEZ", "location",
+  const avisos = new Function("S", "api", "document", "Date", "fOn", "getSeen", "putSeen", "paintBadge", "enTandas", "fallo", "CANAL_A_LA_VEZ", "VIDEOS_POR_CANAL", "location",
     trozo("let NEWS = {}", "  } finally { comprobando = false; }\n}\n") + "return checkNew;")(
-    {subs}, api, documento, {now: () => ahora}, () => true, () => ({}), () => {}, () => {}, enTandas, fallo, CANAL_A_LA_VEZ, {hash: "#/"});
+    {subs}, api, documento, {now: () => ahora}, () => true, () => ({}), () => {}, () => {}, enTandas, fallo, CANAL_A_LA_VEZ, VIDEOS_POR_CANAL, {hash: "#/"});
   await avisos();
   assert.strictEqual(pedidos.length, 45, "los avisos miran todos los canales, no solo 30");
   assert.strictEqual(maximo, 8);
@@ -53,5 +53,10 @@ async function ensayo(total, falla, respuestaMala) {
   assert.strictEqual(pedidos.length, 45, "con la app oculta no se pide");
   documento.hidden = false; await avisos();
   assert.strictEqual(pedidos.length, 90);
+  // El servidor guarda cada canal por el número de vídeos pedido: todos deben pedir el mismo, o se pide dos veces.
+  assert(pedidos.every(p => p.endsWith("&n=" + VIDEOS_POR_CANAL)), pedidos[0]);
+  const numeros = [...html.matchAll(/\/api\/channel\?id=\$\{encodeURIComponent\(c\.id\)\}&n=([^`]*)`/g)].map(m => m[1]);
+  assert(numeros.length >= 5, "no encuentro las peticiones de canal: " + numeros);
+  assert.deepStrictEqual([...new Set(numeros)], ["${VIDEOS_POR_CANAL}"], "peticiones de canal con distinto número: " + numeros);
   console.log("OK  enTandas: 8 a la vez, baja a 4 tras un fallo y no reintenta; avisos de todos los canales cada 30 min");
 })().catch(e => { console.error(e.message || e); process.exit(1); });
