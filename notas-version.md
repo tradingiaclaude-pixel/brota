@@ -9,4 +9,4 @@
 
 **Android:** si usas Brota en Android desde antes de la 3.8.0, sigue el aviso de reinstalar que te sale: antes de desinstalar, guarda tus datos con «Descargar todos mis datos».
 
-*New: a new recommendation algorithm on trial on your own device (it only replaces the old one if it does better), no more screen freezes while it learns, daily limit resets at local midnight, subscriber counts, yt-dlp 2026.12.12, and saving no longer drops data written by Brota v1.*
+*New: a new recommendation algorithm on trial on your own device (it only replaces the old one if it does better), no more screen freezes while it learns, daily limit resets at local midnight, subscriber counts, yt-dlp 2026.12.12, and saving no longer drops data written by the Rust beta.*
