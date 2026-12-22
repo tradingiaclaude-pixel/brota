@@ -354,7 +354,7 @@ pub(crate) fn r_red(e: &Estado, p: &Peticion, s: &Value) -> Result<Respuesta, Er
     // lo guardado y la red local cambian juntos: dos peticiones a la vez no dejan una cosa y la otra distintas
     let _g = CANDADO.lock().unwrap_or_else(|x| x.into_inner());
     poner_config_dentro(e, "red", json!(on))?;
-    let estado = (e.poner_red)(on);
+    let estado = (e.poner_red)(on)?;
     Ok(json_con(200, &json!({"red": estado}), None))
 }
 
