@@ -1,12 +1,12 @@
 # Algoritmo de Brota 3.8.2: nuevo en modo prueba (T73)
 
-Estado: diseño, pendiente de revisión del CPO. El algoritmo no se programa hasta que se apruebe.
+Estado: programado y fusionado (PR #104 y #105); sale en la 3.8.2.
 
 ## Qué hace la 3.8.2
 1. Sigue mandando el algoritmo actual: el orden del Inicio no cambia.
 2. El nuevo se entrena y se mide en el dispositivo, sin mover el Inicio y sin enviar nada.
 3. Entra solo, en ese dispositivo, cuando cumple la tabla. Si no la cumple, sigue el actual. Siempre se puede volver al anterior.
-4. La app dice en qué está: «reuniendo datos (X de 20 Inicios y Y de 300 parejas)», «no mejora» o «activo» (textos del CPO).
+4. La 3.8.2 no muestra textos de estado (sin cambios de interfaz): el estado solo se guarda en el dispositivo.
 5. Las notas de la versión no dicen que recomienda mejor: dicen que lo prueba y lo activa si gana.
 
 ## El problema de hoy
@@ -38,7 +38,7 @@ Con la mejora automática apagada, la propuesta se queda hasta que se acepta, se
 
 El punto mínimo de mejora y el intervalo se calculan contra el actual congelado en el corte; contra el de ahora solo se exige no perder. Para ver el olvido, uno de cada cinco Inicios anteriores al corte no entra en el entrenamiento del nuevo. El actual también mide solo con Inicios; si no llegan a 10 parejas, no apunta acierto ni cambia nada.
 
-Con menos datos: «reuniendo datos». La 3.8.2 no muestra textos de estado (sin cambios de interfaz): el estado solo se guarda. Si entra, se instala ese mismo modelo medido. Límite conocido: cada nuevo intento con datos nuevos es otra ocasión de que gane por azar. El cálculo pesado (entrenar y remuestrear) va en un Worker con las mismas funciones, para no parar la pantalla; si no hay Worker se calcula donde antes. Si mientras tanto cambias o borras el algoritmo, el resultado se descarta.
+Con menos datos, el estado guardado es «reuniendo datos». Si entra, se instala ese mismo modelo medido. Límite conocido: cada nuevo intento con datos nuevos es otra ocasión de que gane por azar. El cálculo pesado (entrenar y remuestrear) va en un Worker con las mismas funciones, para no parar la pantalla; si no hay Worker se calcula donde antes. Si mientras tanto cambias o borras el algoritmo, el resultado se descarta.
 
 ## El algoritmo nuevo
 - La misma red de 8 rasgos y una capa. **Parte de la red ya aprendida** (`S.genes.red`); solo si no hay ninguna empieza con 4 neuronas.
@@ -47,7 +47,7 @@ Con menos datos: «reuniendo datos». La 3.8.2 no muestra textos de estado (sin 
 - Se mantienen el interruptor `sinRed`, «¿Por qué veo esto?», el algoritmo sano (con sus topes), el freno de tiempo y la vuelta atrás.
 
 ## El algoritmo actual
-No cambia, salvo su medida: aparta Inicios enteros (los más recientes) en lugar de parejas sueltas, con sus mismos umbrales. El porcentaje que enseña puede **bajar** al medirse bien; la app lo explica.
+No cambia, salvo su medida: aparta Inicios enteros (los más recientes) en lugar de parejas sueltas, con sus mismos umbrales. El porcentaje que enseña puede **bajar** al medirse bien.
 
 ## Datos de 3.8.1
 Se abren tal cual: no se borra ni se reinicia `S.genes` ni `S.shown`; solo se añaden campos. Se guardan 150 Inicios en lugar de 30 (unos cientos de KB; se mide). Los Inicios ya guardados sirven para entrenar, no para medir.
@@ -61,7 +61,7 @@ Con parejas inventadas (semillas 1 a 5) se comprueba que el medidor y el crecimi
 ## Pasos
 1. Partir por Inicio y sacar el medidor, con pruebas (Node, sin dependencias).
 2. Guardar 150 Inicios, sin perder datos.
-3. Red que crece y repaso; corte, prueba y texto de estado.
+3. Red que crece y repaso; corte, prueba y estado guardado.
 
 ## Deshacer
 Cada paso es una PR que se revierte con `git revert`. En la app, «volver al anterior» y el interruptor `sinRed`.
