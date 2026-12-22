@@ -265,4 +265,4 @@ jobs:
           sed -i "s/@VERSION@/${GITHUB_REF_NAME#v}/g" notas-version.md
           ls -la salida
           for f in Brota.exe Brota-Linux.tar.gz Brota-Linux.deb Brota-Android.apk Brota-Android-Tablet-Chromebook.apk; do test -f "salida/$f" || { echo "falta $f"; exit 1; }; done
-          gh release create "$GITHUB_REF_NAME" salida/* --repo "$GITHUB_REPOSITORY" --title "Brota ${GITHUB_REF_NAME#v}" --notes-file notas-version.md --generate-notes
+          gh release create "$GITHUB_REF_NAME" salida/* --repo "$GITHUB_REPOSITORY" --title "Brota ${GITHUB_REF_NAME#v}" --notes-file notas-version.md
