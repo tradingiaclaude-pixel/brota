@@ -5,7 +5,7 @@
 - **El límite diario empieza de cero a medianoche de tu hora**, no a la 1:00 o las 2:00.
 - **Número de suscriptores** en la página de cada canal.
 - **Vídeos:** el componente que los trae (yt-dlp) se actualiza a la versión 2026.12.12.
-- **Guardar ya no borra** lo que haya escrito la futura versión 1 de Brota en tus datos.
+- Si también pruebas la beta en Rust, guardar en la 3.8 ya no borra los datos que solo usa la beta.
 
 **Android:** si usas Brota en Android desde antes de la 3.8.0, sigue el aviso de reinstalar que te sale: antes de desinstalar, guarda tus datos con «Descargar todos mis datos».
 
