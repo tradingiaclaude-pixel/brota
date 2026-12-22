@@ -89,7 +89,7 @@ pub struct Estado {
     /// Ejecuta yt-dlp (se cambia en las pruebas).
     pub ytdlp: EjecutarYtdlp,
     /// Abre (`true`) o cierra (`false`) Brota a la red de casa y devuelve su direccion (vacia si esta cerrado). Lo conecta quien arranca el servidor.
-    pub poner_red: Box<dyn Fn(bool) -> String + Send + Sync>,
+    pub poner_red: Box<dyn Fn(bool) -> std::io::Result<String> + Send + Sync>,
     /// Baja la yt-dlp fijada en segundo plano (sin esperar).
     pub bajar_ytdlp: Box<dyn Fn() + Send + Sync>,
     /// `windows`, `linux` u otro: decide que archivo de la version nueva toca (`exe` o `targz`).
@@ -151,7 +151,7 @@ impl Estado {
             carpeta_web: None,
             obtener: Box::new(web::obtener_real),
             ytdlp: Box::new(move |a| web::ejecutar_ytdlp(&r1, a)),
-            poner_red: Box::new(|_| String::new()),
+            poner_red: Box::new(|_| Ok(String::new())),
             bajar_ytdlp: Box::new(move || {
                 let raiz = r2.clone();
                 std::thread::spawn(move || {
@@ -526,11 +526,25 @@ fn cerrar(e: &Estado, p: &Peticion, tk: Option<&str>) -> Result<Respuesta, Error
 pub struct Servidor {
     srv: Arc<tiny_http::Server>,
     pub puerto: u16,
+    hilo: std::thread::JoinHandle<()>,
 }
 
 impl Servidor {
     pub fn parar(&self) {
         self.srv.unblock();
+    }
+
+    /// Como `parar`, pero ademas suelta el puerto antes de volver.
+    pub fn cerrar(self) {
+        let Servidor { srv, puerto, hilo } = self;
+        srv.unblock();
+        let _ = hilo.join();
+        let en_todas = srv.server_addr().to_ip().is_some_and(|a| a.ip().is_unspecified());
+        drop(srv);
+        if en_todas {
+            // tiny_http se despierta a si mismo llamando a 0.0.0.0, que en Windows falla y dejaria el puerto abierto
+            let _ = std::net::TcpStream::connect_timeout(&([127, 0, 0, 1], puerto).into(), Duration::from_secs(1));
+        }
     }
 }
 
@@ -607,13 +621,13 @@ pub fn escuchar(estado: Arc<Estado>, direccion: &str) -> std::io::Result<Servido
             }
         }));
     }
-    std::thread::spawn(move || {
+    let hilo = std::thread::spawn(move || {
         for rq in bucle.incoming_requests() {
             let e = estado.clone();
             std::thread::spawn(move || atender(&e, rq, puerto));
         }
     });
-    Ok(Servidor { srv, puerto })
+    Ok(Servidor { srv, puerto, hilo })
 }
 
 #[cfg(test)]

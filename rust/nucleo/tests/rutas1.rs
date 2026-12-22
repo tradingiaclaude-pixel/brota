@@ -309,7 +309,7 @@ fn red_solo_la_abre_el_dueno() {
     let l2 = llamadas.clone();
     e.poner_red = Box::new(move |on| {
         l2.fetch_add(1, Ordering::SeqCst);
-        if on { "http://192.168.1.20:8093/".to_string() } else { String::new() }
+        Ok(if on { "http://192.168.1.20:8093/".to_string() } else { String::new() })
     });
     assert_eq!(cuerpo(&ir(&e, &post("/api/red", r#"{"on": true}"#))), json!({"red": "http://192.168.1.20:8093/"}));
     let c = e.datos.leer("config.json", json!({})).unwrap();
