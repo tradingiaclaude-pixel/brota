@@ -88,14 +88,22 @@ fn cambiar_fin(u: &str, de: &str, a: &str) -> String {
     }
 }
 
+const ESPERA_REINTENTO: std::time::Duration = std::time::Duration::from_secs(2);
+
 /// La ficha de un canal de YouTube con sus videos (`channel` de `server.py`).
 pub fn canal_yt(e: &Estado, cid: &str, tab: &str, n: i64, hl: &str, ahora_ms: i64) -> Value {
     let clave = format!("c\u{1}{cid}\u{1}{tab}\u{1}{n}\u{1}{hl}");
     let fallo = std::cell::Cell::new(false);
     let r = con_cache(e, &clave, ahora_ms, || {
         let ruta = if cid.starts_with("UC") { format!("channel/{cid}") } else { cid.to_string() };
-        let d = jlista(e, hl, &[format!("https://www.youtube.com/{ruta}/{tab}"), txt("--flat-playlist"), txt("-J"), txt("-I"), format!("1:{n}")]);
-        fallo.set(d.as_object().is_some_and(|o| o.is_empty())); // yt-dlp no dio nada: no se queda en la memoria, que se pueda reintentar
+        let args = [format!("https://www.youtube.com/{ruta}/{tab}"), txt("--flat-playlist"), txt("-J"), txt("-I"), format!("1:{n}")];
+        let sin_videos = |d: &Value| !d.get("entries").and_then(Value::as_array).is_some_and(|a| !a.is_empty());
+        let mut d = jlista(e, hl, &args);
+        if sin_videos(&d) {
+            std::thread::sleep(ESPERA_REINTENTO); // un solo reintento, como `channel` de `server.py`
+            d = jlista(e, hl, &args);
+        }
+        fallo.set(sin_videos(&d)); // vacio: no se queda en la memoria
         let mut miniaturas: HashMap<String, String> = HashMap::new();
         for t in d.get("thumbnails").and_then(|t| t.as_array()).into_iter().flatten() {
             if let (Some(i), Some(u)) = (t.get("id").and_then(|i| i.as_str()), t.get("url").and_then(|u| u.as_str())) {
@@ -115,9 +123,14 @@ pub fn canal_yt(e: &Estado, cid: &str, tab: &str, n: i64, hl: &str, ahora_ms: i6
             if u.is_empty() { Value::Null } else { json!(u) }
         };
         let g = |k: &str| d.get(k).cloned().unwrap_or(Value::Null);
-        json!({"name": g("channel"), "id": g("channel_id"), "handle": g("uploader_id"), "followers": g("channel_follower_count"),
+        let marcar = fallo.get() && tab == "videos"; // sin Shorts o sin directos es normal; sin videos, es que no ha cargado
+        let mut out = json!({"name": g("channel"), "id": g("channel_id"), "handle": g("uploader_id"), "followers": g("channel_follower_count"),
                "description": g("description"), "avatar": imagen("avatar_uncropped", "=s0", "=s176"), "banner": imagen("banner_uncropped", "=s0", "=w1707"),
-               "videos": vids})
+               "videos": vids});
+        if marcar {
+            out["fallo"] = json!(true);
+        }
+        out
     });
     if fallo.get() {
         e.cache.lock().unwrap_or_else(|x| x.into_inner()).remove(&clave);
