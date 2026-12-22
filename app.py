@@ -72,8 +72,9 @@ def instalar():
     for lnk in ACCESOS:
         powershell(f"$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{q(lnk)}');$s.TargetPath='{q(EXE_DESTINO)}';"
                    f"$s.WorkingDirectory='{q(DESTINO)}';$s.IconLocation='{q(EXE_DESTINO)},0';$s.Description='{q(DESCRIPCION)}';$s.Save()")
+    import server  # la versión sale de UN sitio, server.VERSION (la misma que version.txt, comprobado en CI): «Aplicaciones instaladas» no se queda atrás
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, CLAVE) as k:
-        for nombre, valor in {"DisplayName": APP, "DisplayIcon": EXE_DESTINO, "Publisher": "Brota", "DisplayVersion": "3.8.2",
+        for nombre, valor in {"DisplayName": APP, "DisplayIcon": EXE_DESTINO, "Publisher": "Brota", "DisplayVersion": server.VERSION,
                               "InstallLocation": DESTINO, "UninstallString": f'"{EXE_DESTINO}" --desinstalar'}.items():
             winreg.SetValueEx(k, nombre, 0, winreg.REG_SZ, valor)
         winreg.SetValueEx(k, "EstimatedSize", 0, winreg.REG_DWORD, os.path.getsize(EXE_DESTINO) // 1024)
