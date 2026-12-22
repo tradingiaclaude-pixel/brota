@@ -375,14 +375,19 @@ const VIDS = {}, $ = id => document.getElementById(id);
 const go = h => location.hash = h;
 const api = (path) => fetch(path).then(r => r.ok ? r.json() : null).catch(() => null);
 // Pide de n en n (no todos a la vez): YouTube bloquea la conexión si se le pide a ráfagas (ver server.py:525). Cada resultado llega a «alTerminar» en cuanto está.
-async function enTandas(items, n, pide, alTerminar) {
-  const out = new Array(items.length); let i = 0;
-  await Promise.all(Array.from({length: Math.min(n, items.length)}, async () => {
-    while (i < items.length) { const k = i++; out[k] = await pide(items[k], k); if (alTerminar) alTerminar(out); }
+async function enTandas(items, n, pide, alTerminar) { // si una petición falla (null: 429 o bloqueo), baja a la mitad (mínimo 4) para el resto de esta carga, sin reintentar
+  const out = new Array(items.length); let i = 0, tope = n;
+  await Promise.all(Array.from({length: Math.min(n, items.length)}, async (_, w) => {
+    while (i < items.length && w < tope) {
+      const k = i++; out[k] = await pide(items[k], k);
+      if (out[k] == null || (Array.isArray(out[k]) && out[k].failed)) tope = Math.max(4, Math.min(tope, 4));
+      if (alTerminar) alTerminar(out);
+    }
   }));
   return out;
 }
-const CANAL_A_LA_VEZ = 4;
+const CANAL_A_LA_VEZ = 8;
+const fallo = d => { const l = d?.videos || []; if (!d) l.failed = true; return l; }; // sin respuesta: lista vacía marcada para que enTandas retroceda
 // --- Brota 3.5: de dónde salen los vídeos. YouTube es una fuente más (se puede apagar), junto a PeerTube, Internet Archive y otros Brota ---
 const FUENTES0 = {yt: true, pt: true, ia: true}, FNOMBRE = {yt: "YouTube", pt: "PeerTube", ia: "Internet Archive"};
 const fuentes = () => { let f = {}; try { f = JSON.parse(localStorage.fuentes || "{}"); } catch {} f = {...FUENTES0, ...f}; if (WB().kids) f.ia = false; return f; }; // en el perfil infantil, sin Internet Archive
@@ -546,7 +551,7 @@ async function feedNoche() { // modo noche: lo que guardaste y lo último de tus
 }
 async function feedNeutral() { // con el algoritmo apagado: lo último de tus suscripciones, sin pesos ni gustos; sin suscripciones, las tendencias
   const hidden = new Set(S.hidden.map(v => v.id)), subs = S.subs.slice(0, 15);
-  const lists = subs.length && fOn("yt") ? (await enTandas(subs, CANAL_A_LA_VEZ, c => api(`/api/channel?id=${encodeURIComponent(c.id)}&n=6`).then(d => d?.videos || []))) : [await exploreList("Tendencias")];
+  const lists = subs.length && fOn("yt") ? (await enTandas(subs, CANAL_A_LA_VEZ, c => api(`/api/channel?id=${encodeURIComponent(c.id)}&n=6`).then(fallo))) : [await exploreList("Tendencias")];
   const out = []; for (let i = 0; i < 30; i++) lists.forEach(l => l[i] && !hidden.has(l[i].id) && out.push(l[i])); // lo más nuevo de cada canal primero
   return out.map(v => ({...v, why: subs.length && fOn("yt") ? "Algoritmo apagado: lo último de tus suscripciones" : "Algoritmo apagado: tendencias"}));
 }
@@ -1156,7 +1161,7 @@ const pages = {
       const mixed = []; for (let i = 0; i < 8; i++) lists.forEach(l => l && l[i] && mixed.push(l[i])); // lo más nuevo de cada canal primero
       if ($("r") && mixed.length) $("r").innerHTML = grid(mixed.map(v => nuevos.has(v.id) ? {...v, why: "Nuevo de tu suscripción"} : v), true);
     };
-    pinta(await enTandas(S.subs.slice(0, 20), CANAL_A_LA_VEZ, c => api(`/api/channel?id=${encodeURIComponent(c.id)}&n=8`).then(d => d?.videos || []), pinta));
+    pinta(await enTandas(S.subs.slice(0, 20), CANAL_A_LA_VEZ, c => api(`/api/channel?id=${encodeURIComponent(c.id)}&n=8`).then(fallo), pinta));
     markSubsSeen(); // al verlos aquí, dejan de contar como nuevos
   },
   history: m => { title("Historial"); m.innerHTML = `<div class="row"><h2 class="grow">Historial</h2>${S.history.length ? `<button class="pill" onclick="if(this.dataset.sure){S.history=[];save();route()}else{this.dataset.sure=1;this.lastChild.textContent='Pulsa otra vez para borrar todo'}">${ic("trash")}<span>Borrar historial</span></button>` : ""}</div>` + grid([...S.history].reverse()); },
