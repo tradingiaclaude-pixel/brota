@@ -1681,6 +1681,8 @@ class Handler(SimpleHTTPRequestHandler):
              "reglas": [{"src": str(r.get("src", ""))[:120], "t": r["t"] if isinstance(r.get("t"), int) else 0} for r in s.get("reglas", [])[:30] if isinstance(r, dict)] if isinstance(s.get("reglas"), list) else []}
         if isinstance(crudo.get("noShorts"), bool):  # «Ocultar Shorts»: un solo valor en el estado, para la web y la app
             s["noShorts"] = crudo["noShorts"]
+        if isinstance(crudo.get("subsSeen"), dict) and len(json.dumps(crudo["subsSeen"])) < 200000:  # lo visto en «Suscripciones»: la web lo guarda aquí para coincidir con la app
+            s["subsSeen"] = crudo["subsSeen"]
         u = self.me()
         u = u if u and not u.get("anon") else None  # cada cuenta de Google, con sus gustos aparte; la nota de Obsidian es solo la del dueño del equipo
         if not u and self.guest():

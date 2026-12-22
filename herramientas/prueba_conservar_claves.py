@@ -48,6 +48,13 @@ def probar(op, archivo, quien):
     ok(leer()["noShorts"] is False, f"{quien}: un «noShorts» que no es verdadero/falso se ignora")
     call(op, "/api/state", {**GUARDADO, "rev": leer()["rev"]})
     ok(leer()["noShorts"] is False, f"{quien}: un guardado sin «noShorts» no lo borra")
+    visto = {"UC" + "c" * 22: ["v1", "v2"]}
+    call(op, "/api/state", {**GUARDADO, "rev": leer()["rev"], "subsSeen": visto})
+    ok(leer()["subsSeen"] == visto, f"{quien}: lo visto en «Suscripciones» que manda la web se guarda en el servidor")
+    call(op, "/api/state", {**GUARDADO, "rev": leer()["rev"], "subsSeen": [1]})
+    ok(leer()["subsSeen"] == visto, f"{quien}: un «subsSeen» que no es un objeto se ignora")
+    call(op, "/api/state", {**GUARDADO, "rev": leer()["rev"]})
+    ok(leer()["subsSeen"] == visto, f"{quien}: un guardado sin «subsSeen» no lo borra")
 
 probar(urllib.request.build_opener(), "datos.json", "sin cuenta")
 ana = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))

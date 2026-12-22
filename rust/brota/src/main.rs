@@ -935,8 +935,11 @@ fn revisar_novedades() {
             nuevos.insert(cid.to_string(), n);
         }
     }
+    // Lo guardado puede haber cambiado mientras se revisaban los canales (abrir Suscripciones marca vistos): se une, no se pisa.
     let _ = cambiar(|s| {
-        s.insert("subsSeen".into(), Value::Object(vistos));
+        let mut actual: Map<String, Value> = s.get("subsSeen").and_then(|v| v.as_object().cloned()).unwrap_or_default();
+        nucleo::canal::unir_vistos(&mut actual, &vistos);
+        s.insert("subsSeen".into(), Value::Object(actual));
     });
     *NOVEDADES.lock().unwrap_or_else(|e| e.into_inner()) = nuevos;
 }
