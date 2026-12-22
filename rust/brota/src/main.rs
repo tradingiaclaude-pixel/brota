@@ -309,8 +309,24 @@ fn yt_lista(url: &str, extra: &[&str], hl: &str) -> Result<Vec<Value>, String> {
 }
 
 fn buscar_yt(consulta: &str, reciente: bool) -> Result<Vec<Value>, String> {
-    let pre = if reciente { "ytsearchdate12:" } else { "ytsearch12:" };
-    yt_lista(&format!("{pre}{consulta}"), &[], idioma_yt())
+    let hl = idioma_yt();
+    buscar_con(consulta, reciente, |url, extra| yt_lista(url, extra, hl))
+}
+
+/// «Mas recientes»: YouTube ya no ordena por fecha y yt-dlp dejo `ytsearchdate`, asi que se pide lo subido esta semana y, si
+/// hay poco, este mes (como `search` de `server.py`). Y si no, por relevancia: nunca una pagina vacia.
+fn buscar_con(consulta: &str, reciente: bool, pide: impl Fn(&str, &[&str]) -> Result<Vec<Value>, String>) -> Result<Vec<Value>, String> {
+    if reciente {
+        for sp in ["EgIIAw%3D%3D", "EgIIBA%3D%3D"] {
+            let url = format!("https://www.youtube.com/results?search_query={}&sp={sp}", nucleo::web::quote(consulta));
+            if let Ok(l) = pide(&url, &["-I", "1:12"]) {
+                if l.len() >= 8 {
+                    return Ok(l);
+                }
+            }
+        }
+    }
+    pide(&format!("ytsearch12:{consulta}"), &[])
 }
 
 /// Los ultimos `n` videos de un canal. Solo con un id de canal valido (`UC...`): nada raro llega a yt-dlp.
@@ -635,6 +651,29 @@ mod pruebas {
     }
     fn duraciones(v: &[Value]) -> Vec<f64> {
         v.iter().map(|e| e["duration"].as_f64().unwrap()).collect()
+    }
+
+    #[test]
+    fn mas_recientes_pide_la_semana_luego_el_mes_y_si_no_por_relevancia() {
+        let pedidas = std::cell::RefCell::new(vec![]);
+        let buscar = |reciente: bool, semana: usize, mes: usize| {
+            pedidas.borrow_mut().clear();
+            buscar_con("mar azul", reciente, |url, _| {
+                pedidas.borrow_mut().push(url.to_string());
+                let n = if url.contains("EgIIAw") { semana } else if url.contains("EgIIBA") { mes } else { 12 };
+                if n == 0 { Err("sin respuesta".into()) } else { Ok(vec![json!({}); n]) }
+            })
+            .unwrap()
+            .len()
+        };
+        assert_eq!(buscar(true, 8, 0), 8);
+        assert_eq!(pedidas.borrow().as_slice(), ["https://www.youtube.com/results?search_query=mar%20azul&sp=EgIIAw%3D%3D"]);
+        assert_eq!(buscar(true, 3, 9), 9);
+        assert_eq!(buscar(true, 0, 2), 12);
+        assert_eq!(pedidas.borrow().last().unwrap(), "ytsearch12:mar azul");
+        assert_eq!(buscar(false, 8, 8), 12);
+        assert_eq!(pedidas.borrow().as_slice(), ["ytsearch12:mar azul"]);
+        assert!(!pedidas.borrow().iter().any(|u| u.contains("ytsearchdate")));
     }
 
     #[test]
