@@ -1671,7 +1671,7 @@ class Handler(SimpleHTTPRequestHandler):
              "wb": s.get("wb") if isinstance(s.get("wb"), dict) else {},
              "insights": s.get("insights") if isinstance(s.get("insights"), dict) else {},
              "lists": s.get("lists", [])[:100] if isinstance(s.get("lists"), list) else [],
-             "shown": s.get("shown", [])[-30:] if isinstance(s.get("shown"), list) else [],  # lo que enseñó el Inicio: el algoritmo genético aprende de ahí
+             "shown": s.get("shown", [])[-150:] if isinstance(s.get("shown"), list) else [],  # lo que enseñó el Inicio: el algoritmo genético aprende de ahí
              "genes": s.get("genes") if isinstance(s.get("genes"), dict) else {},
              "rev": s.get("rev") if isinstance(s.get("rev"), int) else 0, "claude": s.get("claude") is True,
              "cursos": s.get("cursos") if isinstance(s.get("cursos"), dict) and len(json.dumps(s["cursos"])) < 200000 else {},  # lo aprendido en cada canal-curso
