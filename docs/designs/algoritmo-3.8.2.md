@@ -22,7 +22,7 @@ Estado: diseño, pendiente de revisión del CPO. El algoritmo no se programa has
 2. **Apartados.** Todos los Inicios posteriores al corte, enteros, hasta juntar al menos 20 Inicios con pareja **y** 300 parejas. Ninguno de los dos los ha visto.
 3. **Una sola medición** con esos Inicios. Para volver a medir hace falta un corte nuevo y otros 20 Inicios y 300 parejas que no se hayan usado.
 
-La Biblioteca no tiene Inicio: solo entrena, con lo fechado antes del corte: se excluyen sus parejas de Inicios posteriores al corte. Nunca se mide con ella.
+La Biblioteca no tiene Inicio: solo entrena, con lo fechado antes del corte: se excluyen sus parejas de Inicios posteriores al corte. Con ella nunca se mide el acierto ni se decide si el nuevo entra: solo sirve para entrenar y, en el actual, también para elegir entre sus propios candidatos.
 
 | Punto | «Entra si» se cumple **todo** |
 |---|---|
@@ -36,7 +36,7 @@ Si el actual ha cambiado desde el corte, además el nuevo no pierde contra el de
 
 Con la mejora automática apagada, la propuesta se queda hasta que se acepta, se rechaza o se enciende; mientras, no hay corte nuevo.
 
-Para ver el olvido, uno de cada cinco Inicios anteriores al corte no entra en el entrenamiento del nuevo. El actual también mide solo con Inicios; si no llegan a 10 parejas, no apunta acierto ni cambia nada.
+El punto mínimo de mejora y el intervalo se calculan contra el actual congelado en el corte; contra el de ahora solo se exige no perder. Para ver el olvido, uno de cada cinco Inicios anteriores al corte no entra en el entrenamiento del nuevo. El actual también mide solo con Inicios; si no llegan a 10 parejas, no apunta acierto ni cambia nada.
 
 Con menos datos: «reuniendo datos». Si entra, se instala ese mismo modelo medido. Límite conocido: cada nuevo intento con datos nuevos es otra ocasión de que gane por azar.
 
