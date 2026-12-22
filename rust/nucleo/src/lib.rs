@@ -29,5 +29,6 @@ pub mod social;
 pub mod sugerencias;
 pub mod suscripciones;
 pub mod utiles;
+pub mod video;
 pub mod web;
 pub mod ytdlp;
