@@ -4,15 +4,16 @@
 use crate::cuentas::{self, Error, LimiteNuevos};
 use crate::datos::Datos;
 use crate::web::{self, EjecutarYtdlp, Obtener};
-use crate::{canales, google, lectura, medios, social, utiles, ytdlp};
+use crate::{buscar, canales, estado, google, guardar, lectura, medios, social, stream, utiles, video, ytdlp};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 const MAX_CUERPO: usize = 4 << 20;
+const INVITADOS_A_LA_VEZ: usize = 6;
 
 /// Lo que llega: ya separado del socket, para poder probarlo.
 pub struct Peticion {
@@ -81,12 +82,23 @@ pub struct Estado {
     pub consultar: ConsultaGoogle,
     /// Carpeta con `index.html`, `hoja.png`, `logo.svg`, `manifest.json` e `inter.woff2` (lo unico que se sirve como archivo).
     pub carpeta_web: Option<PathBuf>,
+    /// La nota de Obsidian (`NOTA` de `server.py`). De fabrica, dentro de la carpeta de datos, como en desarrollo:
+    /// quien arranque Brota instalado tiene que poner la real.
+    pub nota: PathBuf,
     /// Pide una direccion de internet (se cambia en las pruebas: nada sale a la red).
     pub obtener: Obtener,
     /// Ejecuta yt-dlp (se cambia en las pruebas).
     pub ytdlp: EjecutarYtdlp,
+    /// Como `obtener`, para direcciones que vienen en la peticion: nunca se conecta a tu red.
+    pub obtener_publico: Obtener,
+    /// Las direcciones IP de un nombre (se cambia en las pruebas).
+    pub resolver: Box<dyn Fn(&str) -> Option<Vec<std::net::IpAddr>> + Send + Sync>,
+    /// Pide un trozo de video o de sonido para el reproductor (se cambia en las pruebas).
+    pub trozo: Box<dyn Fn(&str) -> Result<Vec<u8>, String> + Send + Sync>,
+    /// Un candado por video y calidad: una sola extraccion a la vez.
+    pub(crate) extrayendo: Mutex<HashMap<String, Arc<Mutex<()>>>>,
     /// Abre (`true`) o cierra (`false`) Brota a la red de casa y devuelve su direccion (vacia si esta cerrado). Lo conecta quien arranca el servidor.
-    pub poner_red: Box<dyn Fn(bool) -> String + Send + Sync>,
+    pub poner_red: Box<dyn Fn(bool) -> std::io::Result<String> + Send + Sync>,
     /// Baja la yt-dlp fijada en segundo plano (sin esperar).
     pub bajar_ytdlp: Box<dyn Fn() + Send + Sync>,
     /// `windows`, `linux` u otro: decide que archivo de la version nueva toca (`exe` o `targz`).
@@ -105,12 +117,27 @@ pub struct Estado {
     pub ejecutar_ffmpeg: Box<dyn Fn(&[String], u64) -> bool + Send + Sync>,
     /// Pausa entre videos al analizar un canal, en milisegundos (YouTube frena si se pide muy deprisa).
     pub pausa_analisis_ms: u64,
+    /// Cuanto espera un invitado a que haya sitio para buscar antes de recibir «ocupado» (503), en milisegundos.
+    pub espera_invitado_ms: u64,
+    /// Cuantas busquedas de invitados hay en marcha (`GUEST_SEM`: seis a la vez).
+    invitados: (Mutex<usize>, Condvar),
     /// `SUBIDAS`: archivo subido -> quien lo subio y como va (solo esa persona lo pone en su canal).
     pub(crate) subidas: Mutex<HashMap<String, Value>>,
     /// Quien lanza lo que va en segundo plano (analizar un canal, convertir un video). Lo conecta `escuchar`; sin el, no se lanza nada.
     pub(crate) segundo_plano: Mutex<Option<Box<dyn Fn(canales::Tarea) + Send + Sync>>>,
     golpes: Mutex<HashMap<String, Vec<i64>>>,
     pagina: Mutex<Option<Pagina>>,
+}
+
+/// Un sitio de invitado ocupado; se libera al soltarlo.
+struct Sitio<'a>(&'a Estado);
+
+impl Drop for Sitio<'_> {
+    fn drop(&mut self) {
+        let (cuantos, libre) = &self.0.invitados;
+        *cuantos.lock().unwrap_or_else(|x| x.into_inner()) -= 1;
+        libre.notify_one();
+    }
 }
 
 /// `index.html` ya leida: el archivo, su version comprimida y su ETag; se rehace sola si el archivo cambia.
@@ -142,12 +169,17 @@ pub fn ip_de_red() -> Option<String> {
 impl Estado {
     pub fn nuevo(datos: Datos, version: &str) -> Estado {
         let (r1, r2) = (datos.raiz.clone(), datos.raiz.clone());
+        let nota = datos.raiz.join("nota").join("Brota - lo que veo y me gusta.md");
         Estado {
-            datos, version: version.to_string(), lan_ip: None, limite: Mutex::new(LimiteNuevos::default()), consultar: Box::new(consultar_google_real),
+            nota, datos, version: version.to_string(), lan_ip: None, limite: Mutex::new(LimiteNuevos::default()), consultar: Box::new(consultar_google_real),
             carpeta_web: None,
             obtener: Box::new(web::obtener_real),
+            obtener_publico: Box::new(video::obtener_publico),
+            resolver: Box::new(video::resolver_real),
+            trozo: Box::new(stream::trozo_real),
+            extrayendo: Mutex::new(HashMap::new()),
             ytdlp: Box::new(move |a| web::ejecutar_ytdlp(&r1, a)),
-            poner_red: Box::new(|_| String::new()),
+            poner_red: Box::new(|_| Ok(String::new())),
             bajar_ytdlp: Box::new(move || {
                 let raiz = r2.clone();
                 std::thread::spawn(move || {
@@ -157,7 +189,7 @@ impl Estado {
             sistema: if cfg!(windows) { "windows" } else if cfg!(target_os = "linux") { "linux" } else { "otro" },
             cache: Mutex::new(HashMap::new()), trabajos: Mutex::new(HashMap::new()), resumenes: Mutex::new(HashMap::new()), act_cache: Mutex::new(None),
             vistos: Mutex::new(HashMap::new()), escribiendo: Mutex::new(HashMap::new()),
-            ffmpeg: canales::hay_ffmpeg(), ejecutar_ffmpeg: Box::new(canales::ejecutar_ffmpeg_real), pausa_analisis_ms: 400,
+            ffmpeg: canales::hay_ffmpeg(), ejecutar_ffmpeg: Box::new(canales::ejecutar_ffmpeg_real), pausa_analisis_ms: 400, espera_invitado_ms: 15_000, invitados: (Mutex::new(0), Condvar::new()),
             subidas: Mutex::new(HashMap::new()), segundo_plano: Mutex::new(None),
             golpes: Mutex::new(HashMap::new()), pagina: Mutex::new(None),
         }
@@ -241,6 +273,19 @@ impl Estado {
         self.cfg().get("hosts").and_then(|x| x.as_array()).is_some_and(|a| a.iter().any(|x| x.as_str() == Some(h.as_str())))
     }
 
+    /// Uno de los sitios para invitados; se libera al soltarlo. `None` = sigue lleno tras esperar.
+    fn sitio_invitado(&self) -> Option<Sitio<'_>> {
+        let (cuantos, libre) = &self.invitados;
+        let g = cuantos.lock().unwrap_or_else(|x| x.into_inner());
+        let espera = Duration::from_millis(self.espera_invitado_ms);
+        let (mut g, _) = libre.wait_timeout_while(g, espera, |n| *n >= INVITADOS_A_LA_VEZ).unwrap_or_else(|x| x.into_inner());
+        if *g >= INVITADOS_A_LA_VEZ {
+            return None;
+        }
+        *g += 1;
+        Some(Sitio(self))
+    }
+
     /// La web publica (HTTPS): `config.json` -> `web` (como `bool()` de Python).
     fn web(&self) -> bool {
         match self.cfg().get("web") {
@@ -290,11 +335,24 @@ pub fn responder(e: &Estado, p: &Peticion, ahora_ms: i64) -> Respuesta {
             return vacio(429);
         }
     }
+    // y solo unas pocas busquedas y fichas de invitados a la vez
+    let _sitio = if p.metodo == "GET" && matches!(ruta, "/api/search" | "/api/video") && e.invitado(p) {
+        match e.sitio_invitado() {
+            Some(s) => Some(s),
+            None => return vacio(503),
+        }
+    } else {
+        None
+    };
     if !e.host_ok(p) {
         return vacio(403);
     }
     match (p.metodo.as_str(), ruta) {
         ("GET", "/api/config") => config(e, p),
+        ("GET", "/api/search") => buscar::r_search(e, p, ahora_ms).unwrap_or_else(|err| fallo(e, p, &err)),
+        ("GET", "/api/video") => video::r_video(e, p, ahora_ms).unwrap_or_else(|err| fallo(e, p, &err)),
+        ("GET", "/api/stream") => stream::r_stream(e, p, ahora_ms).unwrap_or_else(|err| fallo(e, p, &err)),
+        ("GET", "/api/state") => estado_get(e, p, ahora_ms).unwrap_or_else(|err| fallo(e, p, &err)),
         ("GET", "/api/chat" | "/api/comunidad" | "/api/muro" | "/api/federado" | "/api/fed") => {
             let r = match ruta {
                 "/api/chat" => social::chat_get(e, p, ahora_ms),
@@ -326,7 +384,7 @@ pub fn responder(e: &Estado, p: &Peticion, ahora_ms: i64) -> Respuesta {
             };
             r.unwrap_or_else(|err| fallo(e, p, &err))
         }
-        ("POST", "/api/login" | "/api/perfil" | "/api/logout" | "/api/algoritmo" | "/api/red" | "/api/actualizar" | "/api/importar-subs" | "/api/ytdlp" | "/api/espera" | "/api/chat" | "/api/comunidad" | "/api/muro" | "/api/canalb") => post(e, p, ruta, ahora_ms),
+        ("POST", "/api/state" | "/api/login" | "/api/perfil" | "/api/logout" | "/api/algoritmo" | "/api/red" | "/api/actualizar" | "/api/importar-subs" | "/api/ytdlp" | "/api/espera" | "/api/chat" | "/api/comunidad" | "/api/muro" | "/api/canalb") => post(e, p, ruta, ahora_ms),
         ("GET" | "POST", _) => vacio(404),
         ("PUT", _) => vacio(403), // solo `/api/subir` admite PUT, y lo atiende el socket (el video no cabe en memoria)
         _ => vacio(405),
@@ -373,6 +431,36 @@ fn config(e: &Estado, p: &Peticion) -> Respuesta {
     )
 }
 
+/// Lo que carga la pagina al abrir. Cada cuenta de Google tiene lo suyo; un perfil de solo nombre usa lo del dueño,
+/// y un invitado sin cuenta no ve los datos de nadie.
+fn estado_get(e: &Estado, p: &Peticion, ahora_ms: i64) -> Result<Respuesta, Error> {
+    let u = social::yo(e, p, ahora_ms)?.filter(|u| u.get("anon") != Some(&Value::Bool(true)));
+    let sub = u.as_ref().and_then(|u| u.get("sub")).and_then(|s| s.as_str());
+    let s = if sub.is_none() && e.invitado(p) {
+        estado::vacio()
+    } else {
+        estado::cargar(&e.datos, sub, sub.is_none() && e.nota.is_file()).map_err(Error::Disco)?
+    };
+    Ok(json_con(200, &Value::Object(s), None))
+}
+
+fn estado_post(e: &Estado, p: &Peticion, s: &Value, ahora_ms: i64) -> Result<Respuesta, Error> {
+    let trae_blocked = s.get("blocked").is_some();
+    let s = guardar::recortar(s).map_err(Error::Disco)?;
+    let u = social::yo(e, p, ahora_ms)?.filter(|u| u.get("anon") != Some(&Value::Bool(true)));
+    let sub = u.as_ref().and_then(|u| u.get("sub")).and_then(|s| s.as_str());
+    if sub.is_none() && e.invitado(p) {
+        return Ok(json_con(200, &json!({"ok": false}), None)); // un invitado sin cuenta guarda en su navegador, nunca aqui
+    }
+    let nombre = sub.map_or_else(|| "datos.json".to_string(), estado::archivo_de_usuario);
+    // la nota de Obsidian es solo la del dueno del equipo
+    let nota = |s: &_| if sub.is_none() { guardar::escribir_nota(&e.nota, s) } else { Ok(()) };
+    Ok(match estado::guardar_de_pagina(&e.datos, &nombre, s, trae_blocked, nota).map_err(Error::Disco)? {
+        Some(rev) => json_con(200, &json!({"ok": true, "rev": rev}), None),
+        None => json_con(409, &json!({"ok": false, "stale": true}), None), // otra ventana guardo despues
+    })
+}
+
 fn fallo(e: &Estado, p: &Peticion, err: &Error) -> Respuesta {
     match err {
         Error::Aviso(m) => json_con(400, &json!({"error": m}), None),
@@ -413,6 +501,10 @@ fn post(e: &Estado, p: &Peticion, ruta: &str, ahora_ms: i64) -> Respuesta {
     }
     let https = e.web();
     let tk = token(p);
+    if ruta == "/api/state" {
+        // si algo falla, la pagina recibe un error y avisa, en vez de perder el guardado sin saberlo
+        return estado_post(e, p, &s, ahora_ms).unwrap_or_else(|_| json_con(500, &json!({"error": "No he podido guardar. Prueba otra vez."}), None));
+    }
     let r = match ruta {
         "/api/login" => login(e, p, &s, ahora_ms, https),
         "/api/perfil" => perfil(e, p, &s, tk.as_deref(), ahora_ms, https),
@@ -487,11 +579,25 @@ fn cerrar(e: &Estado, p: &Peticion, tk: Option<&str>) -> Result<Respuesta, Error
 pub struct Servidor {
     srv: Arc<tiny_http::Server>,
     pub puerto: u16,
+    hilo: std::thread::JoinHandle<()>,
 }
 
 impl Servidor {
     pub fn parar(&self) {
         self.srv.unblock();
+    }
+
+    /// Como `parar`, pero ademas suelta el puerto antes de volver.
+    pub fn cerrar(self) {
+        let Servidor { srv, puerto, hilo } = self;
+        srv.unblock();
+        let _ = hilo.join();
+        let en_todas = srv.server_addr().to_ip().is_some_and(|a| a.ip().is_unspecified());
+        drop(srv);
+        if en_todas {
+            // tiny_http se despierta a si mismo llamando a 0.0.0.0, que en Windows falla y dejaria el puerto abierto
+            let _ = std::net::TcpStream::connect_timeout(&([127, 0, 0, 1], puerto).into(), Duration::from_secs(1));
+        }
     }
 }
 
@@ -545,11 +651,12 @@ fn atender(e: &Estado, mut rq: tiny_http::Request, puerto: u16) {
     });
     if let Some((lector, n)) = trozo {
         let resp = tiny_http::Response::new(tiny_http::StatusCode(r.codigo), cabeceras, lector, Some(n as usize), None);
-        let _ = rq.respond(resp);
+        let _ = rq.respond(resp.with_chunked_threshold(usize::MAX));
     } else {
         let n = r.cuerpo.len();
         let resp = tiny_http::Response::new(tiny_http::StatusCode(r.codigo), cabeceras, std::io::Cursor::new(r.cuerpo), Some(n), None);
-        let _ = rq.respond(resp);
+        let _ = rq.respond(resp.with_chunked_threshold(usize::MAX)); // con Content-Length, como Python
+
     }
 }
 
@@ -568,13 +675,13 @@ pub fn escuchar(estado: Arc<Estado>, direccion: &str) -> std::io::Result<Servido
             }
         }));
     }
-    std::thread::spawn(move || {
+    let hilo = std::thread::spawn(move || {
         for rq in bucle.incoming_requests() {
             let e = estado.clone();
             std::thread::spawn(move || atender(&e, rq, puerto));
         }
     });
-    Ok(Servidor { srv, puerto })
+    Ok(Servidor { srv, puerto, hilo })
 }
 
 #[cfg(test)]

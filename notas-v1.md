@@ -2,7 +2,7 @@
 
 **Brota ahora está escrita entera en Rust**, sin Python ni HTML dentro: arranca más rápido y usa menos memoria. Usa **tus mismos datos** de la 3.8 (suscripciones, historial, ajustes): no hay que importar nada.
 
-**Cómo se actualiza (Windows):** desde la 3.8.1, **Ajustes → Buscar actualizaciones**. Brota se instala sola en tu carpeta de usuario (sin administrador), sustituye a la 3.8 y abre. Para quitarla: «Aplicaciones instaladas» o `Brota.exe --desinstalar`; tus datos se quedan. Al instalarse, cierra sin preguntar la Brota que esté abierta desde su carpeta de instalación.
+**Cómo se actualiza (Windows):** desde la 3.8.2, **Ajustes → Buscar actualizaciones**. Brota se instala sola en tu carpeta de usuario (sin administrador), sustituye a la 3.8 y abre. Para quitarla: «Aplicaciones instaladas» o `Brota.exe --desinstalar`; tus datos se quedan. Al instalarse, cierra sin preguntar la Brota que esté abierta desde su carpeta de instalación.
 
 **Vídeos:** usa `yt-dlp`. Si no lo encuentra junto a Brota ni en tu carpeta de datos, **lo baja una vez** de la página oficial de yt-dlp (versión fija) y comprueba su huella antes de guardarlo. Es la única conexión que Brota hace por su cuenta al arrancar, y solo si falta.
 
@@ -10,8 +10,8 @@
 
 **Qué aún no está (aparece como «Próximamente»):** @PROXIMAMENTE@
 
-**Android y .deb de Linux:** esta serie solo trae Windows y Linux (`Brota-Linux.tar.gz`). Si usas Android o el .deb, quédate en la 3.8.1: el botón no te ofrecerá esta versión.
+**Android y .deb de Linux:** esta serie solo trae Windows y Linux (`Brota-Linux.tar.gz`). Si usas Android o el .deb, quédate en la 3.8.2: el botón no te ofrecerá esta versión.
 
-**Cómo deshacerlo:** reinstala la 3.8.1 desde su página de releases; tus datos no cambian de formato.
+**Cómo deshacerlo:** reinstala la 3.8.2 desde su página de releases; tus datos no cambian de formato.
 
-*Brota @VERSION@ is now fully written in Rust and uses your existing 3.8 data. On Windows, update from 3.8.1 via Settings → Check for updates. Android and the Linux .deb stay on 3.8.1.*
+*Brota @VERSION@ is now fully written in Rust and uses your existing 3.8 data. On Windows, update from 3.8.2 via Settings → Check for updates. Android and the Linux .deb stay on 3.8.2.*

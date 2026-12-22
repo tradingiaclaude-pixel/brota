@@ -2,6 +2,7 @@
 //! `backup` de `server.py`. Mismas rutas, mismos nombres de archivo.
 use crate::jsonpy;
 use serde_json::Value;
+use std::ffi::OsString;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -14,13 +15,22 @@ pub fn carpeta_datos() -> PathBuf {
     if let Some(h) = std::env::var_os("BROTA_HOME").filter(|h| !h.is_empty()) {
         return PathBuf::from(h);
     }
-    let casa = || std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
-    if cfg!(windows) {
-        std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(|| std::env::var_os("USERPROFILE").map(PathBuf::from).unwrap_or_else(casa)).join("Brota")
-    } else if cfg!(target_os = "macos") {
-        casa().join("Library/Application Support/Brota")
-    } else {
-        std::env::var_os("XDG_DATA_HOME").filter(|x| !x.is_empty()).map(PathBuf::from).unwrap_or_else(|| casa().join(".local/share")).join("Brota")
+    carpeta_datos_en(sistema(), |k| std::env::var_os(k))
+}
+
+/// `windows`, `macos` u otro (se trata como Linux).
+pub fn sistema() -> &'static str {
+    std::env::consts::OS
+}
+
+/// La carpeta de datos del programa instalado en ese sistema, leyendo las variables con `var`
+/// (asi se calcula con carpetas inventadas sin tocar el entorno). No mira `BROTA_HOME`.
+pub fn carpeta_datos_en(sistema: &str, var: impl Fn(&str) -> Option<OsString>) -> PathBuf {
+    let casa = || var("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
+    match sistema {
+        "windows" => var("APPDATA").map(PathBuf::from).unwrap_or_else(|| var("USERPROFILE").map(PathBuf::from).unwrap_or_else(casa)).join("Brota"),
+        "macos" => casa().join("Library/Application Support/Brota"),
+        _ => var("XDG_DATA_HOME").filter(|x| !x.is_empty()).map(PathBuf::from).unwrap_or_else(|| casa().join(".local/share")).join("Brota"),
     }
 }
 

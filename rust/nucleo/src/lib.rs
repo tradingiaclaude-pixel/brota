@@ -2,12 +2,15 @@
 //! Paso 1: leer y escribir los mismos JSON, en la misma carpeta, que la version Python.
 //! Idiomas (T28): `idiomas`, textos de la app en 7 idiomas con Fluent.
 //! Paso 2: cuentas y sesiones (`cuentas`): perfiles, sesiones y registro de auditoria firmado.
+pub mod arranque;
+pub mod buscar;
 pub mod calidad;
 pub mod canal;
 pub mod cuentas;
 pub mod datos;
 pub mod estado;
 pub mod google;
+pub mod guardar;
 pub mod idiomas;
 pub mod imagenes;
 pub mod instalar;
@@ -23,8 +26,10 @@ pub mod reproductor;
 pub mod servidor;
 pub mod canales;
 pub mod social;
+pub mod stream;
 pub mod sugerencias;
 pub mod suscripciones;
 pub mod utiles;
+pub mod video;
 pub mod web;
 pub mod ytdlp;

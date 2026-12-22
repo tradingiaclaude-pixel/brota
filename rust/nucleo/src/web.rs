@@ -33,7 +33,7 @@ pub fn ejecutar_ytdlp(datos: &Path, args: &[String]) -> String {
     let junto = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf()));
     let Some(bin) = ytdlp::buscar(junto.as_deref(), datos, cfg!(windows), |p| p.exists()) else { return String::new() };
     let mut c = Command::new(bin);
-    c.arg("--no-update").arg("--no-warnings").args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+    c.arg("--no-update").arg("--no-warnings").args(retos(args, || en_el_path(if cfg!(windows) { "node.exe" } else { "node" }))).args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -73,6 +73,19 @@ pub fn ejecutar_ytdlp(datos: &Path, args: &[String]) -> String {
         Ok(v) => String::from_utf8_lossy(&v).into_owned(),
         Err(_) => String::new(),
     }
+}
+
+/// El video directo (y la extraccion unica que lo trae) necesita resolver los retos de YouTube con `node`, si esta.
+fn retos(args: &[String], hay_node: impl FnOnce() -> bool) -> &'static [&'static str] {
+    if args.iter().any(|a| a == "-g" || a == "-f") && hay_node() {
+        &["--js-runtimes", "node"]
+    } else {
+        &[]
+    }
+}
+
+fn en_el_path(nombre: &str) -> bool {
+    std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(nombre).is_file()))
 }
 
 // ---------- texto y enlaces ----------
@@ -199,6 +212,18 @@ pub fn es_xid(s: &str) -> bool {
     }
 }
 
+/// `PTHOST`: un nombre de internet (`sitio.org`), nunca una direccion IP ni un nombre suelto de tu red.
+pub fn es_host(s: &str) -> bool {
+    let p: Vec<&str> = s.split('.').collect();
+    let Some((fin, antes)) = p.split_last() else { return false };
+    let letra = |c: u8| c.is_ascii_lowercase() || c.is_ascii_digit();
+    (4..=100).contains(&s.len())
+        && !antes.is_empty()
+        && (2..=24).contains(&fin.len())
+        && fin.bytes().all(|c| c.is_ascii_lowercase())
+        && antes.iter().all(|t| (1..=63).contains(&t.len()) && t.bytes().all(|c| letra(c) || c == b'-') && !t.starts_with('-') && !t.ends_with('-'))
+}
+
 // ---------- cache y yt-dlp ----------
 
 /// `cached` de Python: 10 minutos; lo vacio (un fallo pasajero de YouTube) no se guarda.
@@ -248,6 +273,15 @@ pub fn elegir(o: &Value, claves: &[&str]) -> Value {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn node_solo_para_el_video_directo_y_si_esta() {
+        let a = |x: &str| vec![x.to_string()];
+        assert_eq!(retos(&a("-f"), || true), ["--js-runtimes", "node"]);
+        assert_eq!(retos(&a("-g"), || true), ["--js-runtimes", "node"]);
+        assert!(retos(&a("-f"), || false).is_empty());
+        assert!(retos(&a("-J"), || true).is_empty());
+    }
 
     #[test]
     fn consulta_como_parse_qs() {
