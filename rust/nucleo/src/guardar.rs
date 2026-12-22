@@ -87,7 +87,7 @@ fn es_fed(u: &str) -> bool {
     let (host, puerto) = r.split_once(':').map_or((r, None), |(h, p)| (h, Some(p)));
     (1..=100).contains(&host.chars().count())
         && host.chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | '.' | '-'))
-        && puerto.is_none_or(|p| (2..=5).contains(&p.chars().count()) && p.chars().all(|c| c.is_numeric()))
+        && puerto.is_none_or(|p| (2..=5).contains(&p.chars().count()) && p.chars().all(|c| c.is_ascii_digit()))
 }
 
 /// El estado que se va a guardar: solo los campos conocidos, con sus topes, en el orden de `server.py`.
