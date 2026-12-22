@@ -43,6 +43,7 @@
 !/herramientas/medir.py
 !/herramientas/prueba_comunidades_canales.py
 !/herramientas/prueba_robustez.py
+!/herramientas/prueba_registro.py
 !/herramientas/prueba_version.py
 !/herramientas/prueba_cuentas.py
 !/herramientas/prueba_importar_subs.py
