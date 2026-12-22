@@ -4,7 +4,7 @@
 use crate::cuentas::{self, Error, LimiteNuevos};
 use crate::datos::Datos;
 use crate::web::{self, EjecutarYtdlp, Obtener};
-use crate::{canales, google, lectura, medios, social, utiles, ytdlp};
+use crate::{canales, estado, google, lectura, medios, social, utiles, ytdlp};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -81,6 +81,9 @@ pub struct Estado {
     pub consultar: ConsultaGoogle,
     /// Carpeta con `index.html`, `hoja.png`, `logo.svg`, `manifest.json` e `inter.woff2` (lo unico que se sirve como archivo).
     pub carpeta_web: Option<PathBuf>,
+    /// La nota de Obsidian (`NOTA` de `server.py`). De fabrica, dentro de la carpeta de datos, como en desarrollo:
+    /// quien arranque Brota instalado tiene que poner la real.
+    pub nota: PathBuf,
     /// Pide una direccion de internet (se cambia en las pruebas: nada sale a la red).
     pub obtener: Obtener,
     /// Ejecuta yt-dlp (se cambia en las pruebas).
@@ -142,8 +145,9 @@ pub fn ip_de_red() -> Option<String> {
 impl Estado {
     pub fn nuevo(datos: Datos, version: &str) -> Estado {
         let (r1, r2) = (datos.raiz.clone(), datos.raiz.clone());
+        let nota = datos.raiz.join("nota").join("Brota - lo que veo y me gusta.md");
         Estado {
-            datos, version: version.to_string(), lan_ip: None, limite: Mutex::new(LimiteNuevos::default()), consultar: Box::new(consultar_google_real),
+            nota, datos, version: version.to_string(), lan_ip: None, limite: Mutex::new(LimiteNuevos::default()), consultar: Box::new(consultar_google_real),
             carpeta_web: None,
             obtener: Box::new(web::obtener_real),
             ytdlp: Box::new(move |a| web::ejecutar_ytdlp(&r1, a)),
@@ -295,6 +299,7 @@ pub fn responder(e: &Estado, p: &Peticion, ahora_ms: i64) -> Respuesta {
     }
     match (p.metodo.as_str(), ruta) {
         ("GET", "/api/config") => config(e, p),
+        ("GET", "/api/state") => estado_get(e, p, ahora_ms).unwrap_or_else(|err| fallo(e, p, &err)),
         ("GET", "/api/chat" | "/api/comunidad" | "/api/muro" | "/api/federado" | "/api/fed") => {
             let r = match ruta {
                 "/api/chat" => social::chat_get(e, p, ahora_ms),
@@ -371,6 +376,19 @@ fn config(e: &Estado, p: &Peticion) -> Respuesta {
                 "ytdlp": if invitado { Value::Null } else { utiles::ytdlp_info(e) }, "nota": null, "red": ""}),
         None,
     )
+}
+
+/// Lo que carga la pagina al abrir. Cada cuenta de Google tiene lo suyo; un perfil de solo nombre usa lo del dueño,
+/// y un invitado sin cuenta no ve los datos de nadie.
+fn estado_get(e: &Estado, p: &Peticion, ahora_ms: i64) -> Result<Respuesta, Error> {
+    let u = social::yo(e, p, ahora_ms)?.filter(|u| u.get("anon") != Some(&Value::Bool(true)));
+    let sub = u.as_ref().and_then(|u| u.get("sub")).and_then(|s| s.as_str());
+    let s = if sub.is_none() && e.invitado(p) {
+        estado::vacio()
+    } else {
+        estado::cargar(&e.datos, sub, sub.is_none() && e.nota.is_file()).map_err(Error::Disco)?
+    };
+    Ok(json_con(200, &Value::Object(s), None))
 }
 
 fn fallo(e: &Estado, p: &Peticion, err: &Error) -> Respuesta {
