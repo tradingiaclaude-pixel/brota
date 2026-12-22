@@ -4,15 +4,16 @@
 use crate::cuentas::{self, Error, LimiteNuevos};
 use crate::datos::Datos;
 use crate::web::{self, EjecutarYtdlp, Obtener};
-use crate::{canales, estado, google, guardar, lectura, medios, social, utiles, ytdlp};
+use crate::{buscar, canales, estado, google, guardar, lectura, medios, social, utiles, ytdlp};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 const MAX_CUERPO: usize = 4 << 20;
+const INVITADOS_A_LA_VEZ: usize = 6;
 
 /// Lo que llega: ya separado del socket, para poder probarlo.
 pub struct Peticion {
@@ -108,12 +109,27 @@ pub struct Estado {
     pub ejecutar_ffmpeg: Box<dyn Fn(&[String], u64) -> bool + Send + Sync>,
     /// Pausa entre videos al analizar un canal, en milisegundos (YouTube frena si se pide muy deprisa).
     pub pausa_analisis_ms: u64,
+    /// Cuanto espera un invitado a que haya sitio para buscar antes de recibir «ocupado» (503), en milisegundos.
+    pub espera_invitado_ms: u64,
+    /// Cuantas busquedas de invitados hay en marcha (`GUEST_SEM`: seis a la vez).
+    invitados: (Mutex<usize>, Condvar),
     /// `SUBIDAS`: archivo subido -> quien lo subio y como va (solo esa persona lo pone en su canal).
     pub(crate) subidas: Mutex<HashMap<String, Value>>,
     /// Quien lanza lo que va en segundo plano (analizar un canal, convertir un video). Lo conecta `escuchar`; sin el, no se lanza nada.
     pub(crate) segundo_plano: Mutex<Option<Box<dyn Fn(canales::Tarea) + Send + Sync>>>,
     golpes: Mutex<HashMap<String, Vec<i64>>>,
     pagina: Mutex<Option<Pagina>>,
+}
+
+/// Un sitio de invitado ocupado; se libera al soltarlo.
+struct Sitio<'a>(&'a Estado);
+
+impl Drop for Sitio<'_> {
+    fn drop(&mut self) {
+        let (cuantos, libre) = &self.0.invitados;
+        *cuantos.lock().unwrap_or_else(|x| x.into_inner()) -= 1;
+        libre.notify_one();
+    }
 }
 
 /// `index.html` ya leida: el archivo, su version comprimida y su ETag; se rehace sola si el archivo cambia.
@@ -161,7 +177,7 @@ impl Estado {
             sistema: if cfg!(windows) { "windows" } else if cfg!(target_os = "linux") { "linux" } else { "otro" },
             cache: Mutex::new(HashMap::new()), trabajos: Mutex::new(HashMap::new()), resumenes: Mutex::new(HashMap::new()), act_cache: Mutex::new(None),
             vistos: Mutex::new(HashMap::new()), escribiendo: Mutex::new(HashMap::new()),
-            ffmpeg: canales::hay_ffmpeg(), ejecutar_ffmpeg: Box::new(canales::ejecutar_ffmpeg_real), pausa_analisis_ms: 400,
+            ffmpeg: canales::hay_ffmpeg(), ejecutar_ffmpeg: Box::new(canales::ejecutar_ffmpeg_real), pausa_analisis_ms: 400, espera_invitado_ms: 15_000, invitados: (Mutex::new(0), Condvar::new()),
             subidas: Mutex::new(HashMap::new()), segundo_plano: Mutex::new(None),
             golpes: Mutex::new(HashMap::new()), pagina: Mutex::new(None),
         }
@@ -245,6 +261,19 @@ impl Estado {
         self.cfg().get("hosts").and_then(|x| x.as_array()).is_some_and(|a| a.iter().any(|x| x.as_str() == Some(h.as_str())))
     }
 
+    /// Uno de los sitios para invitados; se libera al soltarlo. `None` = sigue lleno tras esperar.
+    fn sitio_invitado(&self) -> Option<Sitio<'_>> {
+        let (cuantos, libre) = &self.invitados;
+        let g = cuantos.lock().unwrap_or_else(|x| x.into_inner());
+        let espera = Duration::from_millis(self.espera_invitado_ms);
+        let (mut g, _) = libre.wait_timeout_while(g, espera, |n| *n >= INVITADOS_A_LA_VEZ).unwrap_or_else(|x| x.into_inner());
+        if *g >= INVITADOS_A_LA_VEZ {
+            return None;
+        }
+        *g += 1;
+        Some(Sitio(self))
+    }
+
     /// La web publica (HTTPS): `config.json` -> `web` (como `bool()` de Python).
     fn web(&self) -> bool {
         match self.cfg().get("web") {
@@ -294,11 +323,21 @@ pub fn responder(e: &Estado, p: &Peticion, ahora_ms: i64) -> Respuesta {
             return vacio(429);
         }
     }
+    // y solo unas pocas busquedas y fichas de invitados a la vez
+    let _sitio = if p.metodo == "GET" && matches!(ruta, "/api/search" | "/api/video") && e.invitado(p) {
+        match e.sitio_invitado() {
+            Some(s) => Some(s),
+            None => return vacio(503),
+        }
+    } else {
+        None
+    };
     if !e.host_ok(p) {
         return vacio(403);
     }
     match (p.metodo.as_str(), ruta) {
         ("GET", "/api/config") => config(e, p),
+        ("GET", "/api/search") => buscar::r_search(e, p, ahora_ms).unwrap_or_else(|err| fallo(e, p, &err)),
         ("GET", "/api/state") => estado_get(e, p, ahora_ms).unwrap_or_else(|err| fallo(e, p, &err)),
         ("GET", "/api/chat" | "/api/comunidad" | "/api/muro" | "/api/federado" | "/api/fed") => {
             let r = match ruta {
