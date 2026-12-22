@@ -1,7 +1,7 @@
 # Lado Python de `tests/buscar.rs` y `tests/video.rs`: levanta el servidor de verdad (server.py) en este ordenador, con una carpeta de datos
 # temporal, y le hace las mismas peticiones que la prueba hace a Rust. Nada sale a internet: yt-dlp y las otras dos
 # fuentes contestan lo que dice cada caso. Uso: buscar_python.py <server.py> <casos.json> <salida.json>
-import http.client, importlib.util, io, json, os, socket, sys, tempfile, threading
+import hashlib, http.client, importlib.util, io, json, os, socket, sys, tempfile, threading
 from functools import partial
 
 ruta_servidor, ruta_casos, ruta_salida = sys.argv[1:4]
@@ -36,6 +36,8 @@ class Cuerpo(io.BytesIO):
 
 
 def urlopen(req, timeout=None):
+    if req.full_url.startswith("http://127.0.0.1:"):  # el servidor de mentira de tests/stream.rs: se baja de verdad
+        return urlopen_real(req, timeout=timeout)
     anotado = ["http", req.full_url, req.get_header("User-agent"), timeout]
     llamadas.append(anotado)
     datos = responde(caso["http"], req.full_url)
@@ -55,6 +57,7 @@ def getaddrinfo(host, port, *a, **k):
     return [(None, None, None, "", (ip, port)) for ip in caso["ips"][host]]
 
 
+urlopen_real = server.urlopen
 server.ytdlp, server.urlopen, socket.getaddrinfo = ytdlp, urlopen, getaddrinfo
 srv = server.ThreadingHTTPServer(("127.0.0.1", 0), partial(server.Handler, directory=server.BASE))
 threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -73,11 +76,13 @@ for c in casos:
     for _ in range(c["veces"]):
         llamadas.clear()
         con = http.client.HTTPConnection("127.0.0.1", srv.server_address[1], timeout=30)
-        con.request("GET", c["ruta"])
+        con.request("GET", c["ruta"], headers={"Range": c["rango"]} if c.get("rango") is not None else {})
         r = con.getresponse()
-        cuerpo = r.read().decode("utf-8", "replace")
+        bruto = r.read()
+        cuerpo = bruto.decode("utf-8", "replace")
+        cabeceras = {k: r.getheader(k) for k in ("Content-Type", "Content-Length", "Accept-Ranges", "Content-Range", "Location")}
         con.close()
-        respuestas.append({"codigo": r.status, "cuerpo": cuerpo, "llamadas": list(llamadas)})
+        respuestas.append({"codigo": r.status, "cuerpo": cuerpo, "llamadas": list(llamadas), "cabeceras": cabeceras, "sha256": hashlib.sha256(bruto).hexdigest()})
     salida.append(respuestas)
 srv.shutdown()
 with open(ruta_salida, "w", encoding="utf-8") as f:

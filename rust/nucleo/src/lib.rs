@@ -26,6 +26,7 @@ pub mod reproductor;
 pub mod servidor;
 pub mod canales;
 pub mod social;
+pub mod stream;
 pub mod sugerencias;
 pub mod suscripciones;
 pub mod utiles;
