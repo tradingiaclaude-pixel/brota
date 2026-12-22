@@ -144,6 +144,12 @@ pub fn es_short(video: &Value) -> bool {
     video.get("duration").and_then(|d| d.as_f64()).map(|s| s < 62.0).unwrap_or(false)
 }
 
+/// El ajuste «Ocultar Shorts en las listas» guardado en el estado. Sin valor guardado (o si no es verdadero/falso) esta
+/// activado, igual que la web: un solo valor y un solo defecto para la web y la app.
+pub fn ocultar_shorts(estado: &Map<String, Value>) -> bool {
+    estado.get("noShorts").and_then(|v| v.as_bool()).unwrap_or(true)
+}
+
 /// Quita los Shorts de una lista de videos (el ajuste «Ocultar Shorts en las listas»).
 pub fn sin_shorts(videos: Vec<Value>) -> Vec<Value> {
     videos.into_iter().filter(|v| !es_short(v)).collect()
@@ -239,6 +245,18 @@ mod tests {
         // desbloquear quita tambien el id
         assert!(desbloquear(&mut b2, &mut ids2, 0));
         assert!(ids2.is_empty());
+    }
+
+    #[test]
+    fn ocultar_shorts_esta_activado_por_defecto_como_la_web() {
+        let mut e = Map::new();
+        assert!(ocultar_shorts(&e));
+        e.insert("noShorts".into(), json!(false));
+        assert!(!ocultar_shorts(&e));
+        e.insert("noShorts".into(), json!(true));
+        assert!(ocultar_shorts(&e));
+        e.insert("noShorts".into(), json!(["UC3"])); // un valor que no es verdadero/falso cuenta como sin valor
+        assert!(ocultar_shorts(&e));
     }
 
     #[test]
