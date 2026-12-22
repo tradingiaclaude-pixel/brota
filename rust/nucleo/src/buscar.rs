@@ -8,19 +8,19 @@ use crate::web::*;
 use serde_json::{json, Value};
 
 /// yt-dlp: por relevancia o, con `sort=date`, lo subido esta semana (si hay poco, este mes).
-fn youtube(e: &Estado, q: &str, n: i64, sort: &str, ahora_ms: i64) -> Value {
-    con_cache(e, &json!(["s", q, n, sort]).to_string(), ahora_ms, || {
+fn youtube(e: &Estado, q: &str, n: i64, sort: &str, hl: &str, ahora_ms: i64) -> Value {
+    con_cache(e, &json!(["s", q, n, sort, hl]).to_string(), ahora_ms, || {
         if sort == "date" {
             for sp in ["EgIIAw%3D%3D", "EgIIBA%3D%3D"] {
                 let url = format!("https://www.youtube.com/results?search_query={}&sp={sp}", quote(q));
-                let d = jget(e, &[url, txt("--flat-playlist"), txt("-J"), txt("-I"), format!("1:{n}")]);
+                let d = jlista(e, hl, &[url, txt("--flat-playlist"), txt("-J"), txt("-I"), format!("1:{n}")]);
                 let l = plano(d.get("entries"));
                 if l.len() as i64 >= n.min(8) {
                     return Value::Array(l);
                 }
             }
         }
-        let d = jget(e, &[format!("ytsearch{n}:{q}"), txt("--flat-playlist"), txt("-J")]);
+        let d = jlista(e, hl, &[format!("ytsearch{n}:{q}"), txt("--flat-playlist"), txt("-J")]);
         Value::Array(plano(d.get("entries"))) // y si no, por relevancia: nunca una pagina vacia
     })
 }
@@ -186,13 +186,13 @@ fn archivo(e: &Estado, q: &str, n: i64, ahora_ms: i64) -> Value {
 
 /// Busca en las fuentes encendidas a la vez y las mezcla repartidas por la lista: con YouTube encendido, las otras ponen
 /// una de cada cuatro o cinco; sin YouTube, se reparten la lista entera.
-pub fn en_fuentes(e: &Estado, q: &str, n: i64, sort: &str, fuentes: &[&str], ahora_ms: i64) -> Value {
+pub fn en_fuentes(e: &Estado, q: &str, n: i64, sort: &str, fuentes: &[&str], hl: &str, ahora_ms: i64) -> Value {
     let mut fs: Vec<&str> = ["yt", "pt", "ia"].into_iter().filter(|f| fuentes.contains(f)).collect();
     if fs.is_empty() {
         fs.push("yt");
     }
     if fs == ["yt"] {
-        return youtube(e, q, n, sort, ahora_ms);
+        return youtube(e, q, n, sort, hl, ahora_ms);
     }
     let con_yt = fs.contains(&"yt");
     let cuota = |f: &str| match f {
@@ -206,7 +206,7 @@ pub fn en_fuentes(e: &Estado, q: &str, n: i64, sort: &str, fuentes: &[&str], aho
             .map(|&f| {
                 let m = cuota(f);
                 s.spawn(move || match f {
-                    "yt" => youtube(e, q, m, sort, ahora_ms),
+                    "yt" => youtube(e, q, m, sort, hl, ahora_ms),
                     "pt" => peertube(e, q, m, sort, ahora_ms),
                     _ => archivo(e, q, m, ahora_ms),
                 })
@@ -248,5 +248,5 @@ pub(crate) fn r_search(e: &Estado, p: &Peticion, ahora_ms: i64) -> Result<Respue
     };
     let fuentes: Vec<&str> = valor("f").unwrap_or("yt").split(',').collect();
     let q = recortar(valor("q").unwrap_or(""), 200);
-    Ok(json_con(200, &en_fuentes(e, &q, n.min(50), valor("sort").unwrap_or(""), &fuentes, ahora_ms), None))
+    Ok(json_con(200, &en_fuentes(e, &q, n.min(50), valor("sort").unwrap_or(""), &fuentes, idioma_de(p), ahora_ms), None))
 }

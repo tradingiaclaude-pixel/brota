@@ -45,11 +45,11 @@ static CANAL_CARGA: AtomicU64 = AtomicU64::new(0);
 static SUBS_CORRIENDO: AtomicBool = AtomicBool::new(false);
 static SUBS_PENDIENTE: AtomicBool = AtomicBool::new(false);
 /// Ultimos videos de cada canal ya pedidos: se guardan 10 minutos para no repetir 20 llamadas a yt-dlp en cada visita (y evitar los 429).
-static VIDEOS_CANAL: std::sync::LazyLock<Mutex<HashMap<(String, usize), (std::time::Instant, Vec<Value>)>>> = std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
+static VIDEOS_CANAL: std::sync::LazyLock<Mutex<HashMap<(String, usize, &str), (std::time::Instant, Vec<Value>)>>> = std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
 const CACHE_CANAL: std::time::Duration = std::time::Duration::from_secs(600);
 /// La pagina de cada canal y pestana (ficha y 36 videos), tambien 10 minutos; y lo que YouTube dijo de si un canal existe.
 type PaginaCanal = (nucleo::canal::Ficha, Vec<Value>);
-static PAGINAS_CANAL: std::sync::LazyLock<Mutex<HashMap<(String, &'static str), (std::time::Instant, PaginaCanal)>>> = std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
+static PAGINAS_CANAL: std::sync::LazyLock<Mutex<HashMap<(String, &'static str, &'static str), (std::time::Instant, PaginaCanal)>>> = std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
 static EXISTE_CANAL: std::sync::LazyLock<Mutex<HashMap<String, (std::time::Instant, nucleo::canal::Existe)>>> = std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
 /// Videos nuevos por canal desde la ultima vez que se abrio Suscripciones (solo en memoria, como en la 3.8). Es lo que cuenta el globo.
 static NOVEDADES: std::sync::LazyLock<Mutex<HashMap<String, Vec<String>>>> = std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -263,9 +263,18 @@ fn asegurar_ytdlp() {
 }
 
 /// Pregunta a yt-dlp por una lista plana (una busqueda o un canal) y devuelve su JSON tal cual.
-fn yt_json(url: &str, extra: &[&str]) -> Result<Value, String> {
+/// El idioma de la app tal como se pide a YouTube.
+fn idioma_yt() -> &'static str {
+    nucleo::web::IDIOMAS_YT.get(IDIOMA.load(Ordering::Relaxed)).copied().unwrap_or("es")
+}
+
+fn yt_json(url: &str, extra: &[&str], hl: &str) -> Result<Value, String> {
+    nucleo::web::lista_en(hl, |l| yt_json_en(url, extra, l))
+}
+
+fn yt_json_en(url: &str, extra: &[&str], hl: &str) -> Result<Value, String> {
     let mut c = std::process::Command::new(ytdlp_asegurado());
-    c.args(["--flat-playlist", "-J", "--no-warnings", "--ignore-errors", "--socket-timeout", "15"]).args(extra).arg(url);
+    c.args(["--flat-playlist", "-J", "--no-warnings", "--ignore-errors", "--socket-timeout", "15"]).args(["--extractor-args", &format!("youtube:lang={hl}")]).args(extra).arg(url);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -295,13 +304,13 @@ fn videos_planos(j: &Value) -> Vec<Value> {
 }
 
 /// Pregunta a yt-dlp por una lista plana de videos (una busqueda o un canal) y la deja con lo justo de cada video.
-fn yt_lista(url: &str, extra: &[&str]) -> Result<Vec<Value>, String> {
-    Ok(videos_planos(&yt_json(url, extra)?))
+fn yt_lista(url: &str, extra: &[&str], hl: &str) -> Result<Vec<Value>, String> {
+    Ok(videos_planos(&yt_json(url, extra, hl)?))
 }
 
 fn buscar_yt(consulta: &str, reciente: bool) -> Result<Vec<Value>, String> {
     let pre = if reciente { "ytsearchdate12:" } else { "ytsearch12:" };
-    yt_lista(&format!("{pre}{consulta}"), &[])
+    yt_lista(&format!("{pre}{consulta}"), &[], idioma_yt())
 }
 
 /// Los ultimos `n` videos de un canal. Solo con un id de canal valido (`UC...`): nada raro llega a yt-dlp.
@@ -310,13 +319,14 @@ fn videos_de_canal(cid: &str, n: usize) -> Result<Vec<Value>, String> {
     if !nucleo::suscripciones::id_valido(cid) {
         return Err(tr("err-youtube"));
     }
-    let clave = (cid.to_string(), n);
+    let hl = idioma_yt();
+    let clave = (cid.to_string(), n, hl);
     if let Some((cuando, v)) = VIDEOS_CANAL.lock().unwrap_or_else(|e| e.into_inner()).get(&clave) {
         if cuando.elapsed() < CACHE_CANAL {
             return Ok(v.clone());
         }
     }
-    let v = yt_lista(&format!("https://www.youtube.com/channel/{cid}/videos"), &["-I", &format!("1:{n}")])?;
+    let v = yt_lista(&format!("https://www.youtube.com/channel/{cid}/videos"), &["-I", &format!("1:{n}")], hl)?;
     if !v.is_empty() {
         VIDEOS_CANAL.lock().unwrap_or_else(|e| e.into_inner()).insert(clave, (std::time::Instant::now(), v.clone()));
     }
@@ -693,7 +703,7 @@ fn buscar_en_hilo(ui: &Main, cache: Cache, consulta: String, reciente: bool, des
         // «Quizas quisiste decir»: despues de los resultados, para no retrasarlos; tambien sin resultados (un error de tecleo)
         if destino == 0 && sugerencias_permitidas() {
             let o: nucleo::web::Obtener = Box::new(nucleo::web::obtener_real);
-            if let Some(c) = nucleo::sugerencias::corregir_si(true, &consulta, &o) {
+            if let Some(c) = nucleo::sugerencias::corregir_si(true, &consulta, idioma_yt(), &o) {
                 let _ = w.upgrade_in_event_loop(move |u| {
                     if BUSQUEDA.load(Ordering::Relaxed) == n_busqueda {
                         u.set_quisiste(c.into());
@@ -808,13 +818,14 @@ fn pagina_canal(cid: &str, pestana: &'static str) -> Pagina {
     if !nucleo::suscripciones::id_valido(cid) {
         return Pagina::Fallo;
     }
-    let clave = (cid.to_string(), pestana);
+    let hl = idioma_yt();
+    let clave = (cid.to_string(), pestana, hl);
     if let Some((cuando, p)) = PAGINAS_CANAL.lock().unwrap_or_else(|e| e.into_inner()).get(&clave) {
         if cuando.elapsed() < CACHE_CANAL {
             return Pagina::Ok(p.clone());
         }
     }
-    let r = yt_json(&format!("https://www.youtube.com/channel/{cid}/{pestana}"), &["-I", "1:36"]);
+    let r = yt_json(&format!("https://www.youtube.com/channel/{cid}/{pestana}"), &["-I", "1:36"], hl);
     let (ficha, videos) = match &r {
         Ok(j) => (nucleo::canal::ficha(j), videos_planos(j)),
         Err(_) => (nucleo::canal::Ficha::default(), vec![]),
@@ -1197,7 +1208,7 @@ fn main() {
                     return; // (config.json se lee aqui, no en el hilo de la interfaz)
                 }
                 let o: nucleo::web::Obtener = Box::new(nucleo::web::obtener_real);
-                let l = nucleo::sugerencias::pedir_si(true, &t, &o);
+                let l = nucleo::sugerencias::pedir_si(true, &t, idioma_yt(), &o);
                 let _ = w.upgrade_in_event_loop(move |u| {
                     if SUGERIR.load(Ordering::Relaxed) == n {
                         u.set_sugerencias(modelo_textos(l));

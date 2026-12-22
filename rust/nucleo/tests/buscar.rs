@@ -78,6 +78,40 @@ fn archivo() -> String {
     json!({"response": {"docs": d}}).to_string()
 }
 
+/// Un caso con la cookie de idioma que deja `index.html`; con varias, una por vez.
+fn en_idioma(mut c: Value, cookies: &[&str]) -> Value {
+    c["cookies"] = json!(cookies);
+    c["veces"] = json!(cookies.len());
+    c
+}
+
+/// Lo que contesta yt-dlp segun el idioma pedido: los mismos videos, con el titulo traducido en frances y aleman
+/// (a uno le falta, y se queda en ingles).
+fn por_idioma() -> Value {
+    let traducidos = |prefijo: &str| {
+        let l: Vec<Value> = (0..9).map(|i| json!({"id": format!("a{i:010}"), "title": if i == 3 { String::new() } else { format!("{prefijo} {i}") }, "view_count": 1})).collect();
+        json!({ "entries": l }).to_string()
+    };
+    json!([["youtube:lang=fr", traducidos("Titre")], ["youtube:lang=de", traducidos("Titel")], ["youtube:lang=", videos("a", 12)]])
+}
+
+fn casos_de_idioma() -> Vec<Value> {
+    let nada = || json!([]);
+    let mut v: Vec<Value> = ["es", "en", "fr", "de", "zh-CN", "zh-TW", "ja", "it", "", "zh-Hans", "EN"]
+        .iter()
+        .map(|i| en_idioma(caso(&format!("idioma «{i}»"), "/api/search?q=mar", por_idioma(), nada()), &[&format!("otra=1; brota_idioma={i}")]))
+        .collect();
+    v.extend([
+        en_idioma(caso("cambiar de idioma no sirve titulos viejos", "/api/search?q=mar", por_idioma(), nada()), &["brota_idioma=fr", "brota_idioma=es", "brota_idioma=de", "brota_idioma=fr"]),
+        en_idioma(caso("por fecha, en aleman", "/api/search?q=mar&sort=date", por_idioma(), nada()), &["brota_idioma=de"]),
+        en_idioma(caso("cookie con cola", "/api/search?q=mar", por_idioma(), nada()), &["x_brota_idioma=ja; brota_idioma=fr \"raro\""]),
+        en_idioma(caso("canal", "/api/channel?id=@ana&n=12", por_idioma(), nada()), &["brota_idioma=fr", "brota_idioma=en"]),
+        en_idioma(caso("sin lista no hay segunda peticion", "/api/channel?id=@ana", nada(), nada()), &["brota_idioma=ja"]),
+        en_idioma(caso("sugerencias", "/api/suggest?q=mar", nada(), nada()), &["brota_idioma=zh-TW", "brota_idioma=ja", "brota_idioma=xx"]),
+    ]);
+    v
+}
+
 fn casos() -> Vec<Value> {
     let todo_yt = || json!([["ytsearch", videos("a", 12)]]);
     let ambas = || json!([["sepiasearch.org", peertube()], ["archive.org", archivo()]]);
@@ -114,6 +148,7 @@ fn casos() -> Vec<Value> {
     ];
     let largo = "%C3%B1".repeat(250);
     v.push(caso("consulta larga", &format!("/api/search?q={largo}"), todo_yt(), nada()));
+    v.extend(casos_de_idioma());
     v
 }
 
@@ -184,7 +219,11 @@ fn contesta_y_pregunta_lo_mismo_que_python() {
         let (_t, e, vistas) = estado(c);
         for (vez, py) in esperado.as_array().unwrap().iter().enumerate() {
             vistas.lock().unwrap().clear();
-            let r = responder(&e, &pet(c["ruta"].as_str().unwrap()), T + vez as i64);
+            let mut p = pet(c["ruta"].as_str().unwrap());
+            if let Some(l) = c["cookies"].as_array() {
+                p.cabeceras.push(("Cookie".into(), l[vez % l.len()].as_str().unwrap().into()));
+            }
+            let r = responder(&e, &p, T + vez as i64);
             let nombre = format!("{} (vez {})", c["nombre"].as_str().unwrap(), vez + 1);
             if json!(r.codigo) != py["codigo"] {
                 distintos.push(format!("{nombre}: codigo Rust {} / Python {}", r.codigo, py["codigo"]));
@@ -213,6 +252,9 @@ fn contesta_y_pregunta_lo_mismo_que_python() {
     assert_eq!(primero("tope de invitados")[41]["codigo"], 429);
     assert_eq!(primero("la segunda vez sale de la cache")[1]["llamadas"], json!([]));
     assert_eq!(cuerpo(&primero("caen todas")[0]), json!([]));
+    assert_eq!(cuerpo(&primero("idioma «fr»")[0])[0]["title"], "Titre 0");
+    assert!(cuerpo(&primero("idioma «fr»")[0])[3]["title"].as_str().unwrap().starts_with("Vídeo"));
+    assert_eq!(cuerpo(&primero("canal")[0])["videos"][0]["title"], "Titre 0");
 }
 
 #[test]

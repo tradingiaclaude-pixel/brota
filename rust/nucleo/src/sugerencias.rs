@@ -5,8 +5,8 @@ use crate::web::{quote, Obtener};
 use serde_json::Value;
 
 /// Direccion del predictor (el mismo del buscador de youtube.com).
-pub fn url(q: &str) -> String {
-    format!("https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&hl=es&ie=utf-8&oe=utf-8&q={}", quote(q))
+pub fn url(q: &str, hl: &str) -> String {
+    format!("https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&hl={hl}&ie=utf-8&oe=utf-8&q={}", quote(q))
 }
 
 /// Lee la respuesta `["texto", ["a", "b", ...]]`: hasta 8 sugerencias; cualquier otra cosa da una lista vacia.
@@ -19,31 +19,31 @@ pub fn analizar(bytes: &[u8]) -> Vec<String> {
 }
 
 /// Pide las sugerencias de `q` (100 caracteres como mucho). Sin conexion o con un fallo: lista vacia.
-pub fn pedir(q: &str, obtener: &Obtener) -> Vec<String> {
+pub fn pedir(q: &str, hl: &str, obtener: &Obtener) -> Vec<String> {
     let q: String = q.trim().chars().take(100).collect();
     if q.is_empty() {
         return vec![];
     }
-    match obtener(&url(&q), "Mozilla/5.0", 64 * 1024, 5) {
+    match obtener(&url(&q, hl), "Mozilla/5.0", 64 * 1024, 5) {
         Ok(b) => analizar(&b),
         Err(_) => vec![],
     }
 }
 
 /// Como `pedir`, pero con el ajuste «Sugerencias de busqueda»: apagado, no llama a la red ni mira el texto.
-pub fn pedir_si(activo: bool, q: &str, obtener: &Obtener) -> Vec<String> {
+pub fn pedir_si(activo: bool, q: &str, hl: &str, obtener: &Obtener) -> Vec<String> {
     if !activo {
         return vec![];
     }
-    pedir(q, obtener)
+    pedir(q, hl, obtener)
 }
 
 /// «Quizas quisiste decir» de una busqueda: pide las sugerencias y corrige. Apagado el ajuste, no sale nada de Brota.
-pub fn corregir_si(activo: bool, q: &str, obtener: &Obtener) -> Option<String> {
+pub fn corregir_si(activo: bool, q: &str, hl: &str, obtener: &Obtener) -> Option<String> {
     if !activo {
         return None;
     }
-    quisiste_decir(q, &pedir(q, obtener))
+    quisiste_decir(q, &pedir(q, hl, obtener))
 }
 
 /// Minusculas y sin tildes (las letras latinas de uso comun), como `norm` de la 3.8.
@@ -103,8 +103,9 @@ mod pruebas {
 
     #[test]
     fn la_direccion_codifica_el_texto() {
-        let u = url("gran canaria ñ&x");
+        let u = url("gran canaria ñ&x", "ja");
         assert!(u.starts_with("https://suggestqueries.google.com/complete/search?"));
+        assert!(u.contains("&hl=ja&"));
         assert!(u.ends_with("q=gran%20canaria%20%C3%B1%26x"));
     }
 
@@ -127,11 +128,11 @@ mod pruebas {
             l.store(true, std::sync::atomic::Ordering::Relaxed);
             Ok(b"[\"x\",[\"a\"]]".to_vec())
         });
-        assert!(pedir("   ", &o).is_empty());
+        assert!(pedir("   ", "es", &o).is_empty());
         assert!(!llamado.load(std::sync::atomic::Ordering::Relaxed));
-        assert_eq!(pedir("x", &o), vec!["a"]);
-        assert!(pedir("x", &falso(Err(None))).is_empty());
-        assert!(pedir("x", &falso(Err(Some(500)))).is_empty());
+        assert_eq!(pedir("x", "es", &o), vec!["a"]);
+        assert!(pedir("x", "es", &falso(Err(None))).is_empty());
+        assert!(pedir("x", "es", &falso(Err(Some(500)))).is_empty());
     }
 
     #[test]
@@ -142,12 +143,12 @@ mod pruebas {
             l.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             Ok(b"[\"x\",[\"quevedo\"]]".to_vec())
         });
-        assert!(pedir_si(false, "quevdo", &o).is_empty());
-        assert_eq!(corregir_si(false, "quevdo", &o), None);
+        assert!(pedir_si(false, "quevdo", "es", &o).is_empty());
+        assert_eq!(corregir_si(false, "quevdo", "es", &o), None);
         assert_eq!(llamadas.load(std::sync::atomic::Ordering::Relaxed), 0, "con el ajuste apagado no debe haber ni una peticion");
         // encendido, si funcionan
-        assert_eq!(pedir_si(true, "quevdo", &o), vec!["quevedo"]);
-        assert_eq!(corregir_si(true, "quevdo", &o), Some("quevedo".into()));
+        assert_eq!(pedir_si(true, "quevdo", "es", &o), vec!["quevedo"]);
+        assert_eq!(corregir_si(true, "quevdo", "es", &o), Some("quevedo".into()));
         assert_eq!(llamadas.load(std::sync::atomic::Ordering::Relaxed), 2);
     }
 
@@ -157,7 +158,7 @@ mod pruebas {
             assert!(u.ends_with(&format!("q={}", "a".repeat(100))), "{u}");
             Ok(b"[\"x\",[]]".to_vec())
         });
-        pedir(&"a".repeat(150), &o);
+        pedir(&"a".repeat(150), "es", &o);
     }
 
     #[test]

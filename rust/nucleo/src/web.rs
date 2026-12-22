@@ -1,7 +1,7 @@
 //! Piezas comunes de las rutas de lectura y utilidades (T23 F1, paso 3b, bloque 1): enlaces, validadores,
 //! la red y yt-dlp (los dos se inyectan en `Estado`, asi las pruebas no usan red ni yt-dlp) y la cache de 10 minutos.
 //! Mismas reglas que `server.py`: `VID`, `CHAN`, `CANAL`, `XID`, `ID_CANAL`, `quote`, `parse_qs`, `cached`.
-use crate::servidor::Estado;
+use crate::servidor::{Estado, Peticion};
 use crate::ytdlp;
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
@@ -246,6 +246,61 @@ pub fn con_cache(e: &Estado, clave: &str, ahora_ms: i64, f: impl FnOnce() -> Val
         c.insert(clave.to_string(), (ahora_ms, v.clone()));
     }
     v
+}
+
+/// Los idiomas que se piden a YouTube (los de la app, en el orden de `idiomas::IDIOMAS`).
+pub const IDIOMAS_YT: [&str; 7] = ["es", "en", "fr", "de", "zh-CN", "zh-TW", "ja"];
+
+/// Solo esos siete; lo demas (o nada), español.
+pub fn idioma_yt(x: &str) -> &'static str {
+    IDIOMAS_YT.into_iter().find(|i| *i == x).unwrap_or("es")
+}
+
+/// El idioma de la app en la cookie `brota_idioma` que deja `index.html` (`Handler.idioma` de `server.py`).
+pub(crate) fn idioma_de(p: &Peticion) -> &'static str {
+    let valor = p.cab("Cookie").unwrap_or("").split(';').enumerate().find_map(|(i, c)| {
+        let c = if i == 0 { c } else { c.trim_start() };
+        let v = c.strip_prefix("brota_idioma=")?;
+        let v: String = v.chars().take_while(|c| c.is_alphanumeric() || *c == '_' || *c == '-').collect();
+        (!v.is_empty()).then_some(v)
+    });
+    idioma_yt(valor.as_deref().unwrap_or(""))
+}
+
+/// Pide a YouTube una lista con los titulos en el idioma de la app (`lista` de `server.py`). En español e ingles basta una
+/// peticion. En los demas yt-dlp lee mal las cifras: la lista y las cifras se piden en ingles y de una segunda peticion,
+/// en el idioma, solo se cogen los titulos.
+pub fn lista_en<E>(hl: &str, pide: impl Fn(&str) -> Result<Value, E>) -> Result<Value, E> {
+    if hl == "es" || hl == "en" {
+        return pide(hl);
+    }
+    let mut d = pide("en")?;
+    if d.get("entries").and_then(Value::as_array).is_some_and(|a| !a.is_empty()) {
+        let traducida = pide(hl).unwrap_or(Value::Null);
+        let titulos: std::collections::HashMap<&str, &Value> = traducida
+            .get("entries")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|x| Some((x.get("id")?.as_str()?, x.get("title").filter(|t| verdad(Some(t)))?)))
+            .collect();
+        for x in d.get_mut("entries").and_then(Value::as_array_mut).into_iter().flatten() {
+            if let Some(t) = x.get("id").and_then(Value::as_str).and_then(|i| titulos.get(i)) {
+                x["title"] = (*t).clone();
+            }
+        }
+    }
+    Ok(d)
+}
+
+/// `lista_en` con el yt-dlp del servidor.
+pub(crate) fn jlista(e: &Estado, hl: &str, args: &[String]) -> Value {
+    lista_en(hl, |l| {
+        let mut a = args.to_vec();
+        a.extend([txt("--extractor-args"), format!("youtube:lang={l}")]);
+        Ok::<_, ()>(jget(e, &a))
+    })
+    .unwrap_or_default()
 }
 
 /// yt-dlp en JSON; lo que llega vacio es `{}` y no rompe nada (`jget`).
