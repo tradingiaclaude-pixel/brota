@@ -1,4 +1,5 @@
-"""Falla si a la app le falta un texto en algún idioma. Uso: python -X utf8 herramientas/comprobar-app-idiomas.py [index.html]"""
+"""Comprueba que los 6 diccionarios de la app tienen las mismas claves (y las usadas con tr("…")) sin valores vacíos.
+No comprueba que todos los textos de las pantallas estén traducidos. Uso: python -X utf8 herramientas/comprobar-app-idiomas.py [index.html]"""
 import json
 import pathlib
 import re

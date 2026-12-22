@@ -518,15 +518,38 @@ def flat(entries):
             for e in entries if e.get("id") and VID.match(e["id"])]
 
 
-def search(q, n, sort):
+IDIOMAS_YT = ("es", "en", "fr", "de", "zh-CN", "zh-TW", "ja")  # los idiomas de la app
+
+
+def idioma_yt(x):  # solo esos; lo demás (o nada), español
+    return x if x in IDIOMAS_YT else "es"
+
+
+def lista(hl, *args):
+    """Pide a YouTube una lista con los títulos en el idioma de la app. En español e inglés basta una petición. En los demás,
+    yt-dlp lee mal las cifras («1,6 Mio.» sale 16 en alemán y en chino o japonés se pierden): la lista y las cifras se piden
+    en inglés y de la segunda petición, en el idioma, solo se cogen los títulos (una detrás de otra: no hay más a la vez)."""
+    def pide(l):
+        return jget(*args, "--extractor-args", f"youtube:lang={l}")
+    if hl in ("es", "en"):
+        return pide(hl)
+    d = pide("en")
+    if d.get("entries"):
+        titulos = {e.get("id"): e.get("title") for e in pide(hl).get("entries") or []}
+        for e in d["entries"]:
+            e["title"] = titulos.get(e.get("id")) or e.get("title")  # el que no venga se queda como estaba
+    return d
+
+
+def search(q, n, sort, hl="es"):
     def get():
         if sort == "date":  # YouTube ya no ordena por fecha (y yt-dlp dejó «ytsearchdate»): lo subido esta semana; si hay poco, este mes
             for sp in ("EgIIAw%3D%3D", "EgIIBA%3D%3D"):
-                l = flat(jget(f"https://www.youtube.com/results?search_query={quote(q)}&sp={sp}", "--flat-playlist", "-J", "-I", f"1:{n}").get("entries") or [])
+                l = flat(lista(hl, f"https://www.youtube.com/results?search_query={quote(q)}&sp={sp}", "--flat-playlist", "-J", "-I", f"1:{n}").get("entries") or [])
                 if len(l) >= min(8, n):
                     return l
-        return flat(jget(f"ytsearch{n}:{q}", "--flat-playlist", "-J").get("entries") or [])  # y si no, por relevancia: nunca una página vacía
-    return cached(("s", q, n, sort), get)
+        return flat(lista(hl, f"ytsearch{n}:{q}", "--flat-playlist", "-J").get("entries") or [])  # y si no, por relevancia: nunca una página vacía
+    return cached(("s", q, n, sort, hl), get)
 
 
 # --- Analizar un canal: todos sus vídeos (título, descripción y lo que se dice, con su segundo) para buscar en ellos y sacar
@@ -783,10 +806,10 @@ def comments(vid):  # los comentarios, aparte: la ficha se enseña sin esperarlo
     return cached(("cm", vid), get)
 
 
-def channel(cid, tab, n):
+def channel(cid, tab, n, hl="es"):
     def get():
         base = f"https://www.youtube.com/{'channel/' + cid if cid.startswith('UC') else cid}/{tab}"
-        d = jget(base, "--flat-playlist", "-J", "-I", f"1:{n}")
+        d = lista(hl, base, "--flat-playlist", "-J", "-I", f"1:{n}")
         thumbs = {t.get("id"): t.get("url") for t in d.get("thumbnails", [])}
         vids = flat(d.get("entries", []))
         for v in vids:
@@ -795,7 +818,7 @@ def channel(cid, tab, n):
                 "followers": d.get("channel_follower_count"), "description": d.get("description"),
                 "avatar": re.sub(r"=s0$", "=s176", thumbs.get("avatar_uncropped") or "") or None,
                 "banner": re.sub(r"=s0$", "=w1707", thumbs.get("banner_uncropped") or "") or None, "videos": vids}
-    return cached(("c", cid, tab, n), get)
+    return cached(("c", cid, tab, n, hl), get)
 
 
 def canal_no_existe(cid):
@@ -813,16 +836,16 @@ def canal_no_existe(cid):
     return r is True
 
 
-def suggest(q):
+def suggest(q, hl="es"):
     """Sugerencias de búsqueda de YouTube (las mismas del buscador de youtube.com): predictor y corrector."""
     def get():
-        url = f"https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&hl=es&ie=utf-8&oe=utf-8&q={quote(q)}"
+        url = f"https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&hl={hl}&ie=utf-8&oe=utf-8&q={quote(q)}"
         try:
             return json.loads(urlopen(Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=5).read().decode("utf-8", "replace"))[1][:8]
         except Exception:
             registrar("sugerencias de busqueda")
             return []
-    return cached(("g", q), get) if q.strip() else []
+    return cached(("g", q, hl), get) if q.strip() else []
 
 
 def sponsor(vid):
@@ -911,14 +934,14 @@ def archivo(q, n):
         return []
 
 
-def buscar(q, n, sort, fuentes):
+def buscar(q, n, sort, fuentes, hl="es"):
     """Busca en las fuentes encendidas a la vez y las mezcla repartidas por la lista: con YouTube encendido, las otras ponen
     una de cada cuatro o cinco; sin YouTube, se reparten la lista entera."""
     fs = [f for f in FUENTES if f in fuentes] or ["yt"]
     if fs == ["yt"]:
-        return search(q, n, sort)
+        return search(q, n, sort, hl)
     cuota = {"yt": n, "pt": max(3, n // 4), "ia": max(2, n // 6)} if "yt" in fs else {f: n for f in fs}
-    fn = {"yt": lambda: search(q, cuota["yt"], sort), "pt": lambda: peertube(q, cuota["pt"], sort), "ia": lambda: archivo(q, cuota["ia"])}
+    fn = {"yt": lambda: search(q, cuota["yt"], sort, hl), "pt": lambda: peertube(q, cuota["pt"], sort), "ia": lambda: archivo(q, cuota["ia"])}
     with ThreadPoolExecutor(len(fs)) as ex:
         listas = [l or [] for l in ex.map(lambda f: fn[f](), fs)]
     junta = [((i + .5) / len(l), k, v) for k, l in enumerate(listas) for i, v in enumerate(l)]  # cada una repartida a lo largo de la lista, sin amontonarse
@@ -1298,6 +1321,10 @@ class Handler(SimpleHTTPRequestHandler):
     extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".woff2": "font/woff2"}  # la letra Inter, servida por Brota
     timeout = 60  # una conexión que no manda nada en un minuto se cierra: los clientes lentos no retienen hilos para siempre
 
+    def idioma(self):  # el de la app: index.html lo deja en una cookie, así llega con cada petición
+        m = re.search(r"(?:^|;\s*)brota_idioma=([\w-]+)", self.headers.get("Cookie", ""))
+        return idioma_yt(m and m[1])
+
     def do_GET(self):
         ruta = urlparse(self.path).path
         if ruta in ("/api/search", "/api/video", "/api/stream") and self.guest():  # lo que va a YouTube: tope por invitado y por Brota
@@ -1320,7 +1347,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_error(403)
         try:
             if url.path == "/api/search":
-                return self.json(buscar(qs.get("q", "")[:200], min(int(qs.get("n", 20)), 50), qs.get("sort", ""), qs.get("f", "yt").split(",")))
+                return self.json(buscar(qs.get("q", "")[:200], min(int(qs.get("n", 20)), 50), qs.get("sort", ""), qs.get("f", "yt").split(","), self.idioma()))
             if url.path == "/api/federado":  # los canales que su dueño comparte con otros Brota; sin perfil, solo lo público
                 return self.json(canales_federados())
             if url.path == "/api/fed":  # los canales públicos de otro Brota que sigues: lo pide tu Brota, no tu navegador
@@ -1389,7 +1416,7 @@ class Handler(SimpleHTTPRequestHandler):
             if url.path == "/api/sponsor":
                 return self.json(sponsor(vid)) if VID.match(vid) else self.send_error(400)
             if url.path == "/api/suggest":
-                return self.json(suggest(qs.get("q", "")[:100]))
+                return self.json(suggest(qs.get("q", "")[:100], self.idioma()))
             if url.path == "/api/video":
                 if XID.match(vid):
                     return self.json(video_ext(vid))
@@ -1423,7 +1450,7 @@ class Handler(SimpleHTTPRequestHandler):
                 tab = qs.get("tab", "videos")
                 if not CHAN.match(cid) or tab not in ("videos", "shorts", "streams"):
                     return self.send_error(400)
-                d = channel(cid, tab, min(int(qs.get("n", 30)), 60))
+                d = channel(cid, tab, min(int(qs.get("n", 30)), 60), self.idioma())
                 if not d.get("name") and not d.get("videos") and cid.startswith("UC") and canal_no_existe(cid):
                     return self.send_error(404)  # solo con el 404 de YouTube: sin conexión no se dice que el canal ya no existe
                 return self.json(d)

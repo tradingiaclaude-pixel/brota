@@ -45,6 +45,7 @@
 !/herramientas/prueba_robustez.py
 !/herramientas/prueba_registro.py
 !/herramientas/prueba_version.py
+!/herramientas/prueba_idioma.py
 !/herramientas/prueba_cuentas.py
 !/herramientas/prueba_importar_subs.py
 !/herramientas/prueba_actualizar.py

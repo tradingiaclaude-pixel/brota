@@ -2,7 +2,7 @@
 name: App en 7 idiomas
 on:
   pull_request:
-    paths: ["index.html", "herramientas/comprobar-app-idiomas.py", ".github/workflows/app-idiomas.yml"]
+    paths: ["index.html", "server.py", "herramientas/comprobar-app-idiomas.py", "herramientas/prueba_idioma.py", ".github/workflows/app-idiomas.yml"]
 permissions:
   contents: read
 jobs:
@@ -14,3 +14,4 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -X utf8 -I herramientas/comprobar-app-idiomas.py
+      - run: python -X utf8 -I herramientas/prueba_idioma.py
