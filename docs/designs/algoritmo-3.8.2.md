@@ -29,7 +29,7 @@ La Biblioteca no tiene Inicio: solo entrena, con lo fechado antes del corte: se 
 | Acierto | Parejas apartadas bien ordenadas, ponderadas por su peso. Se mide exactamente el modelo que se instalaría (semilla 1, fijada aquí): sube 1 punto o más sobre el actual |
 | Intervalo | Se remuestrean Inicios apartados enteros 10.000 veces, mismas parejas para los dos. El extremo bajo del intervalo del 95 % de la diferencia queda por encima de 0 |
 | Olvido | En los Inicios anteriores al corte, el nuevo no baja más de 2 puntos respecto a su versión anterior |
-| Tiempo | Entrenar el nuevo tarda como mucho el doble que el actual (mediana de 5, en el mismo dispositivo) |
+| Tiempo | Entrenar el nuevo tarda como mucho el triple que el actual (mediana de 5, en el mismo dispositivo). Era el doble: se cambió el 22/12 porque el cálculo ya no para la pantalla y, con unas 1,8 veces medidas, el ruido del reloj podía descartar a un ganador y gastar sus 20 Inicios |
 | Freno | Con el freno de tiempo puesto no se cambia nada |
 
 Si el actual ha cambiado desde el corte, además el nuevo no pierde contra el de ahora en esos mismos Inicios (el actual puede haber aprendido de ellos, así que la regla peca de prudente), y el porcentaje que se enseña es el del que se sustituye.

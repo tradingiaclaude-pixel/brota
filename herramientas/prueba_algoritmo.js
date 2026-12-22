@@ -12,8 +12,8 @@ new Function(html.slice(html.indexOf("<script>") + 8, html.lastIndexOf("</script
 console.log("OK  la página compila");
 
 function mundo() { // un Brota de mentira: solo lo que usa el algoritmo
-  const S = {history: [], liked: [], skips: [], hidden: [], later: [], lists: [], shown: [], genes: {}, knobs: {}}, estado = {freno: false};
-  const stubs = {S, KNOBS: {}, profile: () => ({ch: {}}), rasgos: () => Array(8).fill(0), sano: () => !S.genes.sinSano, trial: () => null,
+  const S = {history: [], liked: [], skips: [], hidden: [], later: [], lists: [], shown: [], genes: {}, knobs: {}}, estado = {freno: false, prueba: null, reloj: null};
+  const stubs = {S, KNOBS: {}, profile: () => ({ch: {}}), rasgos: () => Array(8).fill(0), sano: () => !S.genes.sinSano, trial: () => estado.prueba, performance: {now: () => estado.reloj ? estado.reloj() : performance.now()},
     save: () => {}, toast: () => {}, route: () => {}, mediaMin: () => 0, frenoTiempo: () => estado.freno, simFeed: () => [], localStorage: {}};
   const src = linea("const GENES0 = ") + "\n" + linea("const genes = ") + trozo + "\nreturn {" + NOMBRES.join(", ") + "};";
   return {S, estado, ...new Function(...Object.keys(stubs), src)(...Object.values(stubs))};
@@ -80,6 +80,34 @@ function inicios(M, n, desde, semilla, gusto = gusta) {
   const vuelta = M2e.evolve(); M2e.S.genes = {}; await vuelta;
   assert.deepStrictEqual(M2e.S.genes, {});
   console.log("OK  lo borrado no vuelve");
+
+  // 2f. Borrar mientras mide un nuevo que no gana: no vuelve nada, tampoco las cifras de la medida
+  const azaroso = (f, r) => r() < .1, M2f = mundo(); inicios(M2f, 60, 1000, 7, azaroso); await M2f.probarNuevo(); inicios(M2f, 40, M2f.S.genes.nuevo.corte + 1, 8, azaroso);
+  const midiendo = M2f.probarNuevo(); M2f.S.genes = {}; M2f.S.shown = []; M2f.S.history = []; await midiendo;
+  assert.deepStrictEqual(M2f.S.genes, {}, "vuelve algo de lo borrado al medir");
+  console.log("OK  lo borrado no vuelve al medir");
+
+  // 2g. Sin aprender, apagado o probando el de otra persona: ni se entrena ni se instala nada
+  for (const [nombre, poner] of [["sin aprender", X => X.algoOpc("sinAprender", true)], ["apagado", X => X.algoOpc("apagado", true)], ["prueba", X => { X.estado.prueba = {de: "otra persona"}; }]]) {
+    const A = mundo(); inicios(A, 60, 1000, 1); poner(A); await A.probarNuevo();
+    assert(!A.S.genes.nuevo, "entrena con " + nombre);
+    const B = mundo(); inicios(B, 60, 1000, 1); const v = B.evolve(); poner(B); await v; await B.probarNuevo();
+    assert(!B.S.genes.nuevo, "entrena tras ponerlo a media vuelta: " + nombre);
+    const C = mundo(); inicios(C, 60, 1000, 1); const corte = C.probarNuevo(); poner(C); await corte;
+    assert(!C.S.genes.nuevo, "guarda el corte con " + nombre);
+    const D = mundo(); inicios(D, 60, 1000, 1); await D.probarNuevo(); inicios(D, 30, D.S.genes.nuevo.corte + 1, 101);
+    const gana = D.probarNuevo(); poner(D); await gana;
+    assert(!D.S.genes.red && D.S.genes.nuevo.estado === "reuniendo datos", "instala con " + nombre);
+  }
+  console.log("OK  los interruptores mandan también a media vuelta");
+
+  // 2h. Tiempo: entrenar el nuevo puede tardar hasta el triple (reloj de mentira: el de siempre tarda 1)
+  for (const [veces, estadoFinal] of [[2.5, "activo"], [3.5, "no mejora"]]) {
+    const R = mundo(); inicios(R, 60, 1000, 1); await R.probarNuevo(); inicios(R, 30, R.S.genes.nuevo.corte + 1, 101);
+    let n = 0, t = 0; R.estado.reloj = () => { const i = n++; if (i % 2) t += i < 10 ? 1 : veces; return t; };
+    await R.probarNuevo(); assert.strictEqual(R.S.genes.nuevo.estado, estadoFinal, `tardando ${veces} veces más`);
+  }
+  console.log("OK  tope de tiempo 3x");
 
   // 3. Crecer no cambia ninguna predicción y para en 16
   const rnd = M.conSemilla(3), X = Array.from({length: 50}, () => Array.from({length: 8}, rnd)), R = M.redNueva(4, X, rnd), antes = X.map(f => M.redOut(R, f));

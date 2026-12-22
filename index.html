@@ -832,8 +832,9 @@ const aparte = (f, ...args) => new Promise((ok, mal) => { // si no hay Worker o 
   w.postMessage({f: f.name, args, sano: sano()});
 });
 let APRENDIENDO = false;
+const noAprende = () => S.genes.sinAprender || S.genes.apagado || trial(); // no aprender de lo que ves, algoritmo apagado o el de otra persona a prueba
 async function aprenderAhora() { // una vuelta cada vez: la anterior puede seguir calculando
-  if (APRENDIENDO) return;
+  if (APRENDIENDO || noAprende()) return;
   APRENDIENDO = true;
   try { await evolve(); await probarNuevo(); } finally { APRENDIENDO = false; }
 }
@@ -933,14 +934,14 @@ function tardanza(todo, casa, bib, W, base, lr) { // cuánto tarda entrenar el d
 }
 async function probarNuevo() {
   const G = S.genes, N = G.nuevo, pct = x => Math.round(x * 100) + " %";
-  if (G.sinRed || N?.estado === "activo" || G.prop?.nuevo || frenoTiempo()) return; // con el freno de tiempo puesto no se cambia nada
+  if (noAprende() || G.sinRed || N?.estado === "activo" || G.prop?.nuevo || frenoTiempo()) return; // con el freno de tiempo puesto no se cambia nada
   if (!N?.corte) { // corte: se congelan el actual, tal como está, y el nuevo entrenado solo con lo de antes
     const casa = feedPairs(), bib = bibPairs();
     const fuera = new Set([...new Set(casa.map(p => p[3]))].sort((a, b) => a - b).filter((_, i) => i % 5 === 0)); // uno de cada cinco Inicios no entra en el entrenamiento: con ellos se ve si olvida
     const resto = casa.filter(p => !fuera.has(p[3])), reserva = casa.filter(p => fuera.has(p[3]));
     if (resto.length + bib.length < 60) return;
     const w = genes(), base = G.red || null, lr = G.meta?.nnLr || .05, red = await aparte(redCrece, resto, bib, w, base, lr);
-    if (S.genes !== G) return;
+    if (S.genes !== G || noAprende()) return; // borrado o cambiado mientras entrenaba
     const olvida = reserva.length > 0 && accRed(w, red, reserva) < accRed(w, base, reserva) - .02;
     S.genes = {...S.genes, nuevo: {estado: "reuniendo datos", corte: Date.now(), w, base, red, lr, olvida, inicios: 0, parejas: 0, ultimo: N?.ultimo}};
     return save();
@@ -952,15 +953,16 @@ async function probarNuevo() {
     return save();
   }
   const r = await aparte(medirNuevo, T.lista, {w: N.w, red: N.base}, {w: N.w, red: N.red}); // una sola medición con estos datos
+  if (S.genes !== G || noAprende()) return; // cualquier interruptor o un borrado cambia S.genes
   let entra = r.b - r.a >= .01 && r.bajo > 0 && !N.olvida;
-  if (entra) { // entrenar el nuevo puede tardar como mucho el doble que el actual
+  if (entra) { // entrenar el nuevo puede tardar como mucho el triple que el actual
     const casa = feedPairs(), bib = bibPairs(), todo = [...casa, ...bib];
     const [viejo, nuevo] = await aparte(tardanza, todo, casa, bib, N.w, N.base, N.lr);
-    if (S.genes.nuevo !== N || S.genes.sinRed || frenoTiempo()) return; // algo ha cambiado mientras medía
-    entra = nuevo <= 2 * viejo;
+    if (S.genes !== G || noAprende() || frenoTiempo()) return; // algo ha cambiado mientras medía
+    entra = nuevo <= 3 * viejo;
   }
-  const antesDeMedir = S.genes, cur = genes(), ahoraR = S.genes.red || null, real = await aparte(medirNuevo, T.lista, {w: cur, red: ahoraR}, {w: N.w, red: N.red}); // el que se sustituiría es el de ahora, que puede haber cambiado desde el corte
-  if (S.genes !== antesDeMedir) return;
+  const cur = genes(), ahoraR = S.genes.red || null, real = await aparte(medirNuevo, T.lista, {w: cur, red: ahoraR}, {w: N.w, red: N.red}); // el que se sustituiría es el de ahora, que puede haber cambiado desde el corte
+  if (S.genes !== G || noAprende()) return;
   entra = entra && real.b >= real.a;
   const ultimo = {...r, sustituido: real.a, inicios: T.inicios, parejas: T.parejas, t: Date.now()};
   S.genes = {...S.genes, nuevo: {estado: "no mejora", ultimo}};
