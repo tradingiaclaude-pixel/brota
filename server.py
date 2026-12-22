@@ -22,6 +22,31 @@ def carpeta_datos():  # donde viven tus datos en cada sistema
 
 HOME = os.environ.get("BROTA_HOME") or (carpeta_datos() if FROZEN else os.path.dirname(os.path.abspath(__file__)))  # datos del usuario (en desarrollo, junto al código; en Android, la carpeta privada de la app)
 os.makedirs(HOME, exist_ok=True)
+LOG = os.path.join(HOME, "brota.log")
+_LOG_CANDADO, _LOG_ULTIMO = threading.Lock(), {}
+def registrar(donde):
+    """Apunta en brota.log (en tu carpeta de datos, nunca sale de tu equipo) el fallo que se está tratando en un `except`.
+    Solo el tipo de error y un mensaje corto, sin direcciones web, correos ni rutas de tu equipo. Un mismo fallo se apunta una vez por minuto
+    y el archivo se rota al pasar de 200 KB (se guarda uno anterior): nunca crece sin límite ni estropea lo que se estaba haciendo."""
+    try:
+        e = sys.exc_info()[1]
+        if e is None:
+            return
+        msg = re.sub(r"https?://\S+|\S+@\S+", "[…]", str(e))
+        for ruta, nombre in ((HOME, "[datos]"), (os.path.expanduser("~"), "~")):
+            msg = msg.replace(ruta, nombre)
+        msg = " ".join(msg.split())[:200]
+        clave, ahora = (donde, type(e).__name__), time.time()
+        with _LOG_CANDADO:
+            if ahora - _LOG_ULTIMO.get(clave, 0) < 60:
+                return
+            _LOG_ULTIMO[clave] = ahora
+            if os.path.isfile(LOG) and os.path.getsize(LOG) > 200_000:
+                os.replace(LOG, LOG + ".1")
+            with open(LOG, "a", encoding="utf-8") as f:
+                f.write(time.strftime("%Y-%m-%d %H:%M:%S") + f" {donde}: {type(e).__name__}: {msg}\n")
+    except Exception:
+        pass  # el registro nunca debe dar un fallo propio
 # yt-dlp: Brota.exe ya trae ESTA versión concreta (requirements.txt). Si la que se usa es más vieja, Brota baja justo esta (no «la última») salvo que lo apagues en Ajustes: nunca salta a otra versión sin que cambie Brota y se avise en Ajustes.
 # Para subirla: cambiar las dos líneas de abajo, probar y publicar una versión de Brota.
 YTDLP_FIJA, EJS_FIJA = "2026.12.12", "0.9.0"
@@ -53,6 +78,7 @@ if YT_EXTRA:
 try:
     import yt_dlp
 except Exception:
+    registrar("importar yt-dlp")
     yt_dlp = None
     if YT_EXTRA:  # la bajada no arranca: vuelve la que trae Brota
         sys.meta_path.remove(_YtdlpBajada); YT_EXTRA = ""
@@ -61,6 +87,7 @@ except Exception:
         try:
             import yt_dlp
         except Exception:
+            registrar("importar yt-dlp (bajada)")
             pass
 CACHE = {}  # ponytail: caché en memoria de 10 min, sin límite de tamaño; basta para uso personal
 HD_LOCKS = {}  # un candado por (vídeo, calidad) para la extracción en alta calidad
@@ -466,6 +493,7 @@ def ytdlp(*args):
                 return "\n".join(f["url"] for f in fmts if f.get("url"))
             return json.dumps(ydl.sanitize_info(info))
     except Exception:
+        registrar("extraer informacion de un video")
         return ""
 
 
@@ -514,6 +542,7 @@ def frases(info):  # lo que se dice en el vídeo: subtítulos del creador o, si 
                 try:
                     d = json.loads(urlopen(Request(f["url"], headers={"User-Agent": "Mozilla/5.0"}), timeout=15).read())
                 except Exception:
+                    registrar("bajar subtitulos")
                     return None  # falló (YouTube frena si se piden muchos seguidos): None = se reintenta la próxima vez
                 out = [[e["tStartMs"] // 1000, re.sub(r"\s+", " ", "".join(s.get("utf8", "") for s in e["segs"])).strip()]
                        for e in d.get("events", []) if e.get("segs")]
@@ -529,6 +558,7 @@ def analizar(cid, tanda=TANDA):  # pase lo que pase, el canal no se queda «acti
     try:
         _analizar(cid, tanda)
     except Exception:
+        registrar("analisis de un canal")
         JOBS[cid] = {"activo": False, "error": "El análisis se ha parado por un fallo. Lo hecho está guardado: pulsa «Seguir analizando»."}
 
 
@@ -601,6 +631,7 @@ def repos_info(cid, n=25):
                 break  # límite de GitHub (403/429) u otro fallo: el resto, otro rato
             info[k] = {"desc": "", "missing": True}  # no existe o es privado
         except Exception:
+            registrar("descripciones de canales")
             break  # sin conexión o tiempo agotado: se reintenta la próxima vez, sin darlo por inexistente
     jsave(name, d)
 
@@ -768,6 +799,7 @@ def canal_no_existe(cid):
         except HTTPError as e:
             return e.code == 404
         except Exception:
+            registrar("comprobar un canal")
             return None
         return False
     r = cached(("c404", cid), get)
@@ -781,6 +813,7 @@ def suggest(q):
         try:
             return json.loads(urlopen(Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=5).read().decode("utf-8", "replace"))[1][:8]
         except Exception:
+            registrar("sugerencias de busqueda")
             return []
     return cached(("g", q), get) if q.strip() else []
 
@@ -793,6 +826,7 @@ def sponsor(vid):
         try:
             data = json.loads(urlopen(Request(url, headers={"User-Agent": "OpenYouTube"}), timeout=6).read())
         except Exception:
+            registrar("tramos de SponsorBlock")
             return []  # 404 = el vídeo no tiene tramos marcados
         return [[*s["segment"], s["category"]] for d in data if d["videoID"] == vid for s in d["segments"]]
     return cached(("sb", vid), get)
@@ -842,6 +876,7 @@ def peertube(q, n, sort):
     try:
         return cached(("pt", q, n, sort), get)
     except Exception:
+        registrar("busqueda PeerTube")
         return []  # PeerTube o SepiaSearch caídos: el resto de fuentes sigue
 
 
@@ -865,6 +900,7 @@ def archivo(q, n):
     try:
         return cached(("ia", q, n), get)
     except Exception:
+        registrar("busqueda Internet Archive")
         return []
 
 
@@ -904,6 +940,7 @@ def video_ext(xid):  # la ficha de un vídeo de PeerTube o de Internet Archive, 
     try:
         return cached(("vx", xid), get)
     except Exception:
+        registrar("video de Brota")
         return {}
 
 
@@ -916,6 +953,7 @@ def ytdlp_version():
     try:
         return yt_dlp.version.__version__
     except Exception:
+        registrar("version de yt-dlp")
         return ""
 
 
@@ -960,6 +998,7 @@ def bajar_callado():
     try:
         bajar_ytdlp()
     except Exception:
+        registrar("bajar yt-dlp")
         pass  # sin red o PyPI caído: se prueba mañana
 
 
@@ -1160,6 +1199,7 @@ def act_trabajo():
     except ActError as e:
         ACT.update(estado="error", causa=str(e))
     except Exception:
+        registrar("actualizacion")
         ACT.update(estado="error", causa="otro")
     finally:
         if carpeta and ACT["estado"] != "listo":
@@ -1391,6 +1431,7 @@ class Handler(SimpleHTTPRequestHandler):
                                 time.sleep(min(10, max(0, (d.get("available_at") or 0) - time.time())))
                                 src = [d["url"]]
                         except Exception:
+                            registrar("calidad de un video")
                             pass
                     if not src:
                         src = ytdlp("-f", "18/b[ext=mp4]/b", "-g", f"https://www.youtube.com/watch?v={vid}").strip().splitlines()
@@ -1399,6 +1440,7 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_response(302); self.send_header("Location", src[0]); self.end_headers()
                 return
         except Exception as e:
+            registrar("peticion GET")
             return self.json({"error": str(e) if not self.guest() else "Algo ha fallado. Prueba otra vez."}, 500)  # a un invitado, sin rutas ni detalles del equipo
         if url.path not in STATIC:
             return self.send_error(404)
@@ -1463,6 +1505,7 @@ class Handler(SimpleHTTPRequestHandler):
         try:  # si la auditoría falla (disco lleno, línea dañada), la sesión ya está guardada y la cookie tiene que llegar
             auditar("sesion_inicio", usuario=sub, ip=self.client_address[0])
         except Exception:
+            registrar("inicio de sesion")
             pass
         return f"brota={tok}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000" + ("; Secure" if cfg().get("web") else "")  # en la web pública (HTTPS), solo por HTTPS
 
@@ -1637,12 +1680,14 @@ class Handler(SimpleHTTPRequestHandler):
         except ValueError as e:
             return self.json({"error": str(e)}, 400)
         except Exception as e:
+            registrar("peticion POST")
             return self.json({"error": str(e) if not self.guest() else "Algo ha fallado. Prueba otra vez."}, 500)  # a un invitado, sin rutas ni detalles del equipo
         if path != "/api/state":
             return self.send_error(404)
         try:  # si algo falla, la página recibe un error y avisa, en vez de una conexión cortada y un guardado perdido sin saberlo
             return self.guardar_estado(s)
         except Exception:
+            registrar("guardar estado")
             return self.json({"error": "No he podido guardar. Prueba otra vez."}, 500)
 
     def importar_subs(self, s):
@@ -1659,6 +1704,7 @@ class Handler(SimpleHTTPRequestHandler):
                 try:
                     write_note(est)
                 except Exception:
+                    registrar("nota de Obsidian")
                     pass  # la nota de Obsidian es un extra: nunca estropea la importación
         self.json({"ok": True, "importados": importados, "ya": ya, "fuera": fuera, "malas": malas, "subs": est["subs"], "rev": rev})
 
@@ -1792,6 +1838,7 @@ class Handler(SimpleHTTPRequestHandler):
         try:
             return self._chat_post(s, u, img, aud, e)
         except Exception:
+            registrar("mensaje de chat")
             for f in (img, aud):  # si el mensaje no se guarda, sus archivos tampoco se quedan
                 if f and os.path.isfile(os.path.join(HOME, "media", f)):
                     os.remove(os.path.join(HOME, "media", f))
