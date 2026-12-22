@@ -4,7 +4,7 @@
 use crate::cuentas::{self, Error, LimiteNuevos};
 use crate::datos::Datos;
 use crate::web::{self, EjecutarYtdlp, Obtener};
-use crate::{buscar, canales, estado, google, guardar, lectura, medios, social, utiles, video, ytdlp};
+use crate::{buscar, canales, estado, google, guardar, lectura, medios, social, stream, utiles, video, ytdlp};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -93,6 +93,8 @@ pub struct Estado {
     pub obtener_publico: Obtener,
     /// Las direcciones IP de un nombre (se cambia en las pruebas).
     pub resolver: Box<dyn Fn(&str) -> Option<Vec<std::net::IpAddr>> + Send + Sync>,
+    /// Pide un trozo de video o de sonido para el reproductor (se cambia en las pruebas).
+    pub trozo: Box<dyn Fn(&str) -> Result<Vec<u8>, String> + Send + Sync>,
     /// Un candado por video y calidad: una sola extraccion a la vez.
     pub(crate) extrayendo: Mutex<HashMap<String, Arc<Mutex<()>>>>,
     /// Abre (`true`) o cierra (`false`) Brota a la red de casa y devuelve su direccion (vacia si esta cerrado). Lo conecta quien arranca el servidor.
@@ -174,6 +176,7 @@ impl Estado {
             obtener: Box::new(web::obtener_real),
             obtener_publico: Box::new(video::obtener_publico),
             resolver: Box::new(video::resolver_real),
+            trozo: Box::new(stream::trozo_real),
             extrayendo: Mutex::new(HashMap::new()),
             ytdlp: Box::new(move |a| web::ejecutar_ytdlp(&r1, a)),
             poner_red: Box::new(|_| Ok(String::new())),
@@ -348,6 +351,7 @@ pub fn responder(e: &Estado, p: &Peticion, ahora_ms: i64) -> Respuesta {
         ("GET", "/api/config") => config(e, p),
         ("GET", "/api/search") => buscar::r_search(e, p, ahora_ms).unwrap_or_else(|err| fallo(e, p, &err)),
         ("GET", "/api/video") => video::r_video(e, p, ahora_ms).unwrap_or_else(|err| fallo(e, p, &err)),
+        ("GET", "/api/stream") => stream::r_stream(e, p, ahora_ms).unwrap_or_else(|err| fallo(e, p, &err)),
         ("GET", "/api/state") => estado_get(e, p, ahora_ms).unwrap_or_else(|err| fallo(e, p, &err)),
         ("GET", "/api/chat" | "/api/comunidad" | "/api/muro" | "/api/federado" | "/api/fed") => {
             let r = match ruta {
@@ -647,11 +651,12 @@ fn atender(e: &Estado, mut rq: tiny_http::Request, puerto: u16) {
     });
     if let Some((lector, n)) = trozo {
         let resp = tiny_http::Response::new(tiny_http::StatusCode(r.codigo), cabeceras, lector, Some(n as usize), None);
-        let _ = rq.respond(resp);
+        let _ = rq.respond(resp.with_chunked_threshold(usize::MAX));
     } else {
         let n = r.cuerpo.len();
         let resp = tiny_http::Response::new(tiny_http::StatusCode(r.codigo), cabeceras, std::io::Cursor::new(r.cuerpo), Some(n), None);
-        let _ = rq.respond(resp);
+        let _ = rq.respond(resp.with_chunked_threshold(usize::MAX)); // con Content-Length, como Python
+
     }
 }
 
