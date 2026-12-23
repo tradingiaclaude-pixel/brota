@@ -12,23 +12,35 @@ const m = new Function("api", "seen", "S", "fOn", `var NEWS = {}, comprobando = 
 const VIDEOS_POR_CANAL = 8, CANAL_A_LA_VEZ = 8, CADA_AVISO = 0, document = {hidden: false}, location = {hash: ""}, paintBadge = () => {};
 const localStorage = {}, getSeen = () => seen, putSeen = () => {}, enTandas = (l, n, f) => Promise.all(l.map(f));
 ${codigo}
-return {temaDeCanal, filtraCanales, estadoCirculo, textoEstado, ordenCirculos, aroDe, abreAro, fechaDe, FECHAS, words, nuevosDelFeed, estadoCanal, proponerTemas, ultimosDe, checkNew, apuntaNuevos, markSubsSeen, news: () => NEWS};`)(api, seen, S, () => youtube);
+return {temaDeCanal, filtraCanales, estadoCirculo, textoEstado, ordenCirculos, aroDe, abreAro, fechaDe, FECHAS, words, nuevosDelFeed, estadoCanal, limpiaNombre, errorNombre, ponEnTema, borraTema, reponTema, ultimosDe, checkNew, apuntaNuevos, markSubsSeen, news: () => NEWS};`)(api, seen, S, () => youtube);
 
 (async () => {
-  // Prueba 14: funciones puras
-  const canal = (id, ...titulos) => ({id, titulos});
-  const relleno = Array.from({length: 8}, (_, i) => canal("z" + i, "relleno" + i));
-  const mapa = l => Object.fromEntries(l.map(t => [t.nombre, t.canales]));
-  const p = m.proponerTemas([canal("a", "Receta de pan", "Receta rápida"), canal("b", "Receta casera"), canal("c", "Guitarra fácil"), canal("d", "Clase de guitarra"), canal("e"), canal("f", "東京の一日", "料理"), canal("g", ""), ...relleno]);
-  ok(JSON.stringify(mapa(p)) === '{"guitarra":["c","d"],"receta":["a","b"]}', "propone temas; canales sin títulos, en japonés o con título vacío quedan sin tema");
-  const empate = [canal("a", "pesca kayak"), canal("b", "pesca kayak"), ...relleno];
-  ok(m.proponerTemas(empate)[0].nombre === "kayak" && m.proponerTemas(empate).length === 1, "en un empate gana la primera por orden alfabético");
-  ok(m.proponerTemas(empate, ["kayak"])[0].nombre === "pesca" && !m.proponerTemas(empate, ["kayak", "pesca"]).length, "una propuesta ignorada no vuelve");
-  ok(!m.proponerTemas(empate, [], {a: {tema: "x", manual: true}}).length, "un canal movido a mano no se toca");
-  const muchos = [];
-  for (let k = 0; k < 10; k++) for (let i = 0; i < 2; i++) muchos.push(canal(`c${k}-${i}`, "tema" + String.fromCharCode(97 + k).repeat(3)));
-  ok(m.proponerTemas(muchos).length === 8, "como mucho 8 temas");
-  ok(!m.proponerTemas([canal("a", "kayak"), canal("b", "kayak")]).length && !m.proponerTemas([]).length, "una palabra de casi todos los canales no es un tema");
+  // Temas a mano (PR 5): límites, borrar y deshacer
+  const e = {temas: [], canalTema: {}};
+  ok(m.limpiaNombre("  Mi   cocina \n") === "Mi cocina" && Array.from(m.limpiaNombre("🍕".repeat(70))).length === 60, "el nombre se limpia y se corta en 60 caracteres sin partir ninguno");
+  ok(m.errorNombre("", []) && m.errorNombre(m.limpiaNombre("   "), []), "no vale un nombre vacío");
+  e.temas.push({id: "t1", nombre: "Cocina"}, {id: "t2", nombre: "<b>\"A&B\"</b>"});
+  ok(m.errorNombre("cocina", e.temas) && m.errorNombre("Sin tema", e.temas) && m.errorNombre("cocina", e.temas, "t2") && !m.errorNombre("COCINA", e.temas, "t1"), "no vale repetido; cambiar mayúsculas del propio, sí");
+  const veinte = Array.from({length: 20}, (_, i) => ({id: "x" + i, nombre: "T" + i}));
+  ok(m.errorNombre("Otro", veinte) && !m.errorNombre("Otro", veinte.slice(1)) && !m.errorNombre("Otro", veinte, "x0"), "máximo 20 temas; con 20 se puede cambiar un nombre");
+  ["a", "b"].forEach(c => m.ponEnTema(e, c, "t1")); m.ponEnTema(e, "c", "t2");
+  ok(e.canalTema.a.tema === "t1" && e.canalTema.a.manual === true, "lo puesto a mano queda con manual: true");
+  const d = m.borraTema(e, "t1");
+  ok(e.temas.length === 1 && !e.canalTema.a && !e.canalTema.b && e.canalTema.c.tema === "t2", "borrar un tema deja sus canales en «Sin tema» y no toca los demás");
+  m.ponEnTema(e, "b", "t2");
+  ok(m.reponTema(e, d) === "" && e.temas[0].id === "t1" && e.canalTema.a.tema === "t1" && e.canalTema.b.tema === "t2", "deshacer lo repone en su sitio sin pisar lo movido después");
+  const d2 = m.borraTema(e, "t1"); e.temas.push({id: "t3", nombre: "cocina"});
+  ok(m.reponTema(e, d2) !== "" && e.temas.length === 2, "deshacer no crea un nombre repetido");
+  m.ponEnTema(e, "c", "");
+  ok(!("c" in e.canalTema) && m.borraTema(e, "no-existe") === null, "quitar de un tema y borrar uno que no está");
+
+  // La hoja abre un tema aunque haya una suscripción sin id ni nombre, o sin nombre
+  const hoja = {innerHTML: "", querySelector: () => null};
+  new Function("S", "HOJA", "$", "esc", "tr", "temaSub", trozo("function pintaHoja(", "\nfunction guardaTemas") + "\npintaHoja();")(
+    {temas: [{id: "t1", nombre: "Cocina"}], subs: [{id: "UCb", name: "Bea"}, {id: null, name: null}, {id: "UCsin"}, {id: "UCa", name: "Ana"}]},
+    {tema: "t1"}, () => hoja, x => String(x ?? ""), x => x, () => "");
+  const casillas = [...hoja.innerHTML.matchAll(/data-c="([^"]*)"[^>]*><span translate="no">([^<]*)</g)].map(x => x[1] + "=" + x[2]);
+  ok(casillas.join() === "UCa=Ana,UCb=Bea,UCsin=UCsin", "la hoja abre con suscripciones sin nombre; la que no tiene id no sale");
 
   // Estados y prueba 16: feed
   const ahora = Date.parse("2026-12-23"), con = f => ({videos: [{id: "v", published: f}]});
@@ -56,7 +68,7 @@ return {temaDeCanal, filtraCanales, estadoCirculo, textoEstado, ordenCirculos, a
 
   // Con un filtro puesto, el aviso «No he podido cargar» cuenta solo los canales filtrados (la función real de la página)
   const cuerpo = new Function("VISTA", "FILTRO", "filtraCanales", "temaSub", `${trozo("const avisoCarga", "\n")}
-const el = {innerHTML: ""}, $ = () => el, grid = () => "rejilla", loading = t => t, skel = () => "", avatars = () => ({}), getAros = () => ({}), aroDe = () => [], textoEstado = () => "", estadoSub = () => "", esc = x => x, im = x => x, letter = x => x;
+const el = {innerHTML: ""}, $ = () => el, moverA = () => "", grid = () => "rejilla", loading = t => t, skel = () => "", avatars = () => ({}), getAros = () => ({}), aroDe = () => [], textoEstado = () => "", estadoSub = () => "", esc = x => x, im = x => x, letter = x => x;
 ${trozo("function pintaCuerpo()", "\nfunction pintaCirculos")}
 pintaCuerpo(); return el.innerHTML;`);
   const rotos = l => Object.assign(l, {failed: true}), subs = ["a", "b", "c"].map(x => ({id: x, name: x}));
