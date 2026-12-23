@@ -1,0 +1,115 @@
+# Instala Brota de verdad en un Windows limpio de GitHub: instalación nueva, actualización desde la versión publicada
+# (sin perder datos) y desinstalación. No publica nada: compila el .exe de esta rama y lo tira al acabar.
+name: Prueba de instalar y actualizar (Windows)
+on:
+  pull_request:
+    paths: ["app.py", "version.txt", ".github/workflows/prueba-instalar.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  instalar:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      ANTERIOR: v3.8.2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compilar la candidata (igual que compilar.yml)
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pillow
+          pip install --require-hashes --no-deps --force-reinstall -r requirements-ytdlp.txt
+          pyinstaller --noconfirm --windowed --name Brota --icon brota.ico --onefile --version-file version.txt \
+            --add-data "index.html;." --add-data "manifest.json;." --add-data "hoja.png;." --add-data "inter.woff2;." --add-data "inter-OFL.txt;." \
+            --collect-submodules yt_dlp --collect-all yt_dlp_ejs \
+            --exclude-module setuptools --exclude-module pkg_resources --exclude-module _distutils_hack --exclude-module pydoc_data app.py
+      - name: Bajar la versión publicada
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "$ANTERIOR" --repo "$GITHUB_REPOSITORY" --pattern Brota.exe --dir anterior
+      - name: Instalar, actualizar y desinstalar
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $nueva = (Select-String -Path server.py -Pattern '^VERSION = "(.+)"').Matches[0].Groups[1].Value
+          $vieja = $env:ANTERIOR.TrimStart("v")
+          $candidata = (Resolve-Path dist\Brota.exe).Path
+          $publicada = (Resolve-Path anterior\Brota.exe).Path
+          $destino = "$env:LOCALAPPDATA\Programs\Brota"
+          $exe = "$destino\Brota.exe"
+          $clave = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Brota"
+          $accesos = @("$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Brota.lnk", "$([Environment]::GetFolderPath('Desktop'))\Brota.lnk")
+          $datos = "$env:APPDATA\Brota"
+          $url = "http://127.0.0.1:8090"
+
+          function Comprobar($bien, $texto) { if (-not $bien) { throw "FALLA: $texto" }; Write-Host "OK  $texto" }
+          function Esperar($condicion, $texto, $segundos = 90) {
+            $hasta = (Get-Date).AddSeconds($segundos)
+            while ((Get-Date) -lt $hasta) {
+              try { if (& $condicion) { Write-Host "OK  $texto"; return } } catch {}
+              Start-Sleep -Milliseconds 500
+            }
+            throw "FALLA (tras $segundos s): $texto"
+          }
+          function Instalar($origen, $version, $como) {
+            Write-Host "== $como ($version)"
+            Start-Process $origen
+            Esperar { (Invoke-RestMethod "$url/api/config").version -eq $version } "Brota $version arranca y responde"
+            Comprobar ((Get-FileHash $exe).Hash -eq (Get-FileHash $origen).Hash) "el programa instalado es exactamente el de $version"
+            Comprobar ((Get-ItemProperty $clave).DisplayVersion -eq $version) "«Aplicaciones instaladas» dice $version"
+            foreach ($a in $accesos) { Comprobar (Test-Path $a) "acceso directo $a" }
+            Comprobar ((Invoke-WebRequest "$url/" -UseBasicParsing).Content.Contains("const VERSION = `"$(if ($version -eq $vieja) { '3.7' } else { $version })`"")) "la página servida es la de $version"
+          }
+          function Desinstalar {
+            Write-Host "== Desinstalar"
+            Start-Process $exe -ArgumentList "--desinstalar"
+            Esperar { -not (Test-Path $clave) } "ya no sale en «Aplicaciones instaladas»"
+            Esperar { -not (Test-Path $destino) } "carpeta del programa borrada"
+            foreach ($a in $accesos) { Comprobar (-not (Test-Path $a)) "acceso directo quitado: $a" }
+            Esperar { try { Invoke-RestMethod "$url/api/config" -TimeoutSec 2 | Out-Null; $false } catch { $true } } "Brota ya no está en marcha"
+          }
+
+          Comprobar (-not (Test-Path $datos)) "máquina limpia: no hay datos de Brota"
+          Instalar $candidata $nueva "Instalación nueva"
+          Desinstalar
+          if (Test-Path $datos) { Move-Item $datos "$env:RUNNER_TEMP\datos-instalacion-nueva" }
+
+          New-Item -ItemType Directory $datos | Out-Null
+          $prueba = [ordered]@{
+            history = @(@{ id = "aaaaaaaaaaa"; title = "Vídeo de prueba visto"; channel = "Canal de prueba" })
+            liked = @(@{ id = "bbbbbbbbbbb"; title = "Vídeo de prueba con me gusta"; channel = "Canal de prueba" })
+            later = @(@{ id = "ccccccccccc"; title = "Vídeo de prueba para luego"; channel = "Canal de prueba" })
+            subs = @(@{ id = "UCprueba000000000000000a"; name = "Canal de prueba A" }, @{ id = "UCprueba000000000000000b"; name = "Canal de prueba B" })
+            lists = @(@{ name = "Lista de prueba"; videos = @() })
+            blocked = @("Canal bloqueado de prueba")
+            interests = "cocina, astronomía"
+            noShorts = $false
+            subsSeen = @{ UCprueba000000000000000a = "ddddddddddd" }
+            claveDeOtraVersion = @{ valor = 7 }
+            rev = 5
+          }
+          [IO.File]::WriteAllText("$datos\datos.json", ($prueba | ConvertTo-Json -Depth 6))
+          $campos = "history", "liked", "later", "subs", "lists", "blocked", "interests", "noShorts", "subsSeen", "claveDeOtraVersion"
+          function Foto($objeto) { $campos | ForEach-Object { "$_=" + (ConvertTo-Json -InputObject $objeto.$_ -Depth 6 -Compress) } }
+          $sembrado = Foto (Get-Content "$datos\datos.json" -Raw | ConvertFrom-Json)
+
+          Instalar $publicada $vieja "Instalar la versión publicada con datos"
+          $antes = Foto (Invoke-RestMethod "$url/api/state")
+          Instalar $candidata $nueva "Actualizar encima"
+          $despues = Foto (Invoke-RestMethod "$url/api/state")
+          $disco = Foto (Get-Content "$datos\datos.json" -Raw | ConvertFrom-Json)
+          Write-Host ($despues -join "`n")
+          foreach ($i in 0..($campos.Count - 1)) {
+            Comprobar (($antes[$i] -ceq $despues[$i]) -and ($disco[$i] -ceq $sembrado[$i])) "se conserva $($campos[$i])"
+          }
+          $abiertos = @(Get-CimInstance Win32_Process -Filter "Name='Brota.exe'")
+          Comprobar (@($abiertos | Where-Object { $_.ExecutablePath -ne $exe -and $_.ExecutablePath -ne $candidata }).Count -eq 0) "no queda ninguna ventana de la versión vieja"
+          Desinstalar
+          Comprobar (Test-Path "$datos\datos.json") "tus datos siguen en su sitio tras desinstalar"
+          Comprobar ((Foto (Get-Content "$datos\datos.json" -Raw | ConvertFrom-Json) | Out-String) -ceq ($sembrado | Out-String)) "y sin cambios"
