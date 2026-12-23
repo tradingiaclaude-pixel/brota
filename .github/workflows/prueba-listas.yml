@@ -2,13 +2,14 @@ name: Listas y títulos
 on:
   push:
     branches: [main]
-    paths: ["index.html", "server.py", "herramientas/prueba_listas.py", "herramientas/prueba_titulos.js", ".github/workflows/prueba-listas.yml"]
+    paths: ["index.html", "server.py", "herramientas/prueba_listas.py", "herramientas/prueba_titulos.js", "herramientas/prueba_limite_embed.js", ".github/workflows/prueba-listas.yml"]
   pull_request:
-    paths: ["index.html", "server.py", "herramientas/prueba_listas.py", "herramientas/prueba_titulos.js", ".github/workflows/prueba-listas.yml"]
+    paths: ["index.html", "server.py", "herramientas/prueba_listas.py", "herramientas/prueba_titulos.js", "herramientas/prueba_limite_embed.js", ".github/workflows/prueba-listas.yml"]
 jobs:
   prueba:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: node herramientas/prueba_titulos.js
+      - run: node herramientas/prueba_limite_embed.js
       - run: python -X utf8 herramientas/prueba_listas.py
