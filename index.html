@@ -1185,7 +1185,7 @@ const pages = {
     let llegados = 0;
     const pinta = lists => { // sale por tandas: lo que ya llegó se ve enseguida
       const mixed = []; for (let i = 0; i < 8; i++) lists.forEach(l => l && l[i] && mixed.push(l[i])); // lo más nuevo de cada canal primero
-      if (location.hash === aqui && $("r") && mixed.length) $("r").innerHTML = grid(mixed.slice(0, 160).map(v => nuevos.has(v.id) ? {...v, why: "Nuevo de tu suscripción"} : v), true);
+      if (location.hash === aqui && $("r") && mixed.length) $("r").innerHTML = grid(mixed.slice(0, Math.max(160, lists.length)).map(v => nuevos.has(v.id) ? {...v, why: "Nuevo de tu suscripción"} : v), true);
     };
     const lists = await enTandas(subs, CANAL_A_LA_VEZ, c => location.hash === aqui ? api(`/api/channel?id=${encodeURIComponent(c.id)}&n=${VIDEOS_POR_CANAL}`).then(fallo) : [],
       l => (++llegados === 1 || llegados % 8 === 0) && pinta(l));
@@ -1198,7 +1198,7 @@ const pages = {
     }
     apuntaNuevos(subs, lists); // lo que acaba de traer la vista vale como comprobación
     if (location.hash === aqui) comprobado = Date.now();
-    markSubsSeen(); // al verlos aquí, dejan de contar como nuevos
+    if (location.hash === aqui) markSubsSeen(); else paintBadge(); // solo al verlos aquí dejan de contar como nuevos; si te vas antes, siguen avisando
   },
   history: m => { title("Historial"); m.innerHTML = `<div class="row"><h2 class="grow">Historial</h2>${S.history.length ? `<button class="pill" onclick="if(this.dataset.sure){S.history=[];save();route()}else{this.dataset.sure=1;this.lastChild.textContent='Pulsa otra vez para borrar todo'}">${ic("trash")}<span>Borrar historial</span></button>` : ""}</div>` + grid([...S.history].reverse()); },
   later: m => { title("Ver más tarde"); m.innerHTML = `<h2>Ver más tarde</h2>` + grid([...S.later].reverse()); },
