@@ -1498,6 +1498,20 @@ function setFuente(k, el) {
   sidebar(currentRoute()); toast("Fuentes guardadas: el Inicio se rehace con ellas");
 }
 async function setYtdlp(on) { const r = await post("/api/ytdlp", {auto: on}); if (r.ok) CFG.ytdlp = r; toast(on ? "Se instalará la yt-dlp fija; entra al reiniciar Brota" : "Brota usará la yt-dlp que trae"); }
+let EXT = null; // el reproductor de PeerTube va en un marco: avisa por mensajes de por dónde va, y así cuenta para el límite diario
+function peertube(marco, origin) {
+  let pos = null, estado = "";
+  const manda = m => marco.contentWindow.postMessage(JSON.stringify(m), origin);
+  let n = 0; const pide = method => manda({id: ++n, method: "peertube::" + method, callbacks: []});
+  return {marco, origin, manda, time: () => pos, pause: () => pide("pause"), toggle: () => pide(estado === "playing" ? "pause" : "play"),
+    recibe: (method, p) => { if (method === "peertube::playbackStatusUpdate") { pos = p.position; estado = p.playbackState; } }};
+}
+addEventListener("message", e => {
+  if (!EXT || e.source !== EXT.marco.contentWindow || e.origin !== EXT.origin) return;
+  let d; try { d = JSON.parse(e.data); } catch { return; }
+  if (d?.method === "peertube::__ready" && d.params?.type === "publish-request") EXT.manda({method: "peertube::__ready", params: {type: "publish-reply", publish: []}});
+  else if (d?.params) EXT.recibe(d.method, d.params);
+});
 function playExt(id, start, auto) { // PeerTube e Internet Archive con su propio reproductor, sin anuncios; los de otro Brota, en un <video>
   if (id.startsWith("bx~")) {
     $("frame").innerHTML = `<video controls autoplay playsinline src="${esc(bxSrc(id))}"></video>`;
@@ -1506,12 +1520,13 @@ function playExt(id, start, auto) { // PeerTube e Internet Archive con su propio
     if (start) el.addEventListener("loadedmetadata", () => el.currentTime = start, {once: true});
     return P = {toggle: () => el.paused ? el.play() : el.pause(), seek: s => el.currentTime += s, to: s => el.currentTime = s, mute: () => el.muted = !el.muted, time: () => el.currentTime, pause: () => el.pause(), playing: () => !el.paused};
   }
-  const [, a, b] = id.split("~"), t = start ? Math.round(start) : 0;
-  const src = id.startsWith("pt~") ? `https://${a}/videos/embed/${b}?autoplay=1&title=0&warningTitle=0&peertubeLink=0${t ? "&start=" + t : ""}` : `https://archive.org/embed/${a}?autoplay=1${t ? "&start=" + t : ""}`;
+  EXT = null; const [, a, b] = id.split("~"), t = start ? Math.round(start) : 0;
+  const src = id.startsWith("pt~") ? `https://${a}/videos/embed/${b}?autoplay=1&api=1&title=0&warningTitle=0&peertubeLink=0${t ? "&start=" + t : ""}` : `https://archive.org/embed/${a}?autoplay=1${t ? "&start=" + t : ""}`;
   $("frame").innerHTML = `<iframe src="${esc(src)}" allow="autoplay; fullscreen; picture-in-picture" sandbox="allow-scripts allow-same-origin allow-presentation" referrerpolicy="no-referrer" title="${fuenteDe(id)}"></iframe>`;
+  if (id.startsWith("pt~")) EXT = peertube($("frame").firstChild, `https://${a}`.toLowerCase());
 }
 function playVideo(id, at = 0) {
-  P = null; lastT = null; clearInterval(PROGT); PROGT = setInterval(() => { trackProgress(); addWatchTime(); }, 5000);
+  P = null; EXT = null; lastT = null; clearInterval(PROGT); PROGT = setInterval(() => { trackProgress(); addWatchTime(); }, 5000);
   const auto = () => $("auto")?.checked && autoNext(), pr = getProg()[id], start = at || (pr && pr.t > 10 ? pr.t : 0);
   if (start && !at) toast(`Sigues donde lo dejaste: ${dur(start)}`);
   if (ext(id)) return playExt(id, start, auto);
@@ -2376,8 +2391,8 @@ function semana() { // «Tu semana»: honesta y sin rachas ni comparaciones con 
 }
 function setSleep(n) { SLEEPMIN = n; SLEEPAT = n ? Date.now() + n * 60e3 : 0; toast(n ? `Se pausará en ${n} min` : "Temporizador apagado"); route(); }
 function addWatchTime() { // solo cuenta tiempo reproduciéndose de verdad (el reloj del vídeo avanza)
-  if (SLEEPAT && Date.now() >= SLEEPAT) { SLEEPAT = SLEEPMIN = 0; P?.pause?.(); toast("Buenas noches: he pausado el vídeo"); }
-  const t = P?.time?.(); if (t == null) return;
+  if (SLEEPAT && Date.now() >= SLEEPAT) { SLEEPAT = SLEEPMIN = 0; (P || EXT)?.pause?.(); toast("Buenas noches: he pausado el vídeo"); }
+  const t = (P || EXT)?.time?.(); if (t == null) return;
   if (lastT != null && t > lastT && t - lastT < 12) {
     if (Date.now() - CONT_T > 120e3) CONT = 0; // más de 2 min sin reproducir: ya no es seguido
     CONT_T = Date.now(); CONT += t - lastT;
@@ -2385,7 +2400,7 @@ function addWatchTime() { // solo cuenta tiempo reproduciéndose de verdad (el r
     try { localStorage.watchtime = JSON.stringify(Object.fromEntries(Object.keys(w).sort().slice(-30).map(k => [k, w[k]]))); } catch {}
   }
   lastT = t;
-  if (overLimit()) { P?.pause?.(); limitScreen(); }
+  if (overLimit()) { (P || EXT)?.pause?.(); limitScreen(); }
 }
 async function sha(t) { const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("brota:" + t)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join(""); } // taste-skill-ignore: bytes en hexadecimal, no numeración
 function askText(msg, placeholder = "", secret = false) { // ventanita propia: el navegador integrado no admite prompt()
@@ -2408,7 +2423,7 @@ function limitScreen() {
 }
 async function moreTime() {
   if (WB().kids && !(await askPin("PIN para dar 5 minutos más"))) return toast("PIN incorrecto");
-  extraUntil = Date.now() + 5 * 60e3; $("limitbox")?.remove(); P?.toggle?.();
+  extraUntil = Date.now() + 5 * 60e3; $("limitbox")?.remove(); (P || EXT)?.toggle?.();
 }
 async function setWB(patch) {
   if (WB().kids && !(await askPin("PIN para cambiar los ajustes"))) { toast("PIN incorrecto"); return route(); }
