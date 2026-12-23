@@ -5,14 +5,13 @@
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 
-/// Version fija de yt-dlp (la misma que `YTDLP_FIJA` de la 3.8). Ojo: la 3.8 la escribe sin cero («2026.12.6», formato de PyPI) y aqui va
-/// con cero («2026.12.06», la etiqueta de GitHub): es el mismo lanzamiento.
-pub const VERSION: &str = "2026.12.06";
+/// Version fija de yt-dlp (la misma que `YTDLP_FIJA` de `server.py`), con el formato de la etiqueta de GitHub.
+pub const VERSION: &str = "2026.12.12";
 const BASE: &str = "https://github.com/yt-dlp/yt-dlp/releases/download/";
 /// Tope de descarga: el programa pesa unos 24 MB.
 pub const TOPE: usize = 60 << 20;
 
-/// Lo que hay que bajar en cada sistema: nombre en la descarga, nombre con el que se guarda y huella sha256 (SHA2-256SUMS de la 2026.12.06).
+/// Lo que hay que bajar en cada sistema: nombre en la descarga, nombre con el que se guarda y huella sha256 (SHA2-256SUMS de la 2026.12.12).
 pub struct Binario {
     pub descarga: &'static str,
     pub guardado: &'static str,
@@ -24,13 +23,13 @@ pub fn binario(windows: bool) -> Binario {
         Binario {
             descarga: "yt-dlp.exe",
             guardado: "yt-dlp.exe",
-            sha256: "ac8abef21e2c2a6a341cff7969b05497aad40390b22beb5ab1bd1cdcf8792df5",
+            sha256: "4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6",
         }
     } else {
         Binario {
             descarga: "yt-dlp_linux",
             guardado: "yt-dlp",
-            sha256: "babeaad74de6d6457ea026b3934fff8de57e0d65a353d93895957af07c427046",
+            sha256: "57fb976d662123be366065e364f0f4a8924007c2988c7b1ca3b309201333cc7a",
         }
     }
 }
@@ -121,7 +120,7 @@ mod pruebas {
             let b = binario(w);
             assert_eq!(b.sha256.len(), 64);
             assert!(b.sha256.chars().all(|c| c.is_ascii_hexdigit()));
-            assert!(url(&b).starts_with("https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.06/"));
+            assert!(url(&b).starts_with("https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/"));
         }
         assert_eq!(binario(true).guardado, "yt-dlp.exe");
         assert_eq!(binario(false).guardado, "yt-dlp");

@@ -64,6 +64,17 @@ pub(crate) fn despues(e: &Estado, hl: &str, clave: &str, valor: &mut Value, args
     e.lanzar(Tarea::Titulos { hl: hl.to_string(), clave: clave.to_string(), ids, args });
 }
 
+/// Un sitio de los `A_LA_VEZ`: se devuelve al soltarlo, tambien si la peticion entra en panico.
+struct Hueco<'a>(&'a Estado);
+
+impl Drop for Hueco<'_> {
+    fn drop(&mut self) {
+        let (cuantos, libre) = &self.0.traduciendo;
+        *cuantos.lock().unwrap_or_else(|x| x.into_inner()) -= 1;
+        libre.notify_one();
+    }
+}
+
 /// La peticion que va detras (como mucho 4 a la vez). Si falla, se queda el titulo que habia.
 pub(crate) fn traducir(e: &Estado, hl: &str, clave: &str, ids: &[String], mut args: Vec<String>) {
     args.extend([txt("--extractor-args"), format!("youtube:lang={hl}")]);
@@ -72,9 +83,9 @@ pub(crate) fn traducir(e: &Estado, hl: &str, clave: &str, ids: &[String], mut ar
         let g = cuantos.lock().unwrap_or_else(|x| x.into_inner());
         *libre.wait_while(g, |n| *n >= A_LA_VEZ).unwrap_or_else(|x| x.into_inner()) += 1;
     }
+    let hueco = Hueco(e);
     let d = jget(e, &args);
-    *cuantos.lock().unwrap_or_else(|x| x.into_inner()) -= 1;
-    libre.notify_one();
+    drop(hueco);
     let mut titulos: HashMap<String, Value> = d.get("entries").and_then(Value::as_array).into_iter().flatten().filter_map(|x| Some((x.get("id")?.as_str()?.to_string(), x.get("title")?.clone()))).collect();
     originales(e, hl, &mut titulos, ids);
     let bueno = |i: &str| titulos.get(i).filter(|t| verdad(Some(t)));
@@ -107,4 +118,20 @@ pub(crate) fn r_titulos(e: &Estado, p: &Peticion) -> Respuesta {
         }
     }
     json_con(200, &json!({"t": listos, "p": pendientes}), None)
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn un_panico_al_traducir_no_se_queda_el_hueco() {
+        let t = tempfile::tempdir().unwrap();
+        let mut e = Estado::nuevo(crate::datos::Datos::en(t.path()).unwrap(), "0");
+        e.ytdlp = Box::new(|_| panic!("yt-dlp inventado"));
+        for _ in 0..A_LA_VEZ {
+            assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| traducir(&e, "fr", "c", &[], Vec::new()))).is_err());
+        }
+        assert_eq!(*e.traduciendo.0.lock().unwrap(), 0);
+    }
 }

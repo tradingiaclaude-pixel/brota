@@ -20,7 +20,7 @@ on:
 permissions:
   contents: read
 env:
-  YTDLP: "2026.12.06"
+  YTDLP: "2026.12.12"
 jobs:
   compilar:
     strategy:

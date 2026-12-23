@@ -99,6 +99,8 @@ pub struct Estado {
     pub(crate) extrayendo: Mutex<HashMap<String, Arc<Mutex<()>>>>,
     /// Abre (`true`) o cierra (`false`) Brota a la red de casa y devuelve su direccion (vacia si esta cerrado). Lo conecta quien arranca el servidor.
     pub poner_red: Box<dyn Fn(bool) -> std::io::Result<String> + Send + Sync>,
+    /// La direccion en la red de casa si esta abierta; vacia si no.
+    pub direccion_red: Box<dyn Fn() -> String + Send + Sync>,
     /// Baja la yt-dlp fijada en segundo plano (sin esperar).
     pub bajar_ytdlp: Box<dyn Fn() + Send + Sync>,
     /// `windows`, `linux` u otro: decide que archivo de la version nueva toca (`exe` o `targz`).
@@ -184,6 +186,7 @@ impl Estado {
             extrayendo: Mutex::new(HashMap::new()),
             ytdlp: Box::new(move |a| web::ejecutar_ytdlp(&r1, a)),
             poner_red: Box::new(|_| Ok(String::new())),
+            direccion_red: Box::new(String::new),
             bajar_ytdlp: Box::new(move || {
                 let raiz = r2.clone();
                 std::thread::spawn(move || {
@@ -433,8 +436,10 @@ fn config(e: &Estado, p: &Peticion) -> Respuesta {
     let google_id = e.cfg().get("google_client_id").cloned().unwrap_or_else(|| json!(""));
     json_con(
         200,
-        &json!({"google": google_id, "me": me, "admin": admin, "guest": invitado, "ffmpeg": e.ffmpeg, "version": e.version,
-                "ytdlp": if invitado { Value::Null } else { utiles::ytdlp_info(e) }, "nota": null, "red": ""}),
+        &json!({"google": google_id, "me": me, "admin": admin, "guest": invitado, "ffmpeg": e.ffmpeg, "version": e.version, "registro": !invitado,
+                "ytdlp": if invitado { Value::Null } else { utiles::ytdlp_info(e) },
+                "nota": if invitado { Value::Null } else { json!({"ruta": e.nota.to_string_lossy(), "carpeta": e.nota.parent().is_some_and(|c| c.is_dir())}) },
+                "red": if invitado { String::new() } else { (e.direccion_red)() }}),
         None,
     )
 }

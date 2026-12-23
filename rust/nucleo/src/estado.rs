@@ -34,6 +34,9 @@ pub fn cargar(d: &Datos, sub: Option<&str>, nota_existe: bool) -> std::io::Resul
             }
         }
     }
+    if let Some(Value::Array(subs)) = s.get_mut("subs") {
+        *subs = crate::utiles::limpiar_subs(subs);
+    }
     let mut base = vacio();
     if let Value::Object(m) = s {
         for (k, v) in m {

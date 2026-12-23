@@ -232,9 +232,15 @@ pub fn leer_subs_csv(texto: &str) -> Result<(Vec<Value>, usize), Error> {
     Ok((canales, malas))
 }
 
+/// `limpiar_subs`: fuera las entradas que no son un canal (sin id), como `server.py`.
+pub fn limpiar_subs(subs: &[Value]) -> Vec<Value> {
+    let vale = |id: &str| !matches!(id.trim_matches(|c: char| c.is_whitespace() || ('\x1c'..='\x1f').contains(&c)), "" | "null" | "undefined");
+    subs.iter().filter(|c| c.get("id").and_then(Value::as_str).is_some_and(vale)).cloned().collect()
+}
+
 /// `unir_subs`: suma los canales nuevos a los que ya hay (por `id`) sin pasar de 3.000. Devuelve (lista, importados, ya, fuera).
 pub fn unir_subs(actuales: &[Value], nuevos: &[Value]) -> (Vec<Value>, usize, usize, usize) {
-    let mut subs: Vec<Value> = actuales.iter().filter(|c| c.is_object()).cloned().collect();
+    let mut subs = limpiar_subs(actuales);
     let mut ids: HashSet<String> = subs.iter().filter_map(|c| c.get("id").and_then(|i| i.as_str()).map(String::from)).collect();
     let (mut importados, mut ya, mut fuera) = (0, 0, 0);
     for c in nuevos {
