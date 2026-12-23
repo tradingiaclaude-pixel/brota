@@ -144,7 +144,7 @@ pub fn comprobar_escrituras(antes: &str, despues: &str) -> Result<(), String> {
         ok(od.get(k) == Some(v), format!("campo intacto: {k}"));
     }
     ok(oa.keys().all(|k| od.contains_key(k)), "no se pierde ninguna clave".into());
-    const EMPTY: [&str; 20] = ["history", "liked", "blocked", "interests", "subs", "later", "hidden", "skips", "knobs", "wb", "insights", "lists", "shown", "genes", "rev", "claude", "reglas", "prueba", "cursos", "fed"];
+    const EMPTY: [&str; 23] = ["history", "liked", "blocked", "interests", "subs", "later", "hidden", "skips", "knobs", "wb", "insights", "lists", "shown", "genes", "rev", "claude", "reglas", "prueba", "cursos", "fed", "temas", "canalTema", "temasIgnorados"];
     let mut esperado: Vec<&str> = EMPTY.to_vec();
     esperado.extend(oa.keys().map(String::as_str).filter(|k| !EMPTY.contains(k)));
     ok(od.keys().map(String::as_str).collect::<Vec<_>>() == esperado, "las claves van en el orden de la 3.8 (EMPTY y luego las propias)".into());

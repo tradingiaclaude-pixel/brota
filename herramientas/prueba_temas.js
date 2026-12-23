@@ -1,0 +1,67 @@
+// Temas de las suscripciones, estados de canal y aviso de vídeos nuevos (la parte de index.html). Sin navegador ni internet.
+const fs = require("fs"), path = require("path");
+const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8").replace(/\r/g, "");
+const trozo = (desde, hasta) => { const a = html.indexOf(desde), b = html.indexOf(hasta, a); if (a < 0 || b < 0) throw Error("no encuentro " + desde); return html.slice(a, b); };
+const codigo = trozo("const STOP =", "\n// ").replace(/^const /gm, "var ") + "\n" + trozo("const fallo = d =>", "\n") + "\n" + trozo("// Con el feed (con fechas)", "const newCount =");
+const ok = (c, q) => { if (!c) { console.error("FALLA: " + q); process.exit(1); } console.log("ok: " + q); };
+
+const pedidas = [], seen = {}, S = {subs: []};
+let respuestas = {}, youtube = true;
+const api = async url => { pedidas.push(url); return respuestas[url.split("?")[0]] ?? null; };
+const m = new Function("api", "seen", "S", "fOn", `var NEWS = {}, comprobando = false, comprobado = 0;
+const VIDEOS_POR_CANAL = 8, CANAL_A_LA_VEZ = 8, CADA_AVISO = 0, document = {hidden: false}, location = {hash: ""}, paintBadge = () => {};
+const getSeen = () => seen, putSeen = () => {}, enTandas = (l, n, f) => Promise.all(l.map(f));
+${codigo}
+return {words, nuevosDelFeed, estadoCanal, proponerTemas, ultimosDe, checkNew, news: () => NEWS};`)(api, seen, S, () => youtube);
+
+(async () => {
+  // Prueba 14: funciones puras
+  const canal = (id, ...titulos) => ({id, titulos});
+  const relleno = Array.from({length: 8}, (_, i) => canal("z" + i, "relleno" + i));
+  const mapa = l => Object.fromEntries(l.map(t => [t.nombre, t.canales]));
+  const p = m.proponerTemas([canal("a", "Receta de pan", "Receta rápida"), canal("b", "Receta casera"), canal("c", "Guitarra fácil"), canal("d", "Clase de guitarra"), canal("e"), canal("f", "東京の一日", "料理"), canal("g", ""), ...relleno]);
+  ok(JSON.stringify(mapa(p)) === '{"guitarra":["c","d"],"receta":["a","b"]}', "propone temas; canales sin títulos, en japonés o con título vacío quedan sin tema");
+  const empate = [canal("a", "pesca kayak"), canal("b", "pesca kayak"), ...relleno];
+  ok(m.proponerTemas(empate)[0].nombre === "kayak" && m.proponerTemas(empate).length === 1, "en un empate gana la primera por orden alfabético");
+  ok(m.proponerTemas(empate, ["kayak"])[0].nombre === "pesca" && !m.proponerTemas(empate, ["kayak", "pesca"]).length, "una propuesta ignorada no vuelve");
+  ok(!m.proponerTemas(empate, [], {a: {tema: "x", manual: true}}).length, "un canal movido a mano no se toca");
+  const muchos = [];
+  for (let k = 0; k < 10; k++) for (let i = 0; i < 2; i++) muchos.push(canal(`c${k}-${i}`, "tema" + String.fromCharCode(97 + k).repeat(3)));
+  ok(m.proponerTemas(muchos).length === 8, "como mucho 8 temas");
+  ok(!m.proponerTemas([canal("a", "kayak"), canal("b", "kayak")]).length && !m.proponerTemas([]).length, "una palabra de casi todos los canales no es un tema");
+
+  // Estados y prueba 16: feed
+  const ahora = Date.parse("2026-12-23"), con = f => ({videos: [{id: "v", published: f}]});
+  ok(m.estadoCanal(con("2026-12-01T00:00:00+00:00"), [], ahora) === "aldia", "al día");
+  ok(m.estadoCanal(con("2026-12-01T00:00:00+00:00"), ["v"], ahora) === "nuevos", "con vídeos nuevos");
+  ok(m.estadoCanal(con("2026-09-01T00:00:00+00:00"), [], ahora) === "sinpublicar", "sin publicar hace tiempo (más de 60 días)");
+  ok([null, {fallo: true, videos: []}, {videos: []}, {}].every(r => m.estadoCanal(r, [], ahora) === "fallo"), "sin respuesta, con fallo o sin entradas nunca es «al día» ni «sin publicar»");
+  ok(m.estadoCanal({fallo: true, ...con("2026-12-01")}, ["v"], ahora) === "fallo", "el fallo manda");
+
+  // Aviso de vídeos nuevos: feed primero y la lista de siempre de reserva
+  const id = "UC" + "a".repeat(22), vids = (...l) => l.map(x => ({id: x}));
+  S.subs = [{id}];
+  respuestas = {"/api/feed": {videos: vids("v3", "v2", "v1")}};
+  await m.checkNew();
+  ok(pedidas.join() === "/api/feed?id=" + id && seen[id].join() === "v3,v2,v1" && !m.news()[id], "la primera vez nada es nuevo y solo pide el feed");
+  respuestas = {"/api/feed": {videos: vids("v4", "v3", "v2", "v1", "directo-viejo")}};
+  await new Promise(r => setTimeout(r, 2)); await m.checkNew();
+  ok(m.news()[id].join() === "v4", "solo es nuevo lo que sale antes del primer vídeo ya visto");
+  for (const [r, que] of [[{videos: [], fallo: true}, "con fallo"], [null, "sin /api/feed (versión en Rust)"]]) {
+    pedidas.length = 0; respuestas = {"/api/feed": r, "/api/channel": {videos: vids("v5", "v3")}};
+    await new Promise(r => setTimeout(r, 2)); await m.checkNew();
+    ok(pedidas.length === 2 && pedidas[1].startsWith("/api/channel?id=" + id) && m.news()[id].join() === "v5", `feed ${que}: se usa la lista del canal`);
+  }
+  pedidas.length = 0; await m.ultimosDe({id: "@canal"});
+  ok(pedidas.length === 1 && pedidas[0].startsWith("/api/channel?"), "un id que no empieza por UC no pide feed");
+  pedidas.length = 0; youtube = false;
+  await new Promise(r => setTimeout(r, 2)); await m.checkNew();
+  ok(!pedidas.length, "con YouTube apagado, ninguna petición");
+
+  // Prueba 9, sin servidor: lo que se guarda en el navegador vuelve igual
+  const base = new Function("return " + html.match(/^let S = (\{.*\});$/m)[1])();
+  ok(base.temas.length === 0 && base.temasIgnorados.length === 0 && JSON.stringify(base.canalTema) === "{}", "la página parte con los temas vacíos");
+  const mio = {temas: [{id: "t", nombre: "Cocina"}], canalTema: {[id]: {tema: "t", manual: true}}, temasIgnorados: ["directo"]};
+  const vuelta = {...base, ...JSON.parse(JSON.stringify({...base, ...mio}))}, viejo = {...base, ...{subs: [{id}], history: []}};
+  ok(JSON.stringify(vuelta.temas) === JSON.stringify(mio.temas) && JSON.stringify(vuelta.canalTema) === JSON.stringify(mio.canalTema) && vuelta.temasIgnorados[0] === "directo" && viejo.subs.length === 1, "sin servidor, los temas siguen tras guardar y recargar");
+})();

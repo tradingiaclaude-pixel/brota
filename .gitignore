@@ -72,3 +72,5 @@ __pycache__/
 !/herramientas/comprobar-app-idiomas.py
 !/herramientas/prueba_listas.py
 !/herramientas/prueba_titulos.js
+!/herramientas/prueba_temas.js
+!/herramientas/prueba_temas.py
