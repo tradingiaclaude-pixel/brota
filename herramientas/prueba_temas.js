@@ -10,9 +10,9 @@ let respuestas = {}, youtube = true;
 const api = async url => { pedidas.push(url); return respuestas[url.split("?")[0]] ?? null; };
 const m = new Function("api", "seen", "S", "fOn", `var NEWS = {}, comprobando = false, comprobado = 0;
 const VIDEOS_POR_CANAL = 8, CANAL_A_LA_VEZ = 8, CADA_AVISO = 0, document = {hidden: false}, location = {hash: ""}, paintBadge = () => {};
-const getSeen = () => seen, putSeen = () => {}, enTandas = (l, n, f) => Promise.all(l.map(f));
+const localStorage = {}, getSeen = () => seen, putSeen = () => {}, enTandas = (l, n, f) => Promise.all(l.map(f));
 ${codigo}
-return {words, nuevosDelFeed, estadoCanal, proponerTemas, ultimosDe, checkNew, apuntaNuevos, markSubsSeen, news: () => NEWS};`)(api, seen, S, () => youtube);
+return {estadoCirculo, textoEstado, ordenCirculos, aroDe, abreAro, fechaDe, FECHAS, words, nuevosDelFeed, estadoCanal, proponerTemas, ultimosDe, checkNew, apuntaNuevos, markSubsSeen, news: () => NEWS};`)(api, seen, S, () => youtube);
 
 (async () => {
   // Prueba 14: funciones puras
@@ -38,6 +38,14 @@ return {words, nuevosDelFeed, estadoCanal, proponerTemas, ultimosDe, checkNew, a
   ok([null, {fallo: true, videos: []}, {videos: []}, {}].every(r => m.estadoCanal(r, [], ahora) === "fallo"), "sin respuesta, con fallo o sin entradas nunca es «al día» ni «sin publicar»");
   ok(m.estadoCanal({fallo: true, ...con("2026-12-01")}, ["v"], ahora) === "fallo", "el fallo manda");
 
+  // Círculos de Suscripciones: etiqueta, orden y aro
+  ok(m.estadoCanal({fallo: true, videos: [], ultimo: "2026-12-20T00:00:00+00:00"}, [], ahora) === "aldia", "un canal que solo publica Shorts no sale como «sin publicar» ni como fallo");
+  ok(m.estadoCirculo(["v"], null, true, ahora) === "fallo" && m.estadoCirculo(["v"], null, false, ahora) === "nuevos", "sin lista no hay aro; con vídeos nuevos, aro aunque aún no haya fecha");
+  ok(m.estadoCirculo([], null, false, ahora) === "" && m.estadoCirculo([], {fallo: true, videos: []}, false, ahora) === "fallo", "sin fecha pedida no se dice nada; fecha fallida no es «al día»");
+  ok(m.textoEstado("nuevos", 1) === "1 vídeo nuevo" && m.textoEstado("nuevos", 3) === "3 vídeos nuevos" && m.textoEstado("aldia") === "Al día" && m.textoEstado("") === "", "textos de las etiquetas");
+  const temaDe = {a: "cocina", c: "arte"}, orden = m.ordenCirculos([{id: "d", name: "D"}, {id: "a", name: "A"}, {id: "b", name: "B"}, {id: "c", name: "C"}], id => id === "b", id => temaDe[id] || "");
+  ok(orden.map(c => c.id).join("") === "bcad", "primero los nuevos, luego por tema (sin tema al final) y nombre");
+
   // Aviso de vídeos nuevos: feed primero y la lista de siempre de reserva
   const id = "UC" + "a".repeat(22), vids = (...l) => l.map(x => ({id: x}));
   S.subs = [{id}];
@@ -61,6 +69,11 @@ return {words, nuevosDelFeed, estadoCanal, proponerTemas, ultimosDe, checkNew, a
   m.apuntaNuevos(S.subs, [vids("v5", "v4")]); m.markSubsSeen(); // lo que hace la vista
   await new Promise(r => setTimeout(r, 2)); await m.checkNew();
   ok(!m.news()[id]?.length, "tras abrir Suscripciones, el directo no vuelve a avisar");
+  // Prueba 6: verlos en la vista quita el número, pero el aro sigue hasta abrir el círculo
+  m.apuntaNuevos(S.subs, [vids("v9", "v5")]); m.markSubsSeen();
+  ok(!m.news()[id] && m.aroDe(id).includes("v9"), "el aro sigue después de ver la vista");
+  m.abreAro(id);
+  ok(!m.aroDe(id).length && seen[id].includes("v9"), "abrir el círculo quita el aro y lo da por visto");
   pedidas.length = 0; await m.ultimosDe({id: "@canal"});
   ok(pedidas.length === 1 && pedidas[0].startsWith("/api/channel?"), "un id que no empieza por UC no pide feed");
   pedidas.length = 0; youtube = false;
