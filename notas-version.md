@@ -7,7 +7,7 @@ Arreglos pequeños. La aplicación se ve igual que la 3.8.2.
 - **Si un canal no carga, Brota lo reintenta y te lo dice**, en vez de dejarlo vacío durante diez minutos.
 - **Lo que marcas como visto en Suscripciones ya no se pierde**, y la web y la app coinciden.
 - **«Ocultar Shorts»** vale lo mismo en la web y en la app.
-- **Más textos traducidos:** los que faltaban en los 7 idiomas.
+- **Más textos traducidos** en los 7 idiomas.
 - **La versión se ve bien** en el pie de la app y en «Aplicaciones instaladas».
 - **Registro de errores solo en tu equipo** (`brota.log`): no se envía a ningún sitio y no guarda direcciones ni rutas.
 
