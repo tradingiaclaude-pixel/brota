@@ -131,7 +131,15 @@ def jload(name, default):
         return default
 
 
+ESCRIBIENDO = threading.Lock()  # para no salir del programa con un guardado a medias
+
+
 def jsave(name, data):
+    with ESCRIBIENDO:
+        _jsave(name, data)
+
+
+def _jsave(name, data):
     path = os.path.join(HOME, name)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path + ".tmp", "w", encoding="utf-8") as f:
@@ -143,6 +151,18 @@ def jsave(name, data):
             if intento == 19:
                 raise
             time.sleep(0.05)
+
+
+def salir():
+    """Cierra el programa ya. Sin esto, Python espera a las búsquedas y análisis en marcha y, mientras, sigue ocupando el puerto."""
+    DB_LOCK.acquire(timeout=10)  # que termine el guardado en curso
+    ESCRIBIENDO.acquire(timeout=10)
+    os._exit(0)
+
+
+def limpiar_subs(subs):
+    """Fuera las entradas que no son un canal (sin id): dejaban un «?» y el aviso de «No he podido cargar» para siempre."""
+    return [c for c in subs if isinstance(c, dict) and isinstance(c.get("id"), str) and c["id"].strip() not in ("", "null", "undefined")]
 
 
 def leer_subs_csv(texto):
@@ -171,7 +191,7 @@ def leer_subs_csv(texto):
 
 def unir_subs(actuales, nuevos):
     """Suma los canales nuevos a los que ya tienes (se comparan por id, nunca por nombre) sin pasar de SUBS_MAX."""
-    subs = [c for c in actuales if isinstance(c, dict)]
+    subs = limpiar_subs(actuales)
     ids = {c.get("id") for c in subs}
     importados = ya = fuera = 0
     for c in nuevos:
@@ -457,10 +477,13 @@ def user_file(u):
 
 def load_state(u=None):
     if u:
-        return {**EMPTY, **jload(user_file(u), {})}
-    s = jload("datos.json", {})
-    if "claude" not in s:  # de antes del interruptor: sigue como estaba solo si la nota ya existía
-        s["claude"] = os.path.isfile(NOTA)
+        s = jload(user_file(u), {})
+    else:
+        s = jload("datos.json", {})
+        if "claude" not in s:  # de antes del interruptor: sigue como estaba solo si la nota ya existía
+            s["claude"] = os.path.isfile(NOTA)
+    if isinstance(s.get("subs"), list):
+        s["subs"] = limpiar_subs(s["subs"])
     return {**EMPTY, **s}
 
 
@@ -1952,7 +1975,7 @@ class Handler(SimpleHTTPRequestHandler):
         crudo = s
         s = {"history": s.get("history", [])[-500:], "liked": s.get("liked", [])[-300:],
              "blocked": s.get("blocked", []), "interests": str(s.get("interests", ""))[:300],
-             "subs": s.get("subs", [])[:SUBS_MAX], "later": s.get("later", [])[-300:],
+             "subs": limpiar_subs(s.get("subs", []))[:SUBS_MAX], "later": s.get("later", [])[-300:],
              "hidden": s.get("hidden", [])[-500:], "skips": s.get("skips", [])[-300:], "knobs": s.get("knobs") if isinstance(s.get("knobs"), dict) else {},
              "wb": s.get("wb") if isinstance(s.get("wb"), dict) else {},
              "insights": s.get("insights") if isinstance(s.get("insights"), dict) else {},
