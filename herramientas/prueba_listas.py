@@ -104,4 +104,22 @@ l = server.search("mar", 3, "", "fr", True)
 ok(l[0]["title"] == "Original 0" and l[0]["tp"], "la búsqueda también sale antes que sus títulos")
 suelta.set()
 ok(espera(lambda: l[0]["title"] == "Titre") and l[1]["title"] == "Original 1", "y se traducen en su sitio")
+# 4. en japonés, el vídeo que no viene en la segunda petición toma su título original, solo si está en japonés
+pedidos = []
+originales = {"a0000000001": "日本語のタイトル", "a0000000002": "An English title"}
+server.leer_json = lambda url, *a, **k: (pedidos.append(url[-11:]), {"title": originales[url[-11:]]})[1]
+server.CACHE.clear(); server.TITULOS.clear()
+suelta.set()
+guion[:] = [videos("Original"), json.dumps({"entries": [{"id": "a0000000000", "title": "訳"}]})]
+l = server.search("mar", 3, "", "ja", True)
+ok(espera(lambda: not l[0]["tp"]) and [v["title"] for v in l] == ["訳", "日本語のタイトル", "Original 2"], "el que falta sale con su título japonés; el que no lo es se queda")
+ok(pedidos == ["a0000000001", "a0000000002"], "solo se piden los que faltan")
+pedidos.clear()
+guion[:] = [videos("Original"), ""]
+d = server.lista("de", "x")
+ok(not pedidos, "en los demás idiomas no se pide nada de más")
+guion[:] = [videos("Original", 15), json.dumps({"entries": []})]
+originales.update({f"a{i:010}": "中文标题" for i in range(15)})
+d = server.lista("zh-CN", "x")
+ok(len(pedidos) == 12 and d["entries"][0]["title"] == "中文标题" and d["entries"][14]["title"] == "Original 14", "en chino igual, con tope de 12")
 print("Todo bien")
