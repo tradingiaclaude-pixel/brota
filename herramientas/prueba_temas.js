@@ -54,6 +54,18 @@ return {temaDeCanal, filtraCanales, estadoCirculo, textoEstado, ordenCirculos, a
   ok(ids({tema: "", estado: ""}) === "abc" && ids({tema: "t1", estado: ""}) === "a" && ids({tema: "-", estado: ""}) === "bc", "filtro por tema y «Sin tema»");
   ok(ids({tema: "", estado: "aldia"}) === "c" && ids({tema: "-", estado: "fallo"}) === "b" && ids({tema: "t1", estado: "fallo"}) === "", "filtro por estado, solo y con tema; un canal fallido no sale como al día");
 
+  // Con un filtro puesto, el aviso «No he podido cargar» cuenta solo los canales filtrados (la función real de la página)
+  const cuerpo = new Function("VISTA", "FILTRO", "filtraCanales", "temaSub", `${trozo("const avisoCarga", "\n")}
+const el = {innerHTML: ""}, $ = () => el, grid = () => "rejilla", loading = t => t, skel = () => "", avatars = () => ({}), getAros = () => ({}), aroDe = () => [], textoEstado = () => "", estadoSub = () => "", esc = x => x, im = x => x, letter = x => x;
+${trozo("function pintaCuerpo()", "\nfunction pintaCirculos")}
+pintaCuerpo(); return el.innerHTML;`);
+  const rotos = l => Object.assign(l, {failed: true}), subs = ["a", "b", "c"].map(x => ({id: x, name: x}));
+  const vista = {subs, lists: [rotos([]), [], rotos([])], nuevos: new Set(), nota: "No he podido cargar 2 canales. Prueba otra vez en un momento.", vacio: "", fin: true};
+  const pinta = (tema, v = vista) => cuerpo(v, {tema, estado: ""}, m.filtraCanales, id => id === "c" ? "t2" : "t1");
+  ok(pinta("t1").includes("No he podido cargar 1 canal.") && pinta("t2").includes("No he podido cargar 1 canal."), "con filtro, el aviso cuenta solo los canales filtrados");
+  ok(!pinta("t1", {...vista, lists: [[], [], rotos([])]}).includes("No he podido"), "con filtro y sin fallos entre los filtrados, no hay aviso");
+  ok(pinta("", {...vista, lists: [rotos([]), [{id: "v"}], rotos([])]}).includes("No he podido cargar 2 canales."), "sin filtro, el aviso de siempre");
+
   // Aviso de vídeos nuevos: feed primero y la lista de siempre de reserva
   const id = "UC" + "a".repeat(22), vids = (...l) => l.map(x => ({id: x}));
   S.subs = [{id}];
