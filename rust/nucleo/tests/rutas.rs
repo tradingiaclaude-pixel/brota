@@ -237,12 +237,14 @@ fn ajustes_y_suscripciones_como_python() {
     let ver = |ruta: &str| paso(ruta);
     let enviar = |ruta: &str, cuerpo: Value| json!({"ruta": ruta, "metodo": "POST", "cuerpo": cuerpo.to_string(), "cabeceras": {"Content-Type": "application/json", "Sec-Fetch-Site": "same-origin"}});
     let ajustes = |nombre: &str| caso(nombre, vec![ver("/api/config")], json!([]), json!([]));
+    // la carpeta de Python es la misma para todos los casos: creada en uno, sigue en los siguientes
+    let con_nota = |c: Value| con(c, "archivos", json!({"nota/otra.txt": ""}));
     let csv = "Channel Id,Channel Url,Channel Title\nUCcdefghijklmnopqrstuvwx,u,nuevo\n";
     let casos = vec![
         ajustes("ajustes sin carpeta de nota"),
-        con(ajustes("ajustes con carpeta de nota"), "archivos", json!({"nota/otra.txt": ""})),
-        con(ajustes("ajustes con la red abierta"), "red", json!(true)),
-        con(con(ajustes("ajustes de un invitado"), "invitado", json!(true)), "red", json!(true)),
+        con_nota(ajustes("ajustes con carpeta de nota")),
+        con_nota(con(ajustes("ajustes con la red abierta"), "red", json!(true))),
+        con_nota(con(con(ajustes("ajustes de un invitado"), "invitado", json!(true)), "red", json!(true))),
         con(caso("suscripciones al leer", vec![ver("/api/state")], json!([]), json!([])), "archivos", json!({"datos.json": json!({"subs": subs_sucias()}).to_string()})),
         con(caso("suscripciones al guardar", vec![enviar("/api/state", json!({"subs": subs_sucias()})), ver("/api/state")], json!([]), json!([])), "archivos", json!({"datos.json": "{}"})),
         con(caso("suscripciones que no son lista", vec![enviar("/api/state", json!({"subs": {"id": CANAL}})), ver("/api/state")], json!([]), json!([])), "archivos", json!({"datos.json": "{}"})),
