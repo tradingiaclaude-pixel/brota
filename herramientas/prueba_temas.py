@@ -84,6 +84,10 @@ f = call(anon, "/api/feed?id=" + UC)
 ok("fallo" not in f and len(f["videos"]) == 2 and pedidas == ["https://www.youtube.com/feeds/videos.xml?channel_id=" + UC], "/api/feed pide el feed del canal")
 call(anon, "/api/feed?id=" + UC)
 ok(len(pedidas) == 1, "/api/feed guarda lo bueno un rato")
+ok(f["ultimo"].startswith("2026-12-20"), "/api/feed: fecha del último vídeo")
+respuesta[0] = atom(entrada("S" * 11, "2026-12-21T10:00:00+00:00", "shorts/"))
+f = call(anon, "/api/feed?id=UC" + "s" * 22)
+ok(f["videos"] == [] and f["fallo"] and f["ultimo"].startswith("2026-12-21"), "canal de solo Shorts: sin lista, pero con fecha")
 for n, malo in enumerate([None, atom(), b"<html>404</html>"]):
     respuesta[0] = malo
     cid = "UC" + str(n) * 22

@@ -964,11 +964,14 @@ def feed(cid):
     def get():
         try:
             with urlopen(Request(f"https://www.youtube.com/feeds/videos.xml?channel_id={cid}", headers={"User-Agent": "Mozilla/5.0"}), timeout=8) as r:
-                vids = leer_feed(r.read(FEED_MAX + 1))
+                datos = r.read(FEED_MAX + 1)
+                vids = leer_feed(datos)
         except Exception:
             registrar("leer el feed de un canal")
             vids = None
-        return {"videos": vids or [], **({} if vids else {"fallo": True})}
+        # «ultimo» cuenta también los Shorts: un canal que solo publica Shorts no está «sin publicar»
+        ultimo = vids is not None and re.search(rb"<entry>.*?<published>([^<]+)</published>", datos, re.S)
+        return {"videos": vids or [], **({"ultimo": ultimo[1].decode("ascii", "replace")} if ultimo else {}), **({} if vids else {"fallo": True})}
     return cached(("feed", cid), get)
 
 
