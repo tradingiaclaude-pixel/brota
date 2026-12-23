@@ -7,6 +7,7 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, quote
 from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
+from xml.etree import ElementTree
 
 PORT = int(os.environ.get("BROTA_PORT") or 8090)  # BROTA_PORT: para probar un Brota.exe nuevo sin tocar el instalado
 YTDLP = shutil.which("yt-dlp") or os.path.expanduser("~/.local/bin/yt-dlp" + (".exe" if os.name == "nt" else ""))
@@ -106,7 +107,7 @@ if REAL and not os.path.exists(DATA) and os.path.exists(VIEJO):
     shutil.copyfile(VIEJO, DATA)  # la primera vez, el programa instalado se lleva tus datos de la versión de desarrollo
 # Nota que Claude lee en cualquier sesión (vault «Nexo - Memoria»)
 NOTA = os.path.join(os.path.expanduser("~/Documents/Nexo - Memoria/01 Notas") if REAL else os.path.join(HOME, "nota"), "Brota - lo que veo y me gusta.md")
-EMPTY = {"history": [], "liked": [], "blocked": [], "interests": "", "subs": [], "later": [], "hidden": [], "skips": [], "knobs": {}, "wb": {}, "insights": {}, "lists": [], "shown": [], "genes": {}, "rev": 0, "claude": False, "reglas": [], "prueba": None, "cursos": {}, "fed": []}
+EMPTY = {"history": [], "liked": [], "blocked": [], "interests": "", "subs": [], "later": [], "hidden": [], "skips": [], "knobs": {}, "wb": {}, "insights": {}, "lists": [], "shown": [], "genes": {}, "rev": 0, "claude": False, "reglas": [], "prueba": None, "cursos": {}, "fed": [], "temas": [], "canalTema": {}, "temasIgnorados": []}
 VID = re.compile(r"^[\w-]{11}$")
 CHAN = re.compile(r"^(UC[\w-]{22}|@[\w.\-]{1,100})$")
 ID_CANAL = re.compile(r"^UC[\w-]{22}$")  # el id de un canal de YouTube, tal como sale en el subscriptions.csv de Google Takeout
@@ -184,6 +185,20 @@ def unir_subs(actuales, nuevos):
 
 
 STATIC = {"/", "/index.html", "/hoja.png", "/logo.svg", "/manifest.json", "/inter.woff2"}  # lo único que se sirve como archivo: nunca los datos
+
+
+def limpiar_temas(s):
+    """Las claves de temas que vengan en lo guardado, con sus topes; la que no venga o no tenga su forma, ni se toca."""
+    out = {}
+    if isinstance(s.get("temas"), list):
+        out["temas"] = [{"id": t["id"][:40], "nombre": t["nombre"][:60]} for t in s["temas"]
+                        if isinstance(t, dict) and isinstance(t.get("id"), str) and t["id"] and isinstance(t.get("nombre"), str) and t["nombre"].strip()][:20]
+    if isinstance(s.get("canalTema"), dict):
+        out["canalTema"] = dict([(c, {"tema": v["tema"][:40], "manual": v.get("manual") is True}) for c, v in s["canalTema"].items()
+                                 if len(c) <= 100 and isinstance(v, dict) and isinstance(v.get("tema"), str)][:SUBS_MAX])
+    if isinstance(s.get("temasIgnorados"), list):
+        out["temasIgnorados"] = [t[:60] for t in s["temasIgnorados"] if isinstance(t, str)][-200:]
+    return out
 
 
 def save_state(name, s):
@@ -900,6 +915,45 @@ def channel(cid, tab, n, hl="es", luego=False):
     return cached(("c", cid, tab, n, hl, despues), get)
 
 
+FEED_MAX = 1 << 20
+ID_UC = re.compile(r"^UC[\w-]{22}\Z")
+
+
+def leer_feed(datos):
+    """Los vídeos del feed público de un canal (Atom), del más nuevo al más antiguo y sin Shorts; None si no se puede leer.
+    La fecha sale solo de dentro de cada <entry>: el primer <published> del archivo es el de la creación del canal."""
+    if len(datos) > FEED_MAX:
+        return None
+    try:
+        texto = datos.decode("utf-8")
+        if "<!DOCTYPE" in texto or "<!ENTITY" in texto:  # un feed de verdad no los lleva: así no hay entidades que se multipliquen
+            return None
+        raiz = ElementTree.fromstring(texto)
+    except (ValueError, ElementTree.ParseError):
+        return None
+    a, yt = "{http://www.w3.org/2005/Atom}", "{http://www.youtube.com/xml/schemas/2015}"
+    vids = []
+    for e in raiz.findall(a + "entry"):
+        vid, fecha = e.findtext(yt + "videoId") or "", e.findtext(a + "published") or ""
+        if not VID.match(vid) or not fecha or any("/shorts/" in l.get("href", "") for l in e.findall(a + "link")):
+            continue
+        vids.append({"id": vid, "title": e.findtext(a + "title") or "", "published": fecha})
+    return vids
+
+
+def feed(cid):
+    """Los últimos vídeos de un canal con su fecha. «fallo» si no llega, no se puede leer o viene sin nada: no se sabe."""
+    def get():
+        try:
+            with urlopen(Request(f"https://www.youtube.com/feeds/videos.xml?channel_id={cid}", headers={"User-Agent": "Mozilla/5.0"}), timeout=8) as r:
+                vids = leer_feed(r.read(FEED_MAX + 1))
+        except Exception:
+            registrar("leer el feed de un canal")
+            vids = None
+        return {"videos": vids or [], **({} if vids else {"fallo": True})}
+    return cached(("feed", cid), get)
+
+
 def canal_no_existe(cid):
     """True solo si YouTube confirma con un 404 que el canal ya no existe; sin conexión o con cualquier otro fallo, False (no se sabe)."""
     def get():
@@ -1406,7 +1460,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         ruta = urlparse(self.path).path
-        if ruta in ("/api/search", "/api/video", "/api/stream") and self.guest():  # lo que va a YouTube: tope por invitado y por Brota
+        if ruta in ("/api/search", "/api/video", "/api/stream", "/api/feed") and self.guest():  # lo que va a YouTube: tope por invitado y por Brota
             if not guest_cupo(self.client_address[0], 300 if ruta == "/api/stream" else 40):
                 return self.send_error(429)
             if ruta != "/api/stream":
@@ -1527,6 +1581,10 @@ class Handler(SimpleHTTPRequestHandler):
                 if qs.get("curso"):
                     return self.json(canal_curso(cid))
                 return self.json({**JOBS.get(cid, {"activo": False}), **canal_resumen(cid)})
+            if url.path == "/api/feed":
+                if not ID_UC.match(cid):
+                    return self.send_error(400)
+                return self.json(feed(cid))
             if url.path == "/api/channel":
                 tab = qs.get("tab", "videos")
                 if not CHAN.match(cid) or tab not in ("videos", "shorts", "streams"):
@@ -1864,6 +1922,7 @@ class Handler(SimpleHTTPRequestHandler):
             s["noShorts"] = crudo["noShorts"]
         if isinstance(crudo.get("subsSeen"), dict) and len(json.dumps(crudo["subsSeen"])) < 200000:  # lo visto en «Suscripciones»: la web lo guarda aquí para coincidir con la app
             s["subsSeen"] = crudo["subsSeen"]
+        s.update(limpiar_temas(crudo))  # temas de tus suscripciones: solo los que vengan, así una página antigua no los borra
         u = self.me()
         u = u if u and not u.get("anon") else None  # cada cuenta de Google, con sus gustos aparte; la nota de Obsidian es solo la del dueño del equipo
         if not u and self.guest():

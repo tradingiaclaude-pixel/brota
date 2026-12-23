@@ -372,7 +372,7 @@ if (DIC) {
 }
 const setIdioma = l => { try { localStorage.idioma = l; } catch {} location.reload(); };
 const idiomaBox = () => `<section class="wb"><label style="display:block">${({es: "Idioma", en: "Language", fr: "Langue", de: "Sprache", "zh-CN": "语言", "zh-TW": "語言", ja: "言語"})[LANG]}<select class="field" style="max-width:320px;margin-top:8px;display:block" onchange="setIdioma(this.value)" aria-label="Idioma · Language">${Object.entries(IDIOMAS).map(([k, v]) => `<option value="${k}" ${k === LANG ? "selected" : ""}>${v}</option>`).join("")}</select></label></section>`;
-let S = {history: [], liked: [], blocked: [], interests: "", subs: [], later: [], hidden: [], skips: [], knobs: {}, wb: {}, insights: {}, lists: [], shown: [], genes: {}, rev: 0, claude: false, reglas: [], prueba: null, cursos: {}};
+let S = {history: [], liked: [], blocked: [], interests: "", subs: [], later: [], hidden: [], skips: [], knobs: {}, wb: {}, insights: {}, lists: [], shown: [], genes: {}, rev: 0, claude: false, reglas: [], prueba: null, cursos: {}, temas: [], canalTema: {}, temasIgnorados: []};
 const VIDS = {}, $ = id => document.getElementById(id);
 const go = h => location.hash = h;
 const api = (path) => fetch(/^\/api\/(search|channel)\?/.test(path) ? path + "&luego=1" : path).then(r => r.ok ? r.json() : null).then(d => (pideTitulos(d?.videos || d), d)).catch(() => null);
@@ -2522,13 +2522,49 @@ const putSeen = seen => { try { localStorage.subsSeen = JSON.stringify(seen); } 
 let NEWS = {}; // canal → vídeos que aún no has visto en «Suscripciones»
 const CADA_AVISO = 30 * 60e3; // como mucho una comprobación cada 30 minutos, y solo con la app a la vista
 let comprobado = 0, comprobando = false;
+// Con el feed (con fechas): es nuevo lo que sale antes del primer vídeo ya visto; así un directo antiguo que la lista del canal no traía no avisa.
+const nuevosDelFeed = (ids, vistos) => { const i = ids.findIndex(id => vistos.includes(id)); return ids.slice(0, i < 0 ? 5 : Math.min(i, 5)); };
+const SIN_PUBLICAR = 60 * 864e5;
+// Estado de un canal: «fallo» (no se sabe) manda sobre todo, para no decir nunca «Al día» sin haberlo comprobado.
+function estadoCanal(r, nuevos = [], ahora = Date.now()) {
+  const fecha = Date.parse(r?.videos?.[0]?.published);
+  return !r || r.fallo || !fecha ? "fallo" : nuevos.length ? "nuevos" : ahora - fecha > SIN_PUBLICAR ? "sinpublicar" : "aldia";
+}
+// Temas propuestos para las suscripciones a partir de los títulos, sin pedir nada. canales: [{id, titulos}]. Lo movido a mano no se toca.
+function proponerTemas(canales, ignorados = [], canalTema = {}) {
+  const cuenta = canales.map(c => { const n = new Map(); for (const t of c.titulos || []) for (const w of new Set(words(t))) n.set(w, (n.get(w) || 0) + 1); return {id: c.id, n}; });
+  const en = new Map(); for (const c of cuenta) for (const w of c.n.keys()) en.set(w, (en.get(w) || 0) + 1);
+  let validas = [...en.keys()].filter(w => en.get(w) >= 2 && en.get(w) <= canales.length * .3 && !ignorados.includes(w)).sort();
+  const libres = cuenta.filter(c => !canalTema[c.id]?.manual);
+  for (;;) { // cada canal a su palabra con más títulos; los temas de un solo canal o de sobra se quitan y sus canales se reparten otra vez
+    const grupos = new Map();
+    for (const c of libres) { let mejor; for (const w of validas) if (c.n.get(w) > (mejor ? c.n.get(mejor) : 0)) mejor = w; if (mejor) grupos.set(mejor, [...(grupos.get(mejor) || []), c.id]); }
+    const orden = [...grupos].sort((a, b) => b[1].length - a[1].length || (a[0] < b[0] ? -1 : 1));
+    const quedan = orden.filter(g => g[1].length >= 2).slice(0, 8);
+    if (quedan.length === orden.length) return quedan.map(([nombre, ids]) => ({nombre, canales: ids}));
+    // primero se sueltan los de un canal; el tope de 8 solo cuando ya no queda ninguno
+    const solos = new Set(orden.filter(g => g[1].length < 2).map(g => g[0]));
+    validas = solos.size ? validas.filter(w => !solos.has(w)) : quedan.map(g => g[0]).sort();
+  }
+}
+// Los últimos vídeos de un canal para el aviso: el feed (rápido y con fecha) y, si no sirve, la lista de siempre.
+async function ultimosDe(c) {
+  if (/^UC[\w-]{22}$/.test(c.id)) {
+    const r = await api(`/api/feed?id=${c.id}`);
+    if (r && !r.fallo) return Object.assign(r.videos || [], {feed: true});
+  }
+  return api(`/api/channel?id=${encodeURIComponent(c.id)}&n=${VIDEOS_POR_CANAL}`).then(fallo);
+}
 function apuntaNuevos(subs, lists) { // compara lo más nuevo de cada canal con lo ya visto
   const seen = getSeen();
   subs.forEach((c, i) => {
-    const ids = (lists[i] || []).slice(0, 5).map(v => v.id);
+    const feed = lists[i]?.feed, ids = (lists[i] || []).slice(0, feed ? 15 : 5).map(v => v.id);
     if (!ids.length) return;
-    if (!seen[c.id]) seen[c.id] = ids; // la primera vez nada cuenta como nuevo
-    else NEWS[c.id] = ids.filter(id => !seen[c.id].includes(id));
+    if (!seen[c.id]) seen[c.id] = ids.slice(0, 10); // la primera vez nada cuenta como nuevo
+    else { // se une a lo que ya avisaba: la lista del canal no trae los directos y, si los borrase, no quedarían como vistos y volverían a avisar
+      const ahora = feed ? nuevosDelFeed(ids, seen[c.id]) : ids.filter(id => !seen[c.id].includes(id));
+      NEWS[c.id] = [...new Set([...ahora, ...(NEWS[c.id] || []).filter(id => !seen[c.id].includes(id))])];
+    }
   });
   putSeen(seen);
 }
@@ -2537,7 +2573,7 @@ async function checkNew() {
   comprobando = true; comprobado = Date.now();
   try {
     const subs = [...S.subs];
-    apuntaNuevos(subs, await enTandas(subs, CANAL_A_LA_VEZ, c => api(`/api/channel?id=${encodeURIComponent(c.id)}&n=${VIDEOS_POR_CANAL}`).then(fallo)));
+    apuntaNuevos(subs, await enTandas(subs, CANAL_A_LA_VEZ, ultimosDe));
     paintBadge();
   } finally { comprobando = false; }
 }
