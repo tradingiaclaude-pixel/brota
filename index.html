@@ -2643,7 +2643,7 @@ function aStep(d) {
 function aClose() { $("aEl")?.pause(); $("abar")?.remove(); $("aqueue")?.remove(); document.body.classList.remove("listening"); AQ = null; if (navigator.mediaSession) navigator.mediaSession.metadata = null; }
 function listenList(lid) { const l = S.lists.find(x => x.id === lid); if (!l?.items.length) return; l.items.forEach(x => VIDS[x.id] = {...x, ...VIDS[x.id]}); listen(l.items[0].id, l.items.map(x => x.id)); }
 // --- Novedades, como la hoja «Qué hay de nuevo» de Apple: sale una vez por versión y lleva a cada función con un toque ---
-const VERSION = "3.8.2"; // la del pie; herramientas/prueba_version.py la compara con server.VERSION
+const VERSION = "3.8.3"; // la del pie; herramientas/prueba_version.py la compara con server.VERSION
 const NOVEDADES = "3.7"; // la de las funciones que anuncia NOVS: se cambia solo al cambiar NOVS, para no repetir el aviso
 const NOVS = [["leaf", "Un algoritmo sano", "Brota aprende de lo que te gusta y ves casi entero, no de cuánto tiempo pasas. Hace pausas, tiene modo noche y un resumen de tu semana. Se apaga en Ajustes, en «Tu algoritmo».", "#/settings"],
   ["shield", "Menos burbuja", "Un hueco de cada tres del Inicio es de tus suscripciones y listas, y ningún tema te llena la pantalla. Si pasas más tiempo en Brota, deja de cambiar tu algoritmo solo.", "#/settings"],
