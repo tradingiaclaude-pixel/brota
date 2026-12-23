@@ -34,6 +34,14 @@ return {temaDeCanal, filtraCanales, estadoCirculo, textoEstado, ordenCirculos, a
   m.ponEnTema(e, "c", "");
   ok(!("c" in e.canalTema) && m.borraTema(e, "no-existe") === null, "quitar de un tema y borrar uno que no está");
 
+  // La hoja abre un tema aunque haya una suscripción sin id ni nombre, o sin nombre
+  const hoja = {innerHTML: "", querySelector: () => null};
+  new Function("S", "HOJA", "$", "esc", "tr", "temaSub", trozo("function pintaHoja(", "\nfunction guardaTemas") + "\npintaHoja();")(
+    {temas: [{id: "t1", nombre: "Cocina"}], subs: [{id: "UCb", name: "Bea"}, {id: null, name: null}, {id: "UCsin"}, {id: "UCa", name: "Ana"}]},
+    {tema: "t1"}, () => hoja, x => String(x ?? ""), x => x, () => "");
+  const casillas = [...hoja.innerHTML.matchAll(/data-c="([^"]*)"[^>]*><span translate="no">([^<]*)</g)].map(x => x[1] + "=" + x[2]);
+  ok(casillas.join() === "UCa=Ana,UCb=Bea,UCsin=UCsin", "la hoja abre con suscripciones sin nombre; la que no tiene id no sale");
+
   // Estados y prueba 16: feed
   const ahora = Date.parse("2026-12-23"), con = f => ({videos: [{id: "v", published: f}]});
   ok(m.estadoCanal(con("2026-12-01T00:00:00+00:00"), [], ahora) === "aldia", "al día");

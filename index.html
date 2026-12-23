@@ -3002,7 +3002,7 @@ function pintaHoja(foco) {
   const aviso = `<p class="aviso" role="status">${HOJA.aviso}${HOJA.borrado ? `Tema borrado: <b translate="no">${esc(HOJA.borrado.tema.nombre)}</b> ${b("deshacer", "Deshacer", "deshazTema()")}` : ""}</p>`;
   d.innerHTML = `<div class="newsbox">` + (t ? `<h2 id="temasT" translate="no">${esc(t.nombre)}</h2><p class="meta">Marca los canales de este tema.</p>
     <input class="field" id="temaBusca" type="search" placeholder="Buscar canal" aria-label="Buscar canal" oninput="buscaCanal(this.value)">
-    <div class="marcas">${[...S.subs].sort((a, c) => a.name.localeCompare(c.name)).map(c => { const otro = temas.find(x => x.id === temaSub(c.id) && x.id !== t.id);
+    <div class="marcas">${S.subs.filter(c => c.id).map(c => ({id: c.id, name: c.name || c.id})).sort((a, c) => a.name.localeCompare(c.name)).map(c => { const otro = temas.find(x => x.id === temaSub(c.id) && x.id !== t.id);
       return `<label><input type="checkbox" data-c="${esc(c.id)}" onchange="marcaCanal(this)"${temaSub(c.id) === t.id ? " checked" : ""}><span translate="no">${esc(c.name)}</span><small translate="no">${otro ? esc(otro.nombre) : ""}</small></label>`; }).join("")}</div>${aviso}
     ${b("volver", "Volver", "vuelveTemas()", "", "sub")}` : `<h2 id="temasT">Temas</h2>
     <form class="row" onsubmit="event.preventDefault(); creaTema()">${campo("temaNuevo", "", "Nombre del tema nuevo")}<button class="pill">Crear</button></form>${aviso}
@@ -3018,7 +3018,7 @@ function guardaTemas() { // si otra ventana guardó después, se enseña lo suyo
 function creaTema() {
   const nombre = limpiaNombre($("temaNuevo").value), error = errorNombre(nombre, S.temas || []);
   HOJA.aviso = error; HOJA.borrado = null;
-  if (error) return pintaHoja("#temaNuevo");
+  if (error) { $("temas").querySelector(".aviso").textContent = error; return $("temaNuevo").focus(); }
   const id = "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   S.temas = [...(S.temas || []), {id, nombre}]; guardaTemas(); pintaHoja(`[data-k="abre-${id}"]`);
 }
