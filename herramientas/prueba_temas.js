@@ -12,7 +12,7 @@ const m = new Function("api", "seen", "S", "fOn", `var NEWS = {}, comprobando = 
 const VIDEOS_POR_CANAL = 8, CANAL_A_LA_VEZ = 8, CADA_AVISO = 0, document = {hidden: false}, location = {hash: ""}, paintBadge = () => {};
 const localStorage = {}, getSeen = () => seen, putSeen = () => {}, enTandas = (l, n, f) => Promise.all(l.map(f));
 ${codigo}
-return {estadoCirculo, textoEstado, ordenCirculos, aroDe, abreAro, fechaDe, FECHAS, words, nuevosDelFeed, estadoCanal, proponerTemas, ultimosDe, checkNew, apuntaNuevos, markSubsSeen, news: () => NEWS};`)(api, seen, S, () => youtube);
+return {temaDeCanal, filtraCanales, estadoCirculo, textoEstado, ordenCirculos, aroDe, abreAro, fechaDe, FECHAS, words, nuevosDelFeed, estadoCanal, proponerTemas, ultimosDe, checkNew, apuntaNuevos, markSubsSeen, news: () => NEWS};`)(api, seen, S, () => youtube);
 
 (async () => {
   // Prueba 14: funciones puras
@@ -45,6 +45,14 @@ return {estadoCirculo, textoEstado, ordenCirculos, aroDe, abreAro, fechaDe, FECH
   ok(m.textoEstado("nuevos", 1) === "1 vídeo nuevo" && m.textoEstado("nuevos", 3) === "3 vídeos nuevos" && m.textoEstado("aldia") === "Al día" && m.textoEstado("") === "", "textos de las etiquetas");
   const temaDe = {a: "cocina", c: "arte"}, orden = m.ordenCirculos([{id: "d", name: "D"}, {id: "a", name: "A"}, {id: "b", name: "B"}, {id: "c", name: "C"}], id => id === "b", id => temaDe[id] || "");
   ok(orden.map(c => c.id).join("") === "bcad", "primero los nuevos, luego por tema (sin tema al final) y nombre");
+
+  // Filtros por tema y por estado (PR 4)
+  const temas = [{id: "t1", nombre: "Cocina"}], canalTema = {a: {tema: "t1"}, b: {tema: "borrado"}};
+  const de = id => m.temaDeCanal(id, temas, canalTema), estados = {a: "nuevos", b: "fallo", c: "aldia"};
+  const ids = f => m.filtraCanales([{id: "a"}, {id: "b"}, {id: "c"}], f, de, id => estados[id]).map(c => c.id).join("");
+  ok(de("a") === "t1" && de("b") === "-" && de("c") === "-" && m.temaDeCanal("a", [], undefined) === "-", "un canal está en un solo tema; sin tema o con uno borrado, en «Sin tema»");
+  ok(ids({tema: "", estado: ""}) === "abc" && ids({tema: "t1", estado: ""}) === "a" && ids({tema: "-", estado: ""}) === "bc", "filtro por tema y «Sin tema»");
+  ok(ids({tema: "", estado: "aldia"}) === "c" && ids({tema: "-", estado: "fallo"}) === "b" && ids({tema: "t1", estado: "fallo"}) === "", "filtro por estado, solo y con tema; un canal fallido no sale como al día");
 
   // Aviso de vídeos nuevos: feed primero y la lista de siempre de reserva
   const id = "UC" + "a".repeat(22), vids = (...l) => l.map(x => ({id: x}));
