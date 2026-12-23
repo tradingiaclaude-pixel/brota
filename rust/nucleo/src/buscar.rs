@@ -8,21 +8,33 @@ use crate::web::*;
 use serde_json::{json, Value};
 
 /// yt-dlp: por relevancia o, con `sort=date`, lo subido esta semana (si hay poco, este mes).
-fn youtube(e: &Estado, q: &str, n: i64, sort: &str, hl: &str, ahora_ms: i64) -> Value {
-    con_cache(e, &json!(["s", q, n, sort, hl]).to_string(), ahora_ms, || {
+/// Con `despues`, la lista sale ya en ingles y los titulos traducidos se piden detras.
+fn youtube(e: &Estado, q: &str, n: i64, sort: &str, hl: &str, despues: bool, ahora_ms: i64) -> Value {
+    let clave = if despues { json!(["s", q, n, sort, hl, true]) } else { json!(["s", q, n, sort, hl]) }.to_string();
+    let lengua = if despues { "en" } else { hl };
+    let mut usados: Option<Vec<String>> = None; // los argumentos de la lista que se ha dado, para pedir sus titulos
+    let mut v = con_cache(e, &clave, ahora_ms, || {
         if sort == "date" {
             for sp in ["EgIIAw%3D%3D", "EgIIBA%3D%3D"] {
                 let url = format!("https://www.youtube.com/results?search_query={}&sp={sp}", quote(q));
-                let d = jlista(e, hl, &[url, txt("--flat-playlist"), txt("-J"), txt("-I"), format!("1:{n}")]);
+                let args = [url, txt("--flat-playlist"), txt("-J"), txt("-I"), format!("1:{n}")];
+                let d = jlista(e, lengua, &args);
                 let l = plano(d.get("entries"));
                 if l.len() as i64 >= n.min(8) {
+                    usados = Some(args.to_vec());
                     return Value::Array(l);
                 }
             }
         }
-        let d = jlista(e, hl, &[format!("ytsearch{n}:{q}"), txt("--flat-playlist"), txt("-J")]);
+        let args = [format!("ytsearch{n}:{q}"), txt("--flat-playlist"), txt("-J")];
+        let d = jlista(e, lengua, &args);
+        usados = Some(args.to_vec());
         Value::Array(plano(d.get("entries"))) // y si no, por relevancia: nunca una pagina vacia
-    })
+    });
+    if let Some(args) = usados.filter(|_| despues) {
+        crate::titulos::despues(e, hl, &clave, &mut v, args);
+    }
+    v
 }
 
 fn leer_json(e: &Estado, url: &str) -> Option<Value> {
@@ -104,7 +116,7 @@ fn peertube(e: &Estado, q: &str, n: i64, sort: &str, ahora_ms: i64) -> Value {
 }
 
 /// «6:21», «01:02:03» o «381.5» → segundos. `Err` = el numero no cabe (en Python se cae la fuente entera).
-fn segundos(t: Option<&Value>) -> Result<Value, ()> {
+pub(crate) fn segundos(t: Option<&Value>) -> Result<Value, ()> {
     if !verdad(t) {
         return Ok(Value::Null);
     }
@@ -187,12 +199,17 @@ fn archivo(e: &Estado, q: &str, n: i64, ahora_ms: i64) -> Value {
 /// Busca en las fuentes encendidas a la vez y las mezcla repartidas por la lista: con YouTube encendido, las otras ponen
 /// una de cada cuatro o cinco; sin YouTube, se reparten la lista entera.
 pub fn en_fuentes(e: &Estado, q: &str, n: i64, sort: &str, fuentes: &[&str], hl: &str, ahora_ms: i64) -> Value {
+    mezclar(e, q, n, sort, fuentes, hl, false, ahora_ms)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn mezclar(e: &Estado, q: &str, n: i64, sort: &str, fuentes: &[&str], hl: &str, despues: bool, ahora_ms: i64) -> Value {
     let mut fs: Vec<&str> = ["yt", "pt", "ia"].into_iter().filter(|f| fuentes.contains(f)).collect();
     if fs.is_empty() {
         fs.push("yt");
     }
     if fs == ["yt"] {
-        return youtube(e, q, n, sort, hl, ahora_ms);
+        return youtube(e, q, n, sort, hl, despues, ahora_ms);
     }
     let con_yt = fs.contains(&"yt");
     let cuota = |f: &str| match f {
@@ -206,7 +223,7 @@ pub fn en_fuentes(e: &Estado, q: &str, n: i64, sort: &str, fuentes: &[&str], hl:
             .map(|&f| {
                 let m = cuota(f);
                 s.spawn(move || match f {
-                    "yt" => youtube(e, q, m, sort, hl, ahora_ms),
+                    "yt" => youtube(e, q, m, sort, hl, despues, ahora_ms),
                     "pt" => peertube(e, q, m, sort, ahora_ms),
                     _ => archivo(e, q, m, ahora_ms),
                 })
@@ -248,5 +265,7 @@ pub(crate) fn r_search(e: &Estado, p: &Peticion, ahora_ms: i64) -> Result<Respue
     };
     let fuentes: Vec<&str> = valor("f").unwrap_or("yt").split(',').collect();
     let q = recortar(valor("q").unwrap_or(""), 200);
-    Ok(json_con(200, &en_fuentes(e, &q, n.min(50), valor("sort").unwrap_or(""), &fuentes, idioma_de(p), ahora_ms), None))
+    let hl = idioma_de(p);
+    let despues = valor("luego").is_some() && !matches!(hl, "es" | "en");
+    Ok(json_con(200, &mezclar(e, &q, n.min(50), valor("sort").unwrap_or(""), &fuentes, hl, despues, ahora_ms), None))
 }

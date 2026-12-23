@@ -237,8 +237,8 @@ pub fn con_cache(e: &Estado, clave: &str, ahora_ms: i64, f: impl FnOnce() -> Val
         }
     }
     let v = f();
-    let titulo_vacio = v.as_object().is_some_and(|o| o.contains_key("title") && !verdad(o.get("title")));
-    if verdad(Some(&v)) && !titulo_vacio {
+    let mal = v.as_object().is_some_and(|o| (o.contains_key("title") && !verdad(o.get("title"))) || verdad(o.get("fallo")) || verdad(o.get("cortado")));
+    if verdad(Some(&v)) && !mal {
         let mut c = e.cache.lock().unwrap_or_else(|x| x.into_inner());
         if c.len() > 2000 {
             c.clear(); // no crece sin fin
@@ -271,19 +271,26 @@ pub(crate) fn idioma_de(p: &Peticion) -> &'static str {
 /// peticion. En los demas yt-dlp lee mal las cifras: la lista y las cifras se piden en ingles y de una segunda peticion,
 /// en el idioma, solo se cogen los titulos.
 pub fn lista_en<E>(hl: &str, pide: impl Fn(&str) -> Result<Value, E>) -> Result<Value, E> {
+    lista_con(hl, pide, |_, _| {})
+}
+
+/// `lista_en` que ademas completa los titulos que falten (ver `titulos::originales`).
+fn lista_con<E>(hl: &str, pide: impl Fn(&str) -> Result<Value, E>, completar: impl FnOnce(&mut std::collections::HashMap<String, Value>, &[String])) -> Result<Value, E> {
     if hl == "es" || hl == "en" {
         return pide(hl);
     }
     let mut d = pide("en")?;
     if d.get("entries").and_then(Value::as_array).is_some_and(|a| !a.is_empty()) {
         let traducida = pide(hl).unwrap_or(Value::Null);
-        let titulos: std::collections::HashMap<&str, &Value> = traducida
+        let mut titulos: std::collections::HashMap<String, Value> = traducida
             .get("entries")
             .and_then(Value::as_array)
             .into_iter()
             .flatten()
-            .filter_map(|x| Some((x.get("id")?.as_str()?, x.get("title").filter(|t| verdad(Some(t)))?)))
+            .filter_map(|x| Some((x.get("id")?.as_str()?.to_string(), x.get("title").filter(|t| verdad(Some(t)))?.clone())))
             .collect();
+        let ids: Vec<String> = d.get("entries").and_then(Value::as_array).into_iter().flatten().filter_map(|x| Some(x.get("id")?.as_str()?.to_string())).collect();
+        completar(&mut titulos, &ids);
         for x in d.get_mut("entries").and_then(Value::as_array_mut).into_iter().flatten() {
             if let Some(t) = x.get("id").and_then(Value::as_str).and_then(|i| titulos.get(i)) {
                 x["title"] = (*t).clone();
@@ -295,12 +302,12 @@ pub fn lista_en<E>(hl: &str, pide: impl Fn(&str) -> Result<Value, E>) -> Result<
 
 /// `lista_en` con el yt-dlp del servidor.
 pub(crate) fn jlista(e: &Estado, hl: &str, args: &[String]) -> Value {
-    lista_en(hl, |l| {
+    let pide = |l: &str| {
         let mut a = args.to_vec();
         a.extend([txt("--extractor-args"), format!("youtube:lang={l}")]);
         Ok::<_, ()>(jget(e, &a))
-    })
-    .unwrap_or_default()
+    };
+    lista_con(hl, pide, |titulos, ids| crate::titulos::originales(e, hl, titulos, ids)).unwrap_or_default()
 }
 
 /// yt-dlp en JSON; lo que llega vacio es `{}` y no rompe nada (`jget`).

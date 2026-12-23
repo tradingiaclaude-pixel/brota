@@ -92,16 +92,25 @@ const ESPERA_REINTENTO: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// La ficha de un canal de YouTube con sus videos (`channel` de `server.py`).
 pub fn canal_yt(e: &Estado, cid: &str, tab: &str, n: i64, hl: &str, ahora_ms: i64) -> Value {
-    let clave = format!("c\u{1}{cid}\u{1}{tab}\u{1}{n}\u{1}{hl}");
+    canal_con(e, cid, tab, n, hl, false, ahora_ms)
+}
+
+/// Con `despues`, el canal sale ya en ingles y los titulos traducidos se piden detras.
+#[allow(clippy::too_many_arguments)]
+fn canal_con(e: &Estado, cid: &str, tab: &str, n: i64, hl: &str, despues: bool, ahora_ms: i64) -> Value {
+    let clave = format!("c\u{1}{cid}\u{1}{tab}\u{1}{n}\u{1}{hl}{}", if despues { "\u{1}luego" } else { "" });
+    let lengua = if despues { "en" } else { hl };
+    let mut usados: Option<Vec<String>> = None;
     let fallo = std::cell::Cell::new(false);
-    let r = con_cache(e, &clave, ahora_ms, || {
+    let mut r = con_cache(e, &clave, ahora_ms, || {
         let ruta = if cid.starts_with("UC") { format!("channel/{cid}") } else { cid.to_string() };
         let args = [format!("https://www.youtube.com/{ruta}/{tab}"), txt("--flat-playlist"), txt("-J"), txt("-I"), format!("1:{n}")];
         let sin_videos = |d: &Value| !d.get("entries").and_then(Value::as_array).is_some_and(|a| !a.is_empty());
-        let mut d = jlista(e, hl, &args);
+        usados = Some(args.to_vec());
+        let mut d = jlista(e, lengua, &args);
         if sin_videos(&d) {
             std::thread::sleep(ESPERA_REINTENTO); // un solo reintento, como `channel` de `server.py`
-            d = jlista(e, hl, &args);
+            d = jlista(e, lengua, &args);
         }
         fallo.set(sin_videos(&d)); // vacio: no se queda en la memoria
         let mut miniaturas: HashMap<String, String> = HashMap::new();
@@ -134,6 +143,9 @@ pub fn canal_yt(e: &Estado, cid: &str, tab: &str, n: i64, hl: &str, ahora_ms: i6
     });
     if fallo.get() {
         e.cache.lock().unwrap_or_else(|x| x.into_inner()).remove(&clave);
+    }
+    if let Some(args) = usados.filter(|_| despues) {
+        crate::titulos::despues(e, hl, &clave, &mut r, args);
     }
     r
 }
@@ -663,7 +675,9 @@ pub(crate) fn r_channel(e: &Estado, p: &Peticion, ahora_ms: i64) -> Result<Respu
         None => 30,
         Some(s) => s.trim().parse().map_err(|_| Error::Aviso(format!("invalid literal for int() with base 10: '{s}'")))?,
     };
-    let d = canal_yt(e, cid, tab, n.min(60), idioma_de(p), ahora_ms);
+    let hl = idioma_de(p);
+    let despues = q.contains_key("luego") && !matches!(hl, "es" | "en");
+    let d = canal_con(e, cid, tab, n.min(60), hl, despues, ahora_ms);
     if !verdad(d.get("name")) && !verdad(d.get("videos")) && cid.starts_with("UC") && canal_no_existe(e, cid, ahora_ms) {
         return Ok(vacio(404)); // solo con el 404 de YouTube: sin conexion no se dice que el canal ya no existe
     }

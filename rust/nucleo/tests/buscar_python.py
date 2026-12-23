@@ -1,7 +1,8 @@
 # Lado Python de `tests/buscar.rs` y `tests/video.rs`: levanta el servidor de verdad (server.py) en este ordenador, con una carpeta de datos
 # temporal, y le hace las mismas peticiones que la prueba hace a Rust. Nada sale a internet: yt-dlp y las otras dos
-# fuentes contestan lo que dice cada caso. Uso: buscar_python.py <server.py> <casos.json> <salida.json>
-import hashlib, http.client, importlib.util, io, json, os, socket, sys, tempfile, threading
+# fuentes contestan lo que dice cada caso. Con "pasos" (tests/rutas.rs), cada caso hace varias peticiones distintas sin
+# vaciar la memoria entre ellas. Uso: buscar_python.py <server.py> <casos.json> <salida.json>
+import hashlib, http.client, importlib.util, io, json, os, socket, sys, tempfile, threading, time
 from functools import partial
 
 ruta_servidor, ruta_casos, ruta_salida = sys.argv[1:4]
@@ -22,6 +23,8 @@ def responde(tabla, texto):
 
 def ytdlp(*args):
     llamadas.append(["yt", list(args)])
+    if caso.get("lento") and caso["lento"] in " ".join(args):  # el titulo traducido tarda: la lista sale antes
+        time.sleep(0.5)
     return responde(caso["yt"], " ".join(args)) or ""
 
 
@@ -62,6 +65,25 @@ server.ytdlp, server.urlopen, socket.getaddrinfo = ytdlp, urlopen, getaddrinfo
 srv = server.ThreadingHTTPServer(("127.0.0.1", 0), partial(server.Handler, directory=server.BASE))
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 
+def pasos(c):
+    llamadas.clear()
+    respuestas = []
+    for p in c["pasos"]:
+        limite = time.time() + 20
+        while p.get("espera") and None in list(server.TITULOS.values()) and time.time() < limite:
+            time.sleep(0.02)
+        con = http.client.HTTPConnection("127.0.0.1", srv.server_address[1], timeout=30)
+        con.request(p.get("metodo", "GET"), p["ruta"], body=p.get("cuerpo"), headers=p.get("cabeceras", {}))
+        r = con.getresponse()
+        bruto = r.read()
+        cabeceras = {k: r.getheader(k) for k in ("Content-Type", "Content-Disposition")}
+        con.close()
+        respuestas.append({"codigo": r.status, "cuerpo": bruto.decode("utf-8", "replace"), "cabeceras": cabeceras,
+                           "registro": sorted(n for n in os.listdir(casa) if n.startswith("brota.log"))})
+    time.sleep(0.8 if c.get("lento") else 0)
+    return {"pasos": respuestas, "llamadas": list(llamadas)}
+
+
 with open(ruta_casos, encoding="utf-8") as f:
     casos = json.load(f)
 salida = []
@@ -70,8 +92,19 @@ for c in casos:
     caso.update(c)
     server.CACHE.clear()
     server.GUEST_HITS.clear()
+    server.TITULOS.clear()
     with open(os.path.join(casa, "config.json"), "w", encoding="utf-8") as f:
         json.dump({"web": c["invitado"]}, f)
+    for nombre in ("brota.log", "brota.log.1"):
+        ruta = os.path.join(casa, nombre)
+        if os.path.exists(ruta):
+            os.remove(ruta)
+        if nombre in c.get("registro", {}):
+            with open(ruta, "w", encoding="utf-8", newline="") as f:
+                f.write(c["registro"][nombre])
+    if "pasos" in c:
+        salida.append(pasos(c))
+        continue
     respuestas = []
     for _ in range(c["veces"]):
         llamadas.clear()
