@@ -549,6 +549,22 @@ def idioma_yt(x):  # solo esos; lo demás (o nada), español
     return x if x in IDIOMAS_YT else "es"
 
 
+def titulos_originales(hl, titulos, vids):
+    """En japonés y chino la búsqueda no devuelve los mismos vídeos que en inglés, y al que faltaba se le quedaba el título en
+    inglés aunque fuese de un canal japonés. Se pide su título original a oEmbed (uno detrás de otro, 12 como mucho por lista)
+    y solo se usa si está escrito en el idioma de la app."""
+    if hl not in ("ja", "zh-CN", "zh-TW"):
+        return
+    for i in [v["id"] for v in vids if VID.match(v.get("id") or "") and not titulos.get(v["id"])][:12]:
+        try:
+            t = leer_json(f"https://www.youtube.com/oembed?format=json&url=https://www.youtube.com/watch?v={i}", timeout=4).get("title") or ""
+        except Exception:  # un vídeo privado o sin red: se queda como estaba
+            continue
+        kana = re.search("[\u3040-\u30ff]", t)
+        if kana if hl == "ja" else not kana and re.search("[\u4e00-\u9fff]", t):
+            titulos[i] = t
+
+
 def lista(hl, *args):
     """Pide a YouTube una lista con los títulos en el idioma de la app. En español e inglés basta una petición. En los demás,
     yt-dlp lee mal las cifras («1,6 Mio.» sale 16 en alemán y en chino o japonés se pierden): la lista y las cifras se piden
@@ -560,6 +576,7 @@ def lista(hl, *args):
     d = pide("en")
     if d.get("entries"):
         titulos = {e.get("id"): e.get("title") for e in pide(hl).get("entries") or []}
+        titulos_originales(hl, titulos, d["entries"])
         for e in d["entries"]:
             e["title"] = titulos.get(e.get("id")) or e.get("title")  # el que no venga se queda como estaba
     return d
@@ -585,6 +602,7 @@ def titulos_despues(hl, vids, args):
             with TRADUCIENDO:
                 d = jget(*args, "--extractor-args", f"youtube:lang={hl}")
             titulos = {e.get("id"): e.get("title") for e in d.get("entries") or []}
+            titulos_originales(hl, titulos, vids)
         except Exception:
             registrar("pedir los titulos traducidos")
         finally:

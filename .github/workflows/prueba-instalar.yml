@@ -11,8 +11,6 @@ jobs:
   instalar:
     runs-on: windows-latest
     timeout-minutes: 25
-    env:
-      ANTERIOR: v3.8.2
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -32,7 +30,11 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download "$ANTERIOR" --repo "$GITHUB_REPOSITORY" --pattern Brota.exe --dir anterior
+        run: |  # la última publicada (ni borradores ni pruebas): así no hay que tocar este archivo en cada versión
+          ANTERIOR=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName)
+          test -n "$ANTERIOR"
+          echo "ANTERIOR=$ANTERIOR" >> "$GITHUB_ENV"
+          gh release download "$ANTERIOR" --repo "$GITHUB_REPOSITORY" --pattern Brota.exe --dir anterior
       - name: Instalar, actualizar y desinstalar
         shell: pwsh
         run: |
@@ -60,11 +62,12 @@ jobs:
           function Instalar($origen, $version, $como) {
             Write-Host "== $como ($version)"
             Start-Process $origen
-            Esperar { (Invoke-RestMethod "$url/api/config").version -eq $version } "Brota $version arranca y responde"
+            # la huella además del número: si la publicada y la candidata dicen la misma versión, el Brota viejo ya respondería
+            Esperar { (Get-FileHash $exe).Hash -eq (Get-FileHash $origen).Hash -and (Invoke-RestMethod "$url/api/config").version -eq $version } "Brota $version arranca y responde"
             Comprobar ((Get-FileHash $exe).Hash -eq (Get-FileHash $origen).Hash) "el programa instalado es exactamente el de $version"
             Comprobar ((Get-ItemProperty $clave).DisplayVersion -eq $version) "«Aplicaciones instaladas» dice $version"
             foreach ($a in $accesos) { Comprobar (Test-Path $a) "acceso directo $a" }
-            Comprobar ((Invoke-WebRequest "$url/" -UseBasicParsing).Content.Contains("const VERSION = `"$(if ($version -eq $vieja) { '3.7' } else { $version })`"")) "la página servida es la de $version"
+            Comprobar ((Invoke-WebRequest "$url/" -UseBasicParsing).Content.Contains("const VERSION = `"$version`"")) "la página servida es la de $version"
           }
           function Desinstalar {
             Write-Host "== Desinstalar"
