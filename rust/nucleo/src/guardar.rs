@@ -140,6 +140,26 @@ pub fn recortar(cuerpo: &Value) -> Result<Map<String, Value>> {
     if let Some(v) = c.get("subsSeen").filter(|v| v.is_object() && largo_ascii(v) < 200_000) {
         pon("subsSeen", v.clone());
     }
+    // Temas de las suscripciones (`limpiar_temas`): solo los que vengan y con su forma.
+    let corto = |t: &str, n: usize| t.chars().take(n).collect::<String>();
+    if let Some(a) = c.get("temas").and_then(Value::as_array) {
+        let temas: Vec<Value> = a.iter().filter_map(|t| {
+            let (id, nombre) = (t.get("id")?.as_str()?, t.get("nombre")?.as_str()?);
+            (!id.is_empty() && !nombre.trim().is_empty()).then(|| json!({"id": corto(id, 40), "nombre": corto(nombre, 60)}))
+        }).take(20).collect();
+        pon("temas", Value::Array(temas));
+    }
+    if let Some(o) = c.get("canalTema").and_then(Value::as_object) {
+        let canales: Map<String, Value> = o.iter().filter(|(k, _)| k.chars().count() <= 100).filter_map(|(k, v)| {
+            let tema = v.get("tema")?.as_str()?;
+            Some((k.clone(), json!({"tema": corto(tema, 40), "manual": v.get("manual") == Some(&Value::Bool(true))})))
+        }).take(SUBS_MAX).collect();
+        pon("canalTema", Value::Object(canales));
+    }
+    if let Some(a) = c.get("temasIgnorados").and_then(Value::as_array) {
+        let textos: Vec<&str> = a.iter().filter_map(Value::as_str).collect();
+        pon("temasIgnorados", json!(textos.iter().skip(textos.len().saturating_sub(200)).map(|t| corto(t, 60)).collect::<Vec<_>>()));
+    }
     Ok(s)
 }
 
@@ -259,5 +279,20 @@ mod pruebas {
         for (f, t) in [(1.0, "1.0"), (-0.0, "-0.0"), (0.1, "0.1"), (1e-4, "0.0001"), (1.5e-5, "1.5e-05"), (1e-7, "1e-07"), (1e15, "1000000000000000.0"), (1e16, "1e+16"), (-2.5e100, "-2.5e+100")] {
             assert_eq!(decimal_py(f), t);
         }
+    }
+}
+
+#[cfg(test)]
+mod temas {
+    use super::*;
+
+    #[test]
+    fn los_temas_se_conservan_y_solo_si_vienen() {
+        let s = recortar(&json!({"temas": [{"id": "t", "nombre": "Cocina"}, {"id": 1}], "canalTema": {"UCx": {"tema": "t", "manual": true}, "b": 3}, "temasIgnorados": ["directo", 5]})).unwrap();
+        assert_eq!(s["temas"], json!([{"id": "t", "nombre": "Cocina"}]));
+        assert_eq!(s["canalTema"], json!({"UCx": {"tema": "t", "manual": true}}));
+        assert_eq!(s["temasIgnorados"], json!(["directo"]));
+        let s = recortar(&json!({"temas": "x"})).unwrap();
+        assert!(!s.contains_key("temas") && !s.contains_key("canalTema") && !s.contains_key("temasIgnorados"));
     }
 }

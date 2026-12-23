@@ -2,7 +2,7 @@
 name: Prueba del botón de actualizar
 on:
   pull_request:
-    paths: ["server.py", "requirements-ytdlp.txt", "herramientas/prueba_actualizar.py", "herramientas/prueba_rutas.py", "herramientas/prueba_conservar_claves.py", "herramientas/prueba_registro.py", "app.py", "index.html", "herramientas/prueba_algoritmo.js", ".github/workflows/prueba-actualizar.yml"]
+    paths: ["server.py", "requirements-ytdlp.txt", "herramientas/prueba_actualizar.py", "herramientas/prueba_rutas.py", "herramientas/prueba_conservar_claves.py", "herramientas/prueba_registro.py", "app.py", "index.html", "herramientas/prueba_algoritmo.js", "herramientas/prueba_temas.js", "herramientas/prueba_temas.py", ".github/workflows/prueba-actualizar.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -26,6 +26,12 @@ jobs:
         env:
           PYTHONUTF8: "1"
         run: python herramientas/prueba_conservar_claves.py
+      - name: Temas de las suscripciones y feed con fechas
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          python herramientas/prueba_temas.py
+          node herramientas/prueba_temas.js
       - name: El registro de errores no guarda direcciones ni rutas
         env:
           PYTHONUTF8: "1"

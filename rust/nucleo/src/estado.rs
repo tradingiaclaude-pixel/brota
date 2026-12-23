@@ -11,7 +11,7 @@ fn sha256_hex(b: &[u8]) -> String {
 
 /// Los valores de fabrica de `EMPTY`.
 pub fn vacio() -> Map<String, Value> {
-    let v = json!({"history": [], "liked": [], "blocked": [], "interests": "", "subs": [], "later": [], "hidden": [], "skips": [], "knobs": {}, "wb": {}, "insights": {}, "lists": [], "shown": [], "genes": {}, "rev": 0, "claude": false, "reglas": [], "prueba": null, "cursos": {}, "fed": []});
+    let v = json!({"history": [], "liked": [], "blocked": [], "interests": "", "subs": [], "later": [], "hidden": [], "skips": [], "knobs": {}, "wb": {}, "insights": {}, "lists": [], "shown": [], "genes": {}, "rev": 0, "claude": false, "reglas": [], "prueba": null, "cursos": {}, "fed": [], "temas": [], "canalTema": {}, "temasIgnorados": []});
     match v { Value::Object(m) => m, _ => unreachable!() }
 }
 
