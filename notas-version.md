@@ -1,12 +1,16 @@
 ## Qué trae la @VERSION@
 
-- **Algoritmo nuevo, a prueba en tu dispositivo.** Brota guarda ahora los últimos 150 Inicios (antes 30) y prueba un algoritmo nuevo con tus propias elecciones. Solo sustituye al de siempre si acierta más; si no, todo sigue igual.
-- **La pantalla no se para mientras aprende.** El cálculo va por detrás. Si borras tus datos o apagas el aprendizaje a medias, ese cálculo se descarta.
-- **El límite diario empieza de cero a medianoche de tu hora**, no a la 1:00 o las 2:00.
-- **Número de suscriptores** en la página de cada canal.
-- **Vídeos:** el componente que los trae (yt-dlp) se actualiza a la versión 2026.12.12.
-- Si también pruebas la beta en Rust, guardar en la 3.8 ya no borra los datos que solo usa la beta.
+Arreglos pequeños. La aplicación se ve igual que la 3.8.2.
+
+- **Títulos y Explorar en el idioma de la app.** Antes podían salir en inglés los títulos de canales en tu idioma, y Explorar buscaba siempre en español. En francés, alemán, chino y japonés el título traducido llega un momento después.
+- **Suscripciones y avisos miran todos tus canales** (antes, 20 y 30), de 8 en 8.
+- **Si un canal no carga, Brota lo reintenta y te lo dice**, en vez de dejarlo vacío durante diez minutos.
+- **Lo que marcas como visto en Suscripciones ya no se pierde**, y la web y la app coinciden.
+- **«Ocultar Shorts»** vale lo mismo en la web y en la app.
+- **Más textos traducidos** en los 7 idiomas.
+- **La versión se ve bien** en el pie de la app y en «Aplicaciones instaladas».
+- **Registro de errores solo en tu equipo** (`brota.log`): no se envía a ningún sitio y no guarda direcciones ni rutas.
 
 **Android:** si usas Brota en Android desde antes de la 3.8.0, sigue el aviso de reinstalar que te sale: antes de desinstalar, guarda tus datos con «Descargar todos mis datos».
 
-*New: a new recommendation algorithm on trial on your own device (it only replaces the old one if it does better), no more screen freezes while it learns, daily limit resets at local midnight, subscriber counts, yt-dlp 2026.12.12, and saving no longer drops data written by the Rust beta.*
+*Small fixes, same look: titles and Explore in the app language, subscriptions check all your channels, failed channels are retried and reported, watched marks are no longer lost, more translated texts, correct version number, and a local error log that never leaves your computer.*
