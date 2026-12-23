@@ -197,6 +197,52 @@ fn sin_html(s: &str) -> String {
     o.trim().to_string()
 }
 
+const EXT_VIDEO: [&str; 22] = ["mp4", "m4v", "mov", "avi", "mkv", "mpg", "mpeg", "mpe", "ogv", "ogm", "webm", "wmv", "flv", "3gp", "m2ts", "mts", "ts", "vob", "asf", "rm", "rmvb", "divx"];
+/// De mas a menos fiable en un navegador.
+const MP4_IA: [&str; 6] = ["h.264", "h.264 IA", "h.264 HD", "MPEG4", "HiRes MPEG4", "512Kb MPEG4"];
+
+/// El nombre sin la extension, si es de video.
+fn sin_extension(n: &str) -> Option<&str> {
+    let (base, ext) = n.rsplit_once('.')?;
+    EXT_VIDEO.contains(&ext.to_ascii_lowercase().as_str()).then_some(base)
+}
+
+/// Sin extension ni colas de version (`_512kb`, `.ia`, `_h264`, `_edit`).
+fn raiz(n: &str) -> &str {
+    let mut n = sin_extension(n).unwrap_or(n);
+    while let Some(i) = n.rfind(['.', '_']) {
+        let cola = n[i + 1..].to_ascii_lowercase();
+        let kb = cola.strip_suffix("kb").is_some_and(|c| !c.is_empty() && c.chars().all(|c| c.is_numeric()));
+        if !kb && !["edit", "h264", "ia"].contains(&cola.as_str()) {
+            break;
+        }
+        n = &n[..i];
+    }
+    n
+}
+
+/// El mp4 de un item de Internet Archive que tiene un solo video: (direccion, segundos). Con varios videos, o sin mp4,
+/// nada: se queda el reproductor de Internet Archive. `None` = un numero que no cabe (la ficha entera falla, como en Python).
+fn mp4_unico(ident: &str, files: &[Value]) -> Option<Option<(String, Value)>> {
+    let vs: std::collections::BTreeMap<&str, &Value> = files.iter().filter_map(|f| Some((f.get("name")?.as_str()?, f))).filter(|(n, _)| sin_extension(n).is_some()).collect();
+    let original = |n: &str| vs[n].get("original").and_then(Value::as_str).and_then(|o| vs.get_key_value(o)).map(|(k, _)| *k);
+    if vs.keys().map(|n| raiz(original(n).unwrap_or(n))).collect::<std::collections::HashSet<_>>().len() != 1 {
+        return Some(None);
+    }
+    let privado = |v: Option<&Value>| v.is_some_and(|v| v.as_str() == Some("true") || v.as_bool() == Some(true) || v.as_f64() == Some(1.0));
+    let imprimible = |c: char| c == ' ' || !(c.is_control() || c.is_whitespace() || matches!(c, '\u{ad}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2064}' | '\u{feff}'));
+    let orden = |n: &str| MP4_IA.iter().position(|m| vs[n].get("format").and_then(Value::as_str) == Some(m)).unwrap_or(MP4_IA.len());
+    let mejor = vs
+        .iter()
+        .map(|(n, f)| (*n, *f))
+        .filter(|(n, f)| n.to_lowercase().ends_with(".mp4") && !privado(f.get("private")) && !n.split('/').any(|t| matches!(t, "" | "." | "..")) && !n.contains('\\') && n.chars().all(imprimible))
+        .map(|(n, _)| n)
+        .min_by_key(|n| (orden(n), *n));
+    let Some(n) = mejor else { return Some(None) };
+    let duracion = crate::buscar::segundos(vs[n].get("length")).ok()?;
+    Some(Some((format!("https://archive.org/download/{}/{}", quote(ident).replace('/', "%2F"), quote(n)), duracion)))
+}
+
 fn de_archivo(e: &Estado, xid: &str, id: &str) -> Option<Value> {
     let todo = leer_json(e, &format!("https://archive.org/metadata/{}", quote(id)))?;
     if !todo.is_object() {
@@ -207,12 +253,22 @@ fn de_archivo(e: &Estado, xid: &str, id: &str) -> Option<Value> {
     let o_si_no = |a: String, b: &str| if a.is_empty() { b.to_string() } else { a };
     let fecha: String = en_texto(d.get("date")).chars().filter(char::is_ascii_digit).take(8).collect();
     let temas: Vec<String> = en_texto(d.get("subject")).replace(';', ",").split(',').filter(|t| !t.trim().is_empty()).take(8).map(str::to_string).collect();
-    Some(json!({
+    let mut ficha = serde_json::Map::new();
+    // para el <video> de Brota, que si cuenta el tiempo
+    if let Some((url, duracion)) = mp4_unico(id, todo.get("files").and_then(Value::as_array).map_or(&[][..], Vec::as_slice))? {
+        ficha.insert("mp4".into(), json!(url));
+        if verdad(Some(&duracion)) {
+            ficha.insert("duration".into(), duracion);
+        }
+    }
+    let resto = json!({
         "id": xid, "title": o_si_no(en_texto(d.get("title")), id), "description": sin_html(&en_texto(d.get("description"))),
         "channel": o_si_no(en_texto(d.get("creator")), "Internet Archive"), "upload_date": fecha, "tags": temas,
         "licencia": en_texto(d.get("licenseurl")),
         "url": format!("https://archive.org/details/{id}"), "embed": format!("https://archive.org/embed/{id}"),
-    }))
+    });
+    ficha.extend(resto.as_object().cloned().unwrap_or_default());
+    Some(Value::Object(ficha))
 }
 
 /// La ficha de un video de PeerTube o de Internet Archive; `{}` si la fuente falla (no se guarda).

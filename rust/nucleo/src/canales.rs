@@ -45,6 +45,8 @@ pub enum Tarea {
     Analizar { cid: String, tanda: usize },
     /// Pasar a MP4 un video subido: `orig` es el archivo tal cual llego y `vid` el nombre (sin extension) del resultado.
     Convertir { orig: PathBuf, vid: String },
+    /// Pedir los titulos traducidos de una lista que ya se ha enseñado.
+    Titulos { hl: String, clave: String, ids: Vec<String>, args: Vec<String> },
 }
 
 /// Ejecuta una tarea (en el hilo que se le de).
@@ -52,6 +54,7 @@ pub fn ejecutar(e: &Estado, t: Tarea) {
     match t {
         Tarea::Analizar { cid, tanda } => analizar(e, &cid, tanda),
         Tarea::Convertir { orig, vid } => convertir(e, &orig, &vid),
+        Tarea::Titulos { hl, clave, ids, args } => crate::titulos::traducir(e, &hl, &clave, &ids, args),
     }
 }
 

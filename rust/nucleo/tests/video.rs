@@ -80,6 +80,19 @@ fn casos() -> Vec<Value> {
         caso("archivo no es JSON", "/api/video?id=ia~peli-1", nada(), json!([["archive.org", "{"]])),
         con(ia("archivo en la cache", "/api/video?id=ia~peli-1", peli), "veces", json!(2)),
     ];
+    // el mp4 de Internet Archive: solo cuando el item tiene un unico video
+    let archivos = |nombre: &str, files: Value| ia(nombre, "/api/video?id=ia~cine", json!({"metadata": {"title": "Cine"}, "files": files}));
+    let f = |nombre: &str, formato: &str| json!({"name": nombre, "format": formato, "length": "01:02:03"});
+    l.extend([
+        archivos("un solo video", json!([f("la peli.avi", "Cinepack"), json!({"name": "la peli_512kb.mp4", "format": "512Kb MPEG4", "original": "la peli.avi", "length": "90.5"}), f("la peli.ia.mp4", "h.264 IA"), json!({"name": "portada.jpg"})])),
+        archivos("varios videos", json!([f("uno.mp4", "h.264"), f("dos.mp4", "h.264")])),
+        archivos("video sin mp4", json!([f("cine.ogv", "Ogg Video")])),
+        archivos("mp4 privado", json!([json!({"name": "cine.mp4", "private": "true"}), json!({"name": "cine_edit.mp4", "private": true})])),
+        archivos("mp4 en carpetas y con signos", json!([f("carpeta/ñ #1?.mp4", "MPEG4")])),
+        archivos("nombres raros", json!([f("../cine.mp4", "h.264"), f("a\\cine.mp4", "h.264"), f("ci\u{200b}ne.mp4", "h.264"), json!({"name": 5}), json!("x")])),
+        archivos("sin duracion", json!([{"name": "CINE.MP4"}])),
+        archivos("sin archivos", json!(null)),
+    ]);
     for host in ["10.0.0.1", "localhost", "router", "-a.example.org", "a.123"] {
         let ruta = format!("/api/video?id=pt~{host}~{UUID}");
         l.push(con(caso(&format!("instancia {host}"), &ruta, nada(), json!([["/api/v1/videos/", completo.to_string()]])), "ips", json!({host: ["93.184.216.34"]})));

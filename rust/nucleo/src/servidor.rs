@@ -4,7 +4,7 @@
 use crate::cuentas::{self, Error, LimiteNuevos};
 use crate::datos::Datos;
 use crate::web::{self, EjecutarYtdlp, Obtener};
-use crate::{buscar, canales, estado, google, guardar, lectura, medios, social, stream, utiles, video, ytdlp};
+use crate::{buscar, canales, estado, feed, google, guardar, lectura, medios, social, stream, titulos, utiles, video, ytdlp};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -105,6 +105,10 @@ pub struct Estado {
     pub sistema: &'static str,
     pub(crate) cache: Mutex<HashMap<String, (i64, Value)>>,
     pub(crate) trabajos: Mutex<HashMap<String, Value>>,
+    /// (idioma, video) -> `None` mientras se pide el titulo traducido, "" si no llego, o el titulo (`TITULOS`).
+    pub(crate) titulos: Mutex<HashMap<(String, String), Option<Value>>>,
+    /// Peticiones de titulos en marcha (como mucho 4).
+    pub(crate) traduciendo: (Mutex<usize>, Condvar),
     pub(crate) resumenes: Mutex<HashMap<String, (std::time::SystemTime, Value)>>,
     pub(crate) act_cache: Mutex<Option<(i64, Value)>>,
     /// Cuando se vio a cada persona por ultima vez (`SEEN`): «en linea».
@@ -188,6 +192,7 @@ impl Estado {
             }),
             sistema: if cfg!(windows) { "windows" } else if cfg!(target_os = "linux") { "linux" } else { "otro" },
             cache: Mutex::new(HashMap::new()), trabajos: Mutex::new(HashMap::new()), resumenes: Mutex::new(HashMap::new()), act_cache: Mutex::new(None),
+            titulos: Mutex::new(HashMap::new()), traduciendo: (Mutex::new(0), Condvar::new()),
             vistos: Mutex::new(HashMap::new()), escribiendo: Mutex::new(HashMap::new()),
             ffmpeg: canales::hay_ffmpeg(), ejecutar_ffmpeg: Box::new(canales::ejecutar_ffmpeg_real), pausa_analisis_ms: 400, espera_invitado_ms: 15_000, invitados: (Mutex::new(0), Condvar::new()),
             subidas: Mutex::new(HashMap::new()), segundo_plano: Mutex::new(None),
@@ -329,14 +334,14 @@ pub fn responder(e: &Estado, p: &Peticion, ahora_ms: i64) -> Respuesta {
     if !ruta.starts_with("/api/") {
         return vacio(404);
     }
-    if p.metodo == "GET" && matches!(ruta, "/api/search" | "/api/video" | "/api/stream" | "/api/channel" | "/api/comments") && e.invitado(p) {
+    if p.metodo == "GET" && matches!(ruta, "/api/search" | "/api/video" | "/api/stream" | "/api/feed" | "/api/channel" | "/api/comments") && e.invitado(p) {
         // lo que va a YouTube: tope por invitado
         if !e.cupo(&p.ip, if ruta == "/api/stream" { 300 } else { 40 }, ahora_ms) {
             return vacio(429);
         }
     }
     // y solo unas pocas busquedas y fichas de invitados a la vez
-    let _sitio = if p.metodo == "GET" && matches!(ruta, "/api/search" | "/api/video") && e.invitado(p) {
+    let _sitio = if p.metodo == "GET" && matches!(ruta, "/api/search" | "/api/video" | "/api/feed") && e.invitado(p) {
         match e.sitio_invitado() {
             Some(s) => Some(s),
             None => return vacio(503),
@@ -349,6 +354,9 @@ pub fn responder(e: &Estado, p: &Peticion, ahora_ms: i64) -> Respuesta {
     }
     match (p.metodo.as_str(), ruta) {
         ("GET", "/api/config") => config(e, p),
+        ("GET", "/api/feed") => feed::r_feed(e, p, ahora_ms),
+        ("GET", "/api/titulos") => titulos::r_titulos(e, p),
+        ("GET", "/api/registro") => utiles::r_registro(e, p),
         ("GET", "/api/search") => buscar::r_search(e, p, ahora_ms).unwrap_or_else(|err| fallo(e, p, &err)),
         ("GET", "/api/video") => video::r_video(e, p, ahora_ms).unwrap_or_else(|err| fallo(e, p, &err)),
         ("GET", "/api/stream") => stream::r_stream(e, p, ahora_ms).unwrap_or_else(|err| fallo(e, p, &err)),
@@ -384,7 +392,7 @@ pub fn responder(e: &Estado, p: &Peticion, ahora_ms: i64) -> Respuesta {
             };
             r.unwrap_or_else(|err| fallo(e, p, &err))
         }
-        ("POST", "/api/state" | "/api/login" | "/api/perfil" | "/api/logout" | "/api/algoritmo" | "/api/red" | "/api/actualizar" | "/api/importar-subs" | "/api/ytdlp" | "/api/espera" | "/api/chat" | "/api/comunidad" | "/api/muro" | "/api/canalb") => post(e, p, ruta, ahora_ms),
+        ("POST", "/api/state" | "/api/login" | "/api/perfil" | "/api/logout" | "/api/algoritmo" | "/api/red" | "/api/actualizar" | "/api/importar-subs" | "/api/ytdlp" | "/api/espera" | "/api/chat" | "/api/comunidad" | "/api/muro" | "/api/canalb" | "/api/registro/borrar") => post(e, p, ruta, ahora_ms),
         ("GET" | "POST", _) => vacio(404),
         ("PUT", _) => vacio(403), // solo `/api/subir` admite PUT, y lo atiende el socket (el video no cabe en memoria)
         _ => vacio(405),
@@ -506,6 +514,7 @@ fn post(e: &Estado, p: &Peticion, ruta: &str, ahora_ms: i64) -> Respuesta {
         return estado_post(e, p, &s, ahora_ms).unwrap_or_else(|_| json_con(500, &json!({"error": "No he podido guardar. Prueba otra vez."}), None));
     }
     let r = match ruta {
+        "/api/registro/borrar" => utiles::r_registro_borrar(e, p),
         "/api/login" => login(e, p, &s, ahora_ms, https),
         "/api/perfil" => perfil(e, p, &s, tk.as_deref(), ahora_ms, https),
         "/api/logout" => cerrar(e, p, tk.as_deref()),

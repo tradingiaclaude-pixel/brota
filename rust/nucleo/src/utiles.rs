@@ -468,6 +468,33 @@ pub(crate) fn r_actualizar(e: &Estado, p: &Peticion, s: &Value, ahora_ms: i64) -
     }
 }
 
+/// `GET /api/registro`: tu registro de errores, para descargarlo desde «Tus datos»; solo en este equipo.
+pub(crate) fn r_registro(e: &Estado, p: &Peticion) -> Respuesta {
+    if e.invitado(p) || !same_site(p) {
+        return vacio(403);
+    }
+    let mut r = vacio(200);
+    for f in ["brota.log.1", "brota.log"] {
+        r.cuerpo.extend(std::fs::read(e.datos.ruta(f)).unwrap_or_default());
+    }
+    r.extra = vec![("Content-Disposition", "attachment; filename=\"brota.log\"".to_string()), ("Cache-Control", "no-store".to_string())];
+    r
+}
+
+/// `POST /api/registro/borrar`.
+pub(crate) fn r_registro_borrar(e: &Estado, p: &Peticion) -> Result<Respuesta, Error> {
+    if e.invitado(p) || !same_site(p) {
+        return Ok(vacio(403));
+    }
+    for f in ["brota.log.1", "brota.log"] {
+        let ruta = e.datos.ruta(f);
+        if ruta.is_file() {
+            std::fs::remove_file(ruta).map_err(Error::Disco)?;
+        }
+    }
+    Ok(json_con(200, &serde_json::json!({"ok": true}), None))
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;

@@ -1,0 +1,227 @@
+//! `/api/feed`, `/api/titulos` (con `luego=1` en la busqueda y en el canal), `/api/registro` y `/api/registro/borrar`:
+//! Python (server.py, el de verdad) y Rust reciben las mismas peticiones y las mismas respuestas inventadas, y tienen que
+//! contestar lo mismo, preguntar lo mismo y dejar los mismos archivos. Sin red. Necesita `python`.
+use nucleo::canales::{self, Tarea};
+use nucleo::datos::Datos;
+use nucleo::servidor::{responder, Estado, Peticion};
+use serde_json::{json, Value};
+use std::path::Path;
+use std::process::Command;
+use std::sync::{Arc, Mutex};
+
+const T: i64 = 1_800_000_000_000;
+const CANAL: &str = "UCabcdefghijklmnopqrstuv";
+
+fn paso(ruta: &str) -> Value {
+    json!({"ruta": ruta, "cabeceras": {}})
+}
+
+fn caso(nombre: &str, pasos: Vec<Value>, yt: Value, http: Value) -> Value {
+    json!({"nombre": nombre, "pasos": pasos, "yt": yt, "http": http, "invitado": false, "registro": {}, "ruta": "", "veces": 1})
+}
+
+fn con(mut c: Value, clave: &str, valor: Value) -> Value {
+    c[clave] = valor;
+    c
+}
+
+fn entrada(id: &str, titulo: &str, fecha: &str, enlace: &str) -> String {
+    format!("<entry><yt:videoId>{id}</yt:videoId><title>{titulo}</title><link rel=\"alternate\" href=\"{enlace}\"/><published>{fecha}</published></entry>")
+}
+
+fn atom(entradas: &str) -> String {
+    format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?><feed xmlns:yt=\"http://www.youtube.com/xml/schemas/2015\" xmlns=\"http://www.w3.org/2005/Atom\"><title>Canal</title><published>2000-01-01</published>{entradas}</feed>")
+}
+
+fn casos_de_feed() -> Vec<Value> {
+    let ruta = format!("/api/feed?id={CANAL}");
+    let feed = |nombre: &str, cuerpo: &str| caso(nombre, vec![paso(&ruta)], json!([]), json!([["feeds/videos.xml", cuerpo]]));
+    let ver = "https://www.youtube.com/watch?v=x";
+    let normal = atom(&format!(
+        "{}{}{}{}",
+        entrada("short000000", "un short", "2026-05-03T00:00:00+00:00", "https://www.youtube.com/shorts/short000000"),
+        entrada("abcdefghijk", "Ñandú &amp; «comillas» &#x1F331;", "2026-05-02T00:00:00+00:00", ver),
+        entrada("corto", "id que no vale", "2026-05-01T00:00:00+00:00", ver),
+        entrada("bcdefghijkl", "", "2026-04-30T00:00:00+00:00", ver),
+    ));
+    let solo_short = atom(&entrada("short000000", "s", "2026-05-03T00:00:00+00:00", "https://www.youtube.com/shorts/x"));
+    vec![
+        feed("feed normal", &normal),
+        feed("feed sin videos", &atom("")),
+        feed("feed de solo shorts", &solo_short),
+        feed("feed roto", "<feed><entry>"),
+        feed("feed que no es xml", "Error 404"),
+        feed("feed con DOCTYPE", &format!("<!DOCTYPE x>{}", atom(""))),
+        feed("feed enorme", &atom(&" ".repeat(1 << 20))),
+        caso("feed caido", vec![paso(&ruta), paso(&ruta)], json!([]), json!([])),
+        caso("feed en la memoria", vec![paso(&ruta), paso(&ruta)], json!([]), json!([["feeds/videos.xml", normal]])),
+        caso("feed sin id", vec![paso("/api/feed"), paso("/api/feed?id=%40canal"), paso("/api/feed?id=UCcorto")], json!([]), json!([])),
+        con(caso("feed, tope de invitados", vec![paso(&ruta); 42], json!([]), json!([["feeds/videos.xml", normal]])), "invitado", json!(true)),
+    ]
+}
+
+fn lista(titulos: [&str; 3]) -> String {
+    let e: Vec<Value> = ["aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc"].iter().zip(titulos).filter(|(_, t)| !t.is_empty()).map(|(i, t)| json!({"id": i, "title": t, "duration": 60, "view_count": 5})).collect();
+    json!({"entries": e, "channel": "Canal", "channel_id": CANAL}).to_string()
+}
+
+fn casos_de_titulos() -> Vec<Value> {
+    let idioma = |ruta: &str, hl: &str| json!({"ruta": ruta, "cabeceras": {"Cookie": format!("brota_idioma={hl}")}});
+    let esperando = |ruta: &str, hl: &str| con(idioma(ruta, hl), "espera", json!(true));
+    let titulos = "/api/titulos?ids=aaaaaaaaaaa,bbbbbbbbbbb,ccccccccccc,mal,aaaaaaaaaaa,zzzzzzzzzzz";
+    let oembed = json!([["ccccccccccc", "{\"title\": \"これはテスト\"}"], ["aaaaaaaaaaa", "{\"title\": \"sin kana\"}"]]);
+    let mut l = vec![caso("titulos sin haber buscado", vec![paso(titulos), paso("/api/titulos")], json!([]), json!([]))];
+    for (nombre, ruta) in [("busqueda", "/api/search?q=hola&n=5&fuentes=yt&luego=1".to_string()), ("busqueda por fecha", "/api/search?q=hola&n=2&fuentes=yt&sort=date&luego=1".to_string()), ("canal", format!("/api/channel?id={CANAL}&tab=videos&luego=1"))] {
+        for hl in ["fr", "ja", "es"] {
+            let yt = json!([["youtube:lang=en", lista(["One", "Two", "Three"])], ["youtube:lang=fr", lista(["Un", "Deux", ""])], ["youtube:lang=ja", lista(["いち", "", ""])], ["youtube:lang=es", lista(["Uno", "Dos", "Tres"])]]);
+            let pasos = vec![idioma(&ruta, hl), idioma(titulos, hl), esperando(titulos, hl), idioma(&ruta, hl), idioma(titulos, "de")];
+            l.push(con(caso(&format!("{nombre} con luego en {hl}"), pasos, yt, oembed.clone()), "lento", json!(format!("youtube:lang={hl}"))));
+        }
+    }
+    // sin `luego`, en japones los que faltan se piden antes de contestar
+    let yt = json!([["youtube:lang=en", lista(["One", "Two", "Three"])], ["youtube:lang=ja", lista(["いち", "", ""])]]);
+    l.push(caso("busqueda sin luego en ja", vec![idioma("/api/search?q=hola&n=5&fuentes=yt", "ja"), idioma(titulos, "ja")], yt, oembed));
+    // si la segunda peticion falla, se queda el titulo en ingles
+    let yt = json!([["youtube:lang=en", lista(["One", "Two", "Three"])]]);
+    let ruta = "/api/search?q=hola&n=5&fuentes=yt&luego=1";
+    l.push(caso("el titulo no llega", vec![idioma(ruta, "fr"), esperando(titulos, "fr"), idioma(ruta, "fr")], yt, json!([])));
+    l
+}
+
+fn casos_de_registro() -> Vec<Value> {
+    let ver = |cabeceras: Value| json!({"ruta": "/api/registro", "cabeceras": cabeceras});
+    let borrar = |tipo: &str, cuerpo: &str, sitio: &str| json!({"ruta": "/api/registro/borrar", "metodo": "POST", "cuerpo": cuerpo, "cabeceras": {"Content-Type": tipo, "Sec-Fetch-Site": sitio}});
+    let bueno = || borrar("application/json", "{}", "same-origin");
+    let dos = || json!({"brota.log": "nuevo: ñ\n", "brota.log.1": "viejo\n"});
+    let reg = |nombre: &str, pasos: Vec<Value>| con(caso(nombre, pasos, json!([]), json!([])), "registro", dos());
+    vec![
+        caso("sin registro", vec![ver(json!({})), bueno()], json!([]), json!([])),
+        reg("ver y borrar", vec![ver(json!({"Sec-Fetch-Site": "same-origin"})), bueno(), ver(json!({}))]),
+        reg("desde otra web", vec![ver(json!({"Sec-Fetch-Site": "cross-site"})), borrar("application/json", "{}", "cross-site"), ver(json!({"Sec-Fetch-Site": "same-site"}))]),
+        reg("borrar mal pedido", vec![borrar("text/plain", "{}", "same-origin"), borrar("application/json", "no", "same-origin"), borrar("application/json", "[1]", "same-origin")]),
+        con(reg("un invitado", vec![ver(json!({})), bueno()]), "invitado", json!(true)),
+    ]
+}
+
+type Vistas = Arc<Mutex<Vec<Value>>>;
+type Tareas = Arc<Mutex<Vec<Tarea>>>;
+
+fn estado(c: &Value) -> (tempfile::TempDir, Estado, Vistas, Tareas) {
+    let t = tempfile::tempdir().unwrap();
+    let d = Datos::en(t.path()).unwrap();
+    d.guardar("config.json", &json!({"web": c["invitado"]})).unwrap();
+    for (nombre, texto) in c["registro"].as_object().unwrap() {
+        std::fs::write(t.path().join(nombre), texto.as_str().unwrap()).unwrap();
+    }
+    let tareas: Tareas = Arc::default();
+    let pendientes = tareas.clone();
+    let mut e = Estado::nuevo(d, "3.8.1").con_segundo_plano(move |x| pendientes.lock().unwrap().push(x));
+    let vistas: Vistas = Arc::default();
+    let buscar = |tabla: &Value, texto: &str| tabla.as_array().unwrap().iter().find(|p| texto.contains(p[0].as_str().unwrap())).map(|p| p[1].as_str().unwrap().to_string());
+    let (v, tabla) = (vistas.clone(), c["yt"].clone());
+    e.ytdlp = Box::new(move |a| {
+        v.lock().unwrap().push(json!(["yt", a]));
+        buscar(&tabla, &a.join(" ")).unwrap_or_default()
+    });
+    let (v, tabla) = (vistas.clone(), c["http"].clone());
+    e.obtener = Box::new(move |url, ua, _, segundos| {
+        v.lock().unwrap().push(json!(["http", url, ua, segundos]));
+        buscar(&tabla, url).map(String::into_bytes).ok_or(None)
+    });
+    (t, e, vistas, tareas)
+}
+
+fn pet(p: &Value) -> Peticion {
+    let mut cabeceras = vec![("Host".to_string(), "127.0.0.1:8092".to_string())];
+    cabeceras.extend(p["cabeceras"].as_object().unwrap().iter().map(|(k, v)| (k.clone(), v.as_str().unwrap().to_string())));
+    let cuerpo = p["cuerpo"].as_str().unwrap_or("").as_bytes().to_vec();
+    Peticion { metodo: p["metodo"].as_str().unwrap_or("GET").into(), ruta: p["ruta"].as_str().unwrap().into(), cabeceras, cuerpo, ip: "127.0.0.1".into(), puerto: 8092 }
+}
+
+/// Lo de detras puede salir en otro orden; de cada peticion por internet solo se compara a donde, como quien y cuanto espera.
+fn en_orden(v: &[Value]) -> Vec<String> {
+    let mut l: Vec<String> = v.iter().map(|x| if x[0] == "http" { json!(x.as_array().unwrap()[..4]).to_string() } else { x.to_string() }).collect();
+    l.sort();
+    l
+}
+
+fn python(casos: &[Value]) -> Value {
+    let raiz = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let t = tempfile::tempdir().unwrap();
+    let (entrada, salida) = (t.path().join("casos.json"), t.path().join("salida.json"));
+    std::fs::write(&entrada, serde_json::to_vec(casos).unwrap()).unwrap();
+    let programa = ["python3", "python"].into_iter().find(|p| Command::new(p).arg("--version").output().is_ok_and(|o| o.status.success())).expect("hace falta Python para comparar con server.py");
+    let hecho = Command::new(programa).args(["-B", "-X", "utf8"]).arg(raiz.join("rust/nucleo/tests/buscar_python.py")).arg(raiz.join("server.py")).arg(&entrada).arg(&salida).output().unwrap();
+    assert!(hecho.status.success(), "Python: {}", String::from_utf8_lossy(&hecho.stderr));
+    serde_json::from_slice(&std::fs::read(salida).unwrap()).unwrap()
+}
+
+#[test]
+fn contesta_pregunta_y_borra_lo_mismo_que_python() {
+    let casos: Vec<Value> = [casos_de_feed(), casos_de_titulos(), casos_de_registro()].concat();
+    let de_python = python(&casos);
+    let mut distintos = Vec::new();
+    for (c, py) in casos.iter().zip(de_python.as_array().unwrap()) {
+        let (t, e, vistas, tareas) = estado(c);
+        let ejecutar = || {
+            let l: Vec<Tarea> = std::mem::take(&mut *tareas.lock().unwrap());
+            l.into_iter().for_each(|x| canales::ejecutar(&e, x));
+        };
+        for (i, (p, esperado)) in c["pasos"].as_array().unwrap().iter().zip(py["pasos"].as_array().unwrap()).enumerate() {
+            if p["espera"] == json!(true) {
+                ejecutar();
+            }
+            let r = responder(&e, &pet(p), T + i as i64);
+            let nombre = format!("{} (paso {})", c["nombre"].as_str().unwrap(), i + 1);
+            if json!(r.codigo) != esperado["codigo"] {
+                distintos.push(format!("{nombre}: codigo Rust {} / Python {}", r.codigo, esperado["codigo"]));
+                continue;
+            }
+            let mut archivos: Vec<String> = std::fs::read_dir(t.path()).unwrap().map(|x| x.unwrap().file_name().to_string_lossy().into_owned()).filter(|n| n.starts_with("brota.log")).collect();
+            archivos.sort();
+            if json!(archivos) != esperado["registro"] {
+                distintos.push(format!("{nombre}: archivos Rust {archivos:?} / Python {}", esperado["registro"]));
+            }
+            if r.codigo != 200 {
+                continue;
+            }
+            let texto = String::from_utf8_lossy(&r.cuerpo).into_owned();
+            let cuerpo = esperado["cuerpo"].as_str().unwrap();
+            if p["ruta"] == "/api/registro" {
+                let disposicion = r.extra.iter().find(|x| x.0 == "Content-Disposition").map(|x| x.1.as_str());
+                if texto != cuerpo || json!(r.tipo) != esperado["cabeceras"]["Content-Type"] || json!(disposicion) != esperado["cabeceras"]["Content-Disposition"] {
+                    distintos.push(format!("{nombre}:\n  Rust   {texto:?} {} {disposicion:?}\n  Python {cuerpo:?} {}", r.tipo, esperado["cabeceras"]));
+                }
+                continue;
+            }
+            // como texto: asi tambien se compara el orden de los campos
+            let rust = serde_json::from_str::<Value>(&texto).unwrap().to_string();
+            let python = serde_json::from_str::<Value>(cuerpo).unwrap().to_string();
+            if rust != python {
+                distintos.push(format!("{nombre}:\n  Rust   {rust}\n  Python {python}"));
+            }
+        }
+        ejecutar();
+        let (rust, python) = (en_orden(&vistas.lock().unwrap()), en_orden(py["llamadas"].as_array().unwrap()));
+        if rust != python {
+            distintos.push(format!("{}, preguntas:\n  Rust   {rust:?}\n  Python {python:?}", c["nombre"].as_str().unwrap()));
+        }
+    }
+    assert!(distintos.is_empty(), "{}", distintos.join("\n"));
+    // que la comparacion no sea de dos vacios
+    let de = |nombre: &str, i: usize| {
+        let caso = casos.iter().position(|c| c["nombre"] == nombre).unwrap();
+        de_python[caso]["pasos"][i].clone()
+    };
+    let cuerpo = |v: Value| serde_json::from_str::<Value>(v["cuerpo"].as_str().unwrap()).unwrap();
+    assert_eq!(cuerpo(de("feed normal", 0))["videos"].as_array().unwrap().len(), 2);
+    assert_eq!(cuerpo(de("feed normal", 0))["ultimo"], "2026-05-03T00:00:00+00:00");
+    assert_eq!(cuerpo(de("busqueda con luego en fr", 0))[0]["title"], "One");
+    assert_eq!(cuerpo(de("busqueda con luego en fr", 1))["p"].as_array().unwrap().len(), 4);
+    assert_eq!(cuerpo(de("canal con luego en ja", 2))["t"]["ccccccccccc"], "これはテスト");
+    assert_eq!(cuerpo(de("busqueda con luego en fr", 3))[0]["title"], "Un");
+    assert_eq!(de("ver y borrar", 0)["cuerpo"], "viejo\nnuevo: ñ\n");
+    assert_eq!(de("ver y borrar", 1)["registro"], json!([]));
+    assert_eq!(de("desde otra web", 0)["codigo"], 403);
+    assert_eq!(de("feed, tope de invitados", 41)["codigo"], 429);
+}
