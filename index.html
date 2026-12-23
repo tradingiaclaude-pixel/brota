@@ -1512,18 +1512,34 @@ addEventListener("message", e => {
   if (d?.method === "peertube::__ready" && d.params?.type === "publish-request") EXT.manda({method: "peertube::__ready", params: {type: "publish-reply", publish: []}});
   else if (d?.params) EXT.recibe(d.method, d.params);
 });
-function playExt(id, start, auto) { // PeerTube e Internet Archive con su propio reproductor, sin anuncios; los de otro Brota, en un <video>
+const videoP = el => ({toggle: () => el.paused ? el.play() : el.pause(), seek: s => el.currentTime += s, to: s => el.currentTime = s, mute: () => el.muted = !el.muted, time: () => el.currentTime, pause: () => el.pause(), playing: () => !el.paused});
+const marcoExt = (id, src) => `<iframe src="${esc(src)}" allow="autoplay; fullscreen; picture-in-picture" sandbox="allow-scripts allow-same-origin allow-presentation" referrerpolicy="no-referrer" title="${fuenteDe(id)}"></iframe>`;
+// Internet Archive: con un solo vídeo, su mp4 en un <video> (así el límite diario lo cuenta y lo pausa). Con varios, sin mp4 o si algo falla,
+// su reproductor, que no cuenta: no avisa de si está reproduciendo, y tener el marco abierto no es ver.
+async function playIA(id, start, auto) {
+  const caja = $("frame"), a = id.slice(3);
+  const marco = t => { P = null; caja.innerHTML = marcoExt(id, `https://archive.org/embed/${a}?autoplay=1${t ? "&start=" + Math.round(t) : ""}`); };
+  const d = await api("/api/video?id=" + id);
+  if ($("frame") !== caja) return; // ya estás en otra cosa
+  if (!d?.mp4?.startsWith("https://archive.org/download/")) return marco(start);
+  caja.innerHTML = `<video controls autoplay playsinline src="${esc(d.mp4)}"></video>`;
+  const el = caja.firstChild, falla = () => { if ($("frame") === caja && caja.firstChild === el) marco(el.currentTime || start); };
+  el.onended = auto; el.onerror = falla;
+  el.addEventListener("loadedmetadata", () => { if (!el.videoWidth) return falla(); if (start) el.currentTime = start; }, {once: true}); // sin imagen (formato que el navegador no sabe): su reproductor
+  P = videoP(el);
+}
+function playExt(id, start, auto) { // PeerTube con su propio reproductor, sin anuncios; Internet Archive (ver playIA) y los de otro Brota, en un <video>
   if (id.startsWith("bx~")) {
     $("frame").innerHTML = `<video controls autoplay playsinline src="${esc(bxSrc(id))}"></video>`;
     const el = $("frame").firstChild; el.onended = auto;
     el.onerror = () => $("frame").innerHTML = `<div class="nostream"><p>Ese Brota no contesta ahora: puede que esté apagado o fuera de tu red.</p></div>`;
     if (start) el.addEventListener("loadedmetadata", () => el.currentTime = start, {once: true});
-    return P = {toggle: () => el.paused ? el.play() : el.pause(), seek: s => el.currentTime += s, to: s => el.currentTime = s, mute: () => el.muted = !el.muted, time: () => el.currentTime, pause: () => el.pause(), playing: () => !el.paused};
+    return P = videoP(el);
   }
-  EXT = null; const [, a, b] = id.split("~"), t = start ? Math.round(start) : 0;
-  const src = id.startsWith("pt~") ? `https://${a}/videos/embed/${b}?autoplay=1&api=1&title=0&warningTitle=0&peertubeLink=0${t ? "&start=" + t : ""}` : `https://archive.org/embed/${a}?autoplay=1${t ? "&start=" + t : ""}`;
-  $("frame").innerHTML = `<iframe src="${esc(src)}" allow="autoplay; fullscreen; picture-in-picture" sandbox="allow-scripts allow-same-origin allow-presentation" referrerpolicy="no-referrer" title="${fuenteDe(id)}"></iframe>`;
-  if (id.startsWith("pt~")) EXT = peertube($("frame").firstChild, `https://${a}`.toLowerCase());
+  EXT = null; if (id.startsWith("ia~")) return playIA(id, start, auto);
+  const [, a, b] = id.split("~"), t = start ? Math.round(start) : 0;
+  $("frame").innerHTML = marcoExt(id, `https://${a}/videos/embed/${b}?autoplay=1&api=1&title=0&warningTitle=0&peertubeLink=0${t ? "&start=" + t : ""}`);
+  EXT = peertube($("frame").firstChild, `https://${a}`.toLowerCase());
 }
 function playVideo(id, at = 0) {
   P = null; EXT = null; lastT = null; clearInterval(PROGT); PROGT = setInterval(() => { trackProgress(); addWatchTime(); }, 5000);
@@ -1575,7 +1591,7 @@ let WATCHING = null;
 function noteSkip() { // al salir de un vídeo largo antes de 20 s, el algoritmo aprende que no te enganchó
   cancelHist(); trackProgress(); clearInterval(PROGT);
   const v = WATCHING && VIDS[WATCHING], t = P?.time?.() ?? 99;
-  WATCHING = null;
+  WATCHING = null; P = EXT = null; // el reproductor se va con la página: «5 minutos más» no debe llamar a uno que ya no está
   if (v?.duration && t !== 99) { const hv = S.history.findLast(x => x.id === v.id); if (hv) hv.vis = +Math.max(hv.vis || 0, Math.min(1, t / v.duration)).toFixed(2); } // cuánto has visto: lo que ves casi entero enseña más
   if (v?.title && t < 20 && (v.duration || 0) > 60) { S.skips = [...S.skips.filter(x => x.id !== v.id), slim(v)].slice(-300); save(); }
 }
@@ -2360,7 +2376,7 @@ function route() {
   const lv = WATCHING, lt = P?.time?.() || 0, lp = P?.playing?.(); // ¿se estaba viendo algo al salir?
   noteSkip(); closeStory(); $("cpanel")?.remove();
   if (name === "watch") $("aEl")?.pause(); else if (name === "shorts") aClose(); // un vídeo o un Short no suenan encima de lo que escuchas
-  if (lv && name !== "watch" && lp) openMini(lv, lt); else if (name === "watch" || name === "shorts") closeMini();
+  if (lv && name !== "watch" && lp && !ext(lv)) openMini(lv, lt); else if (name === "watch" || name === "shorts") closeMini();
   sidebar(currentRoute());
   document.body.classList.remove("side");
   document.body.classList.toggle("watching", name === "watch"); // como YouTube: el vídeo ocupa el sitio del menú

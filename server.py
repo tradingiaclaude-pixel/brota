@@ -1099,6 +1099,28 @@ def buscar(q, n, sort, fuentes, hl="es", luego=False):
     return [v for _, _, v in sorted(junta, key=lambda x: x[:2])]
 
 
+ES_VIDEO = re.compile(r"\.(mp4|m4v|mov|avi|mkv|mpe?g|mpe|ogv|ogm|webm|wmv|flv|3gp|m2ts|mts|ts|vob|asf|rm|rmvb|divx)$", re.I)
+MP4_IA = ("h.264", "h.264 IA", "h.264 HD", "MPEG4", "HiRes MPEG4", "512Kb MPEG4")  # de más a menos fiable en un navegador
+
+
+def mp4_unico(ident, files):
+    """El mp4 de un ítem de Internet Archive que tiene un solo vídeo (en las calidades y formatos que sea): (dirección, segundos).
+    Con varios vídeos, o sin mp4, None: se queda el reproductor de Internet Archive, que los enseña todos. Ante la duda, None."""
+    vs = {f["name"]: f for f in files if isinstance(f, dict) and isinstance(f.get("name"), str) and ES_VIDEO.search(f["name"])}
+    def raiz(n):
+        o = vs[n].get("original")
+        n = o if isinstance(o, str) and o in vs else n
+        return re.sub(r"([._](\d+kb|edit|h264|ia))+$", "", ES_VIDEO.sub("", n), flags=re.I)
+    if len({raiz(n) for n in vs}) != 1:
+        return None
+    mp4 = [n for n, f in vs.items() if n.lower().endswith(".mp4") and f.get("private") not in ("true", True)
+           and not any(t in ("", ".", "..") for t in n.split("/")) and "\\" not in n and n.isprintable()]
+    if not mp4:
+        return None
+    n = min(mp4, key=lambda n: (MP4_IA.index(vs[n].get("format")) if vs[n].get("format") in MP4_IA else len(MP4_IA), n))
+    return f"https://archive.org/download/{quote(ident, safe='')}/{quote(n)}", segundos(vs[n].get("length"))
+
+
 def video_ext(xid):  # la ficha de un vídeo de PeerTube o de Internet Archive, con su licencia y el enlace a su página
     def get():
         if xid.startswith("pt~"):
@@ -1112,9 +1134,12 @@ def video_ext(xid):  # la ficha de un vídeo de PeerTube o de Internet Archive, 
                     "upload_date": (d.get("publishedAt") or "")[:10].replace("-", ""), "licencia": "" if (d.get("licence") or {}).get("label") in (None, "", "Unknown") else d["licence"]["label"],  # sin licencia indicada, no se inventa
                     "url": f"https://{host}/videos/watch/{uuid}", "embed": f"https://{host}/videos/embed/{uuid}"}
         i = xid[3:]
-        d = leer_json(f"https://archive.org/metadata/{quote(i)}").get("metadata") or {}
+        todo = leer_json(f"https://archive.org/metadata/{quote(i)}")
+        d = todo.get("metadata") or {}
+        uno = mp4_unico(i, todo.get("files") or [])
+        propio = {"mp4": uno[0], **({"duration": uno[1]} if uno[1] else {})} if uno else {}  # para el <video> de Brota, que sí cuenta el tiempo
         txt = lambda x: ", ".join(map(str, x)) if isinstance(x, list) else str(x or "")
-        return {"id": xid, "title": txt(d.get("title")) or i, "description": re.sub(r"\s+\n", "\n", re.sub(r"<[^>]+>", " ", txt(d.get("description")))).strip(),
+        return {**propio, "id": xid, "title": txt(d.get("title")) or i, "description": re.sub(r"\s+\n", "\n", re.sub(r"<[^>]+>", " ", txt(d.get("description")))).strip(),
                 "channel": txt(d.get("creator")) or "Internet Archive", "upload_date": re.sub(r"\D", "", txt(d.get("date")))[:8],
                 "tags": [t for t in txt(d.get("subject")).replace(";", ",").split(",") if t.strip()][:8], "licencia": txt(d.get("licenseurl")),
                 "url": f"https://archive.org/details/{i}", "embed": f"https://archive.org/embed/{i}"}
