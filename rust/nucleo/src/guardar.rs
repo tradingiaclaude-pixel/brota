@@ -118,7 +118,13 @@ pub fn recortar(cuerpo: &Value) -> Result<Map<String, Value>> {
     pon("liked", corte(&lista("liked"), 300, true)?);
     pon("blocked", lista("blocked"));
     pon("interests", json!(interests));
-    pon("subs", corte(&lista("subs"), SUBS_MAX, false)?);
+    // `limpiar_subs(subs)[:SUBS_MAX]`: un texto o un objeto se recorren en Python y no queda ningun canal
+    let subs = match lista("subs") {
+        Value::Array(a) => crate::utiles::limpiar_subs(&a),
+        Value::String(_) | Value::Object(_) => Vec::new(),
+        _ => return Err(mal("subs no es una lista")),
+    };
+    pon("subs", json!(subs.into_iter().take(SUBS_MAX).collect::<Vec<_>>()));
     pon("later", corte(&lista("later"), 300, true)?);
     pon("hidden", corte(&lista("hidden"), 500, true)?);
     pon("skips", corte(&lista("skips"), 300, true)?);

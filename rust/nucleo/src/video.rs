@@ -49,14 +49,29 @@ fn es_global_v4(v: Ipv4Addr) -> bool {
 
 /// Las direcciones IP de un nombre; `None` si no se puede saber.
 pub fn resolver_real(host: &str) -> Option<Vec<IpAddr>> {
-    Some((host, 443).to_socket_addrs().ok()?.map(|a| a.ip()).collect())
+    Some(direcciones(format!("{host}:443")).ok()?.into_iter().map(|a| a.ip()).collect())
+}
+
+/// El sistema no pone tope al buscar un nombre: se espera 8 s en un hilo aparte y, si no llega, se sigue sin el.
+const TOPE_DNS: Duration = Duration::from_secs(8);
+
+fn direcciones(destino: String) -> std::io::Result<Vec<SocketAddr>> {
+    con_tope(TOPE_DNS, move || Ok(destino.to_socket_addrs()?.collect()))
+}
+
+fn con_tope<T: Send + 'static>(tope: Duration, f: impl FnOnce() -> std::io::Result<T> + Send + 'static) -> std::io::Result<T> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(f());
+    });
+    rx.recv_timeout(tope).unwrap_or_else(|_| Err(std::io::ErrorKind::TimedOut.into()))
 }
 
 /// Como `web::obtener_real`, pero no se conecta a ninguna direccion de tu red.
 pub fn obtener_publico(url: &str, ua: &str, tope: usize, segundos: u64) -> Result<Vec<u8>, Option<u16>> {
     let agente = ureq::AgentBuilder::new()
         .resolver(|destino: &str| -> std::io::Result<Vec<SocketAddr>> {
-            let l: Vec<SocketAddr> = destino.to_socket_addrs()?.collect();
+            let l = direcciones(destino.to_string())?;
             if l.iter().all(|a| es_global(a.ip())) {
                 Ok(l)
             } else {
@@ -353,5 +368,20 @@ mod pruebas {
     #[test]
     fn sin_html_como_python() {
         assert_eq!(sin_html(" <p>Hola</p>  \n \n  <br/>mundo <> a<b"), "Hola\n   mundo <> a<b");
+    }
+}
+
+#[cfg(test)]
+mod pruebas_tope {
+    use super::*;
+
+    #[test]
+    fn buscar_una_direccion_tiene_tope() {
+        let lento = con_tope(Duration::from_millis(20), || {
+            std::thread::sleep(Duration::from_millis(500));
+            Ok(1)
+        });
+        assert_eq!(lento.unwrap_err().kind(), std::io::ErrorKind::TimedOut);
+        assert_eq!(con_tope(TOPE_DNS, || Ok(2)).unwrap(), 2);
     }
 }

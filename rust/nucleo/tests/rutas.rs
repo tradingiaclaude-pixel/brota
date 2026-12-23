@@ -226,3 +226,70 @@ fn contesta_pregunta_y_borra_lo_mismo_que_python() {
     assert_eq!(de("desde otra web", 0)["codigo"], 403);
     assert_eq!(de("feed, tope de invitados", 41)["codigo"], 429);
 }
+
+/// Canales con entradas que no lo son: sin id, con id vacio o "null", o que ni siquiera son un objeto.
+fn subs_sucias() -> Value {
+    json!([{"id": CANAL, "name": "bueno"}, {"name": "sin id"}, {"id": ""}, {"id": "  "}, {"id": "null"}, {"id": " undefined "}, {"id": 7}, {"id": null}, "suelto", 3, null, [], {"id": "UCbcdefghijklmnopqrstuvw", "name": "otro"}])
+}
+
+#[test]
+fn ajustes_y_suscripciones_como_python() {
+    let ver = |ruta: &str| paso(ruta);
+    let enviar = |ruta: &str, cuerpo: Value| json!({"ruta": ruta, "metodo": "POST", "cuerpo": cuerpo.to_string(), "cabeceras": {"Content-Type": "application/json", "Sec-Fetch-Site": "same-origin"}});
+    let ajustes = |nombre: &str| caso(nombre, vec![ver("/api/config")], json!([]), json!([]));
+    let csv = "Channel Id,Channel Url,Channel Title\nUCcdefghijklmnopqrstuvwx,u,nuevo\n";
+    let casos = vec![
+        ajustes("ajustes sin carpeta de nota"),
+        con(ajustes("ajustes con carpeta de nota"), "archivos", json!({"nota/otra.txt": ""})),
+        con(ajustes("ajustes con la red abierta"), "red", json!(true)),
+        con(con(ajustes("ajustes de un invitado"), "invitado", json!(true)), "red", json!(true)),
+        con(caso("suscripciones al leer", vec![ver("/api/state")], json!([]), json!([])), "archivos", json!({"datos.json": json!({"subs": subs_sucias()}).to_string()})),
+        con(caso("suscripciones al guardar", vec![enviar("/api/state", json!({"subs": subs_sucias()})), ver("/api/state")], json!([]), json!([])), "archivos", json!({"datos.json": "{}"})),
+        con(caso("suscripciones que no son lista", vec![enviar("/api/state", json!({"subs": {"id": CANAL}})), ver("/api/state")], json!([]), json!([])), "archivos", json!({"datos.json": "{}"})),
+        con(caso("importar sobre suscripciones sucias", vec![enviar("/api/importar-subs", json!({"csv": csv})), ver("/api/state")], json!([]), json!([])), "archivos", json!({"datos.json": json!({"subs": subs_sucias()}).to_string()})),
+    ];
+    let de_python = python(&casos);
+    // lo que depende de la carpeta temporal o del programa instalado no se compara
+    let igualar = |v: &str| {
+        let mut v: Value = serde_json::from_str(v).unwrap();
+        for k in ["ffmpeg", "version", "ytdlp"] {
+            if v.get(k).is_some_and(|x| !x.is_null()) {
+                v[k] = json!("-");
+            }
+        }
+        if let Some(ruta) = v.pointer("/nota/ruta").and_then(Value::as_str) {
+            let fin: Vec<String> = Path::new(ruta).iter().rev().take(2).map(|x| x.to_string_lossy().into_owned()).collect();
+            v["nota"]["ruta"] = json!(fin);
+        }
+        v
+    };
+    let mut distintos = Vec::new();
+    for (c, py) in casos.iter().zip(de_python.as_array().unwrap()) {
+        let (t, mut e, _, _) = estado(c);
+        for (nombre, texto) in c["archivos"].as_object().into_iter().flatten() {
+            let ruta = t.path().join(nombre);
+            std::fs::create_dir_all(ruta.parent().unwrap()).unwrap();
+            std::fs::write(ruta, texto.as_str().unwrap()).unwrap();
+        }
+        if c["red"] == json!(true) {
+            e.direccion_red = Box::new(|| format!("http://{}:8093/", nucleo::servidor::ip_de_red().unwrap_or_else(|| "127.0.0.1".into())));
+        }
+        for (i, (p, esperado)) in c["pasos"].as_array().unwrap().iter().zip(py["pasos"].as_array().unwrap()).enumerate() {
+            let r = responder(&e, &pet(p), T + i as i64);
+            let rust = (json!(r.codigo), igualar(&String::from_utf8_lossy(&r.cuerpo)).to_string());
+            let python = (esperado["codigo"].clone(), igualar(esperado["cuerpo"].as_str().unwrap()).to_string());
+            if rust != python {
+                distintos.push(format!("{} (paso {}):\n  Rust   {rust:?}\n  Python {python:?}", c["nombre"].as_str().unwrap(), i + 1));
+            }
+        }
+    }
+    assert!(distintos.is_empty(), "{}", distintos.join("\n"));
+    // que la comparacion no sea de dos vacios
+    let cuerpo = |caso: usize, paso: usize| serde_json::from_str::<Value>(de_python[caso]["pasos"][paso]["cuerpo"].as_str().unwrap()).unwrap();
+    assert_eq!(cuerpo(1, 0)["nota"]["carpeta"], true);
+    assert!(cuerpo(2, 0)["red"].as_str().unwrap().starts_with("http://"));
+    assert_eq!(cuerpo(3, 0)["red"], "");
+    assert_eq!(cuerpo(4, 0)["subs"].as_array().unwrap().len(), 2);
+    assert_eq!(cuerpo(5, 1)["subs"].as_array().unwrap().len(), 2);
+    assert_eq!(cuerpo(7, 0)["subs"].as_array().unwrap().len(), 3);
+}

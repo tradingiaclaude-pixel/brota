@@ -45,6 +45,10 @@ pub fn puerto(argumento: Option<&str>, brota_port: Option<&str>) -> Result<u16, 
     argumento.map_or(Ok(de_fabrica), numero)
 }
 
+fn direccion(abierta: Option<&Servidor>) -> String {
+    abierta.map_or_else(String::new, |x| format!("http://{}:{}/", ip_de_red().unwrap_or_else(|| "127.0.0.1".into()), x.puerto))
+}
+
 /// La puerta a la red de casa (`lan(on)`).
 struct Red {
     direccion: String,
@@ -62,7 +66,11 @@ impl Red {
                 x.cerrar();
             }
         }
-        Ok(s.as_ref().map_or_else(String::new, |x| format!("http://{}:{}/", ip_de_red().unwrap_or_else(|| "127.0.0.1".into()), x.puerto)))
+        Ok(direccion(s.as_ref()))
+    }
+
+    fn direccion(&self) -> String {
+        direccion(self.abierta.lock().unwrap_or_else(|x| x.into_inner()).as_ref())
     }
 }
 
@@ -89,6 +97,8 @@ pub fn arrancar(a: Arranque) -> std::io::Result<(Servidor, Arc<Estado>)> {
     let mut estado = Estado::nuevo(d, &a.version).con_web(a.web).con_red();
     estado.nota = a.rutas.nota;
     let red = Arc::new(Red { direccion: a.red.0, puerto: a.red.1, abierta: Mutex::new(None) });
+    let puerta = red.clone();
+    estado.direccion_red = Box::new(move || puerta.direccion());
     let estado = Arc::new_cyclic(|debil| {
         let (red, debil) = (red.clone(), debil.clone());
         estado.poner_red = Box::new(move |on| debil.upgrade().map_or_else(|| Ok(String::new()), |e| red.poner(&e, on)));

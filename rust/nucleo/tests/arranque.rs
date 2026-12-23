@@ -212,6 +212,9 @@ fn la_red_de_casa_se_reabre_se_cierra_y_no_comparte_puerto() {
         assert_eq!(estado.datos.leer("config.json", json!({})).unwrap()["red"], json!(false));
         let url = pedir_red(principal.puerto, true).unwrap();
         assert!(url["red"].as_str().unwrap().ends_with(&format!(":{red}/")), "{url}");
+        // /api/config dice la misma direccion mientras esta abierta
+        let config: Value = serde_json::from_str(&ureq::get(&format!("http://127.0.0.1:{}/api/config", principal.puerto)).call().unwrap().into_string().unwrap()).unwrap();
+        assert_eq!(config["red"], url["red"]);
         assert!(abierto("127.0.0.1", red));
         assert_eq!(pedir_red(principal.puerto, false), Ok(json!({"red": ""})));
         // puerto ocupado: error, como en Python

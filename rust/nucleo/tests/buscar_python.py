@@ -95,6 +95,14 @@ for c in casos:
     server.TITULOS.clear()
     with open(os.path.join(casa, "config.json"), "w", encoding="utf-8") as f:
         json.dump({"web": c["invitado"]}, f)
+    for nombre, texto in c.get("archivos", {}).items():
+        ruta = os.path.join(casa, nombre)
+        os.makedirs(os.path.dirname(ruta), exist_ok=True)
+        with open(ruta, "w", encoding="utf-8", newline="") as f:
+            f.write(texto)
+    server.LAN.pop("httpd", None)
+    if c.get("red"):  # solo lo que mira /api/config: que la red de casa está abierta
+        server.LAN["httpd"] = True
     for nombre in ("brota.log", "brota.log.1"):
         ruta = os.path.join(casa, nombre)
         if os.path.exists(ruta):
