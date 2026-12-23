@@ -58,5 +58,21 @@ async function ensayo(total, falla, respuestaMala) {
   const numeros = [...html.matchAll(/\/api\/channel\?id=\$\{encodeURIComponent\(c\.id\)\}&n=([^`]*)`/g)].map(m => m[1]);
   assert(numeros.length >= 5, "no encuentro las peticiones de canal: " + numeros);
   assert.deepStrictEqual([...new Set(numeros)], ["${VIDEOS_POR_CANAL}"], "peticiones de canal con distinto número: " + numeros);
+  // Vista «Suscripciones»: solo cuenta como visto lo que se ha llegado a enseñar.
+  const vista = async (n, sales) => {
+    const lugar = {hash: "#/subs"}, r = {innerHTML: "", insertAdjacentHTML() {}};
+    let vistos = 0, ensenados = [];
+    const todos = [...Array(n).keys()].map(k => ({id: "c" + k}));
+    const pide = async p => { if (sales) lugar.hash = "#/"; await new Promise(setImmediate); return {videos: [{id: "v", channel_id: p}]}; };
+    const subsVista = new Function("S", "api", "location", "$", "grid", "markSubsSeen", "title", "brotaEnSubs", "ic", "CFG", "fOn", "loading", "skel", "NEWS", "apuntaNuevos", "paintBadge", "enTandas", "fallo", "CANAL_A_LA_VEZ", "VIDEOS_POR_CANAL", "ANDROID",
+      "let comprobado = 0; return ({" + trozo("  async subs(m) {", "\n  },\n") + "}).subs;")(
+      {subs: todos}, pide, lugar, () => r, l => (ensenados = l, ""), () => vistos++, () => {}, () => {}, () => "", {}, () => true, () => "", () => "", {}, () => {}, () => {}, enTandas, fallo, CANAL_A_LA_VEZ, VIDEOS_POR_CANAL, false);
+    await subsVista({});
+    return {vistos, ensenados};
+  };
+  assert.strictEqual((await vista(20, true)).vistos, 0, "si sales antes de que cargue, los avisos no se dan por vistos");
+  const muchos = await vista(200, false);
+  assert.strictEqual(muchos.vistos, 1);
+  assert.strictEqual(muchos.ensenados.length, 200, "con 200 canales se enseña al menos un vídeo de cada uno");
   console.log("OK  enTandas: 8 a la vez, baja a 4 tras un fallo y no reintenta; avisos de todos los canales cada 30 min");
 })().catch(e => { console.error(e.message || e); process.exit(1); });
