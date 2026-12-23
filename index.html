@@ -2561,7 +2561,10 @@ function apuntaNuevos(subs, lists) { // compara lo más nuevo de cada canal con 
     const feed = lists[i]?.feed, ids = (lists[i] || []).slice(0, feed ? 15 : 5).map(v => v.id);
     if (!ids.length) return;
     if (!seen[c.id]) seen[c.id] = ids.slice(0, 10); // la primera vez nada cuenta como nuevo
-    else NEWS[c.id] = feed ? nuevosDelFeed(ids, seen[c.id]) : ids.filter(id => !seen[c.id].includes(id));
+    else { // se une a lo que ya avisaba: la lista del canal no trae los directos y, si los borrase, no quedarían como vistos y volverían a avisar
+      const ahora = feed ? nuevosDelFeed(ids, seen[c.id]) : ids.filter(id => !seen[c.id].includes(id));
+      NEWS[c.id] = [...new Set([...ahora, ...(NEWS[c.id] || []).filter(id => !seen[c.id].includes(id))])];
+    }
   });
   putSeen(seen);
 }

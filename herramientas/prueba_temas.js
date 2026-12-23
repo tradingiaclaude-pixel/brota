@@ -2,7 +2,7 @@
 const fs = require("fs"), path = require("path");
 const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8").replace(/\r/g, "");
 const trozo = (desde, hasta) => { const a = html.indexOf(desde), b = html.indexOf(hasta, a); if (a < 0 || b < 0) throw Error("no encuentro " + desde); return html.slice(a, b); };
-const codigo = trozo("const STOP =", "\n// ").replace(/^const /gm, "var ") + "\n" + trozo("const fallo = d =>", "\n") + "\n" + trozo("// Con el feed (con fechas)", "const newCount =");
+const codigo = trozo("const STOP =", "\n// ").replace(/^const /gm, "var ") + "\n" + trozo("const fallo = d =>", "\n") + "\n" + trozo("// Con el feed (con fechas)", "const newCount =") + "\n" + trozo("function markSubsSeen()", "// --- Mini");
 const ok = (c, q) => { if (!c) { console.error("FALLA: " + q); process.exit(1); } console.log("ok: " + q); };
 
 const pedidas = [], seen = {}, S = {subs: []};
@@ -12,7 +12,7 @@ const m = new Function("api", "seen", "S", "fOn", `var NEWS = {}, comprobando = 
 const VIDEOS_POR_CANAL = 8, CANAL_A_LA_VEZ = 8, CADA_AVISO = 0, document = {hidden: false}, location = {hash: ""}, paintBadge = () => {};
 const getSeen = () => seen, putSeen = () => {}, enTandas = (l, n, f) => Promise.all(l.map(f));
 ${codigo}
-return {words, nuevosDelFeed, estadoCanal, proponerTemas, ultimosDe, checkNew, news: () => NEWS};`)(api, seen, S, () => youtube);
+return {words, nuevosDelFeed, estadoCanal, proponerTemas, ultimosDe, checkNew, apuntaNuevos, markSubsSeen, news: () => NEWS};`)(api, seen, S, () => youtube);
 
 (async () => {
   // Prueba 14: funciones puras
@@ -47,11 +47,20 @@ return {words, nuevosDelFeed, estadoCanal, proponerTemas, ultimosDe, checkNew, n
   respuestas = {"/api/feed": {videos: vids("v4", "v3", "v2", "v1", "directo-viejo")}};
   await new Promise(r => setTimeout(r, 2)); await m.checkNew();
   ok(m.news()[id].join() === "v4", "solo es nuevo lo que sale antes del primer vídeo ya visto");
+  m.markSubsSeen(); // v4 ya visto: lo que sigue sin ver se conserva entre comprobaciones
   for (const [r, que] of [[{videos: [], fallo: true}, "con fallo"], [null, "sin /api/feed (versión en Rust)"]]) {
     pedidas.length = 0; respuestas = {"/api/feed": r, "/api/channel": {videos: vids("v5", "v3")}};
     await new Promise(r => setTimeout(r, 2)); await m.checkNew();
     ok(pedidas.length === 2 && pedidas[1].startsWith("/api/channel?id=" + id) && m.news()[id].join() === "v5", `feed ${que}: se usa la lista del canal`);
   }
+  // Un directo avisa una vez: al abrir Suscripciones (la lista del canal no lo trae) queda visto
+  m.markSubsSeen();
+  respuestas = {"/api/feed": {videos: vids("directo", "v5", "v4")}};
+  await new Promise(r => setTimeout(r, 2)); await m.checkNew();
+  ok(m.news()[id].join() === "directo", "un directo nuevo avisa");
+  m.apuntaNuevos(S.subs, [vids("v5", "v4")]); m.markSubsSeen(); // lo que hace la vista
+  await new Promise(r => setTimeout(r, 2)); await m.checkNew();
+  ok(!m.news()[id]?.length, "tras abrir Suscripciones, el directo no vuelve a avisar");
   pedidas.length = 0; await m.ultimosDe({id: "@canal"});
   ok(pedidas.length === 1 && pedidas[0].startsWith("/api/channel?"), "un id que no empieza por UC no pide feed");
   pedidas.length = 0; youtube = false;
