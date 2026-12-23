@@ -98,16 +98,29 @@ def desinstalar():
 def abrir():
     import server
     port = server.PORT
-    # al actualizar, la ventana vieja tarda un momento en soltar el puerto: se espera hasta 10 s en vez de rendirse
-    # (el 21/11/2026 la nueva se rindió a la primera, la vieja se cerró y Brota se quedó sin servidor y en blanco)
-    for _ in range(40):
+    listo = threading.Event()
+
+    def coger_puerto():  # mientras la ventana viva: si otro Brota tiene el puerto, se coge en cuanto lo suelte
+        intento = 0
         try:
-            httpd = server.make_server(port)
-            threading.Thread(target=httpd.serve_forever, daemon=True).start()
-            break
-        except OSError:
-            time.sleep(0.25)
-    # si sigue ocupado tras 10 s, es otro Brota abierto de verdad: la ventana usa ese
+            while True:
+                try:
+                    httpd = server.make_server(port)
+                except OSError:
+                    intento += 1
+                    if intento == 40:  # 10 s ocupado: la ventana se abre usando ese y aquí se sigue intentando
+                        listo.set()
+                    time.sleep(0.25 if intento < 40 else 1)
+                    continue
+                threading.Thread(target=httpd.serve_forever, daemon=True).start()
+                return
+        finally:
+            listo.set()
+
+    # al actualizar, la ventana vieja tarda un momento en soltar el puerto. Rendirse dejaba a la nueva sin servidor y en blanco
+    # en cuanto la vieja se cerraba (21/11/2026, y el 23/12/2026 tras más de 10 s)
+    threading.Thread(target=coger_puerto, daemon=True).start()
+    listo.wait()
     # portátiles con Intel y NVIDIA: que la ventana (vídeo y animaciones) vaya por la NVIDIA, no por la gráfica integrada
     os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = ("--force_high_performance_gpu " + os.environ.get("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "")).strip()
     url = f"http://localhost:{port}/"
@@ -119,6 +132,8 @@ def abrir():
     except Exception:  # sin ventana (un Linux sin pywebview o sin GTK/Qt): Brota en el navegador de siempre
         webbrowser.open(url)
         threading.Event().wait()
+    else:
+        server.salir()  # ventana cerrada: se sale ya, para soltar el puerto
 
 
 if __name__ == "__main__":

@@ -1,0 +1,22 @@
+# Suscripciones: servidor de la ventana, canales sin id y fotos (herramientas/prueba_suscripciones.py y .js).
+name: Prueba de Suscripciones
+on:
+  pull_request:
+    paths: ["index.html", "server.py", "app.py", "herramientas/prueba_suscripciones.*", ".github/workflows/prueba-suscripciones.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probar:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -X utf8 herramientas/prueba_suscripciones.py
+      - run: node herramientas/prueba_suscripciones.js
