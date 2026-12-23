@@ -1191,7 +1191,7 @@ const pages = {
     const aqui = location.hash, vista = VISTA, subs = vista.subs; // todos los canales, en tandas; si sales de la vista, deja de pedir
     let llegados = 0;
     const pinta = lists => { vista.lists = lists; if (location.hash === aqui && VISTA === vista) pintaCuerpo(); }; // sale por tandas: lo que ya llegó se ve enseguida
-    const lists = await enTandas(subs, CANAL_A_LA_VEZ, c => location.hash === aqui ? api(`/api/channel?id=${encodeURIComponent(c.id)}&n=${VIDEOS_POR_CANAL}`).then(d => { if (d?.avatar) try { localStorage.avatars = JSON.stringify({...avatars(), [c.id]: d.avatar}); } catch {} return fallo(d); }) : [],
+    const lists = await enTandas(subs, CANAL_A_LA_VEZ, c => location.hash === aqui ? api(`/api/channel?id=${encodeURIComponent(c.id)}&n=${VIDEOS_POR_CANAL}`).then(d => { if (d?.avatar) ponAvatar(c.id, d.avatar); return fallo(d); }) : [],
       l => (++llegados === 1 || llegados % 8 === 0) && pinta(l));
     const mal = lists.filter(l => l?.failed).length;
     const aviso = avisoCarga(mal);
@@ -1448,7 +1448,7 @@ function renderInfo(v) {
   $("info").innerHTML = `<h1 translate="no">${esc(v.title)}</h1>
     <div class="row"><a href="#/channel/${esc(v.channel_id)}" class="av" aria-hidden="true" tabindex="-1">${letter(v.channel)}</a>
       <div class="grow" style="min-width:140px"><a href="#/channel/${esc(v.channel_id)}"><b translate="no">${esc(v.channel)}</b></a><div class="meta">${v.channel_follower_count != null ? fmt(v.channel_follower_count) + " suscriptores" : "&nbsp;"}</div></div>
-      <button class="sub ${subbed ? "on" : ""}" onclick="subscribe({id:${V}.channel_id,name:${V}.channel});renderInfo(${V})">${subbed ? "Suscrito" : "Suscribirse"}</button>
+      <button class="sub ${subbed ? "on" : ""}" ${v.channel_id ? "" : "disabled"} onclick="subscribe({id:${V}.channel_id,name:${V}.channel});renderInfo(${V})">${subbed ? "Suscrito" : "Suscribirse"}</button>
       <button class="pill ${liked ? "on" : ""}" aria-pressed="${liked}" onclick="toggle('liked','${v.id}');renderInfo(${V})">${ic("like")}${v.like_count != null ? fmt(v.like_count + (liked ? 1 : 0)) : "Me gusta"}</button>
       <button class="pill" onclick="listen('${v.id}')" title="Solo el sonido, como una radio, aunque cambies de página">${ic("headphones")}Escuchar</button>
       ${saveMenu(v)}
@@ -1630,7 +1630,9 @@ async function sinSubs(id, handle, videos) { // la página del canal ya no trae 
   const d = await fetch(`/api/video?id=${encodeURIComponent(v.id)}&h=${HQ}`).then(r => r.ok ? r.json() : null).catch(() => null), e = $("nsubs");
   if (e && d?.channel_id === id && d.channel_follower_count != null) e.textContent = `${handle || ""} · ${fmt(d.channel_follower_count)} suscriptores`;
 }
+const conId = c => typeof c?.id === "string" && !["", "null", "undefined"].includes(c.id); // sin id no es un canal
 function subscribe(c) {
+  if (!conId(c)) return;
   const i = S.subs.findIndex(x => x.id === c.id);
   i >= 0 ? S.subs.splice(i, 1) : S.subs.push(c); save(); sidebar(currentRoute());
 }
@@ -2901,15 +2903,20 @@ async function didYouMean(q) { // corrector: compara con lo que la gente busca d
 
 // --- Historias (estilo Instagram): lo último de tus canales ---
 const avatars = () => { try { return JSON.parse(localStorage.avatars || "{}"); } catch { return {}; } };
+function ponAvatar(id, url) { // guarda y pinta una foto; se relee justo antes de escribir para no pisar las de otra carga
+  try { localStorage.avatars = JSON.stringify({...avatars(), [id]: url}); } catch {}
+  const q = CSS.escape(id), img = cls => `<img class="${cls}" src="${im(url, 96)}" alt="">`;
+  document.querySelectorAll(`.story[data-id="${q}"] .ring`).forEach(r => r.innerHTML = img("av"));
+  document.querySelectorAll(`aside a[href="#/channel/${q}"] .chav`).forEach(x => x.outerHTML = img("av chav"));
+  document.querySelectorAll(`.subcanales a[href="#/channel/${q}"] span.av`).forEach(x => x.outerHTML = img("av"));
+}
 async function fillAvatars() { // fotos reales de los canales, de una en una y guardadas para la próxima vez
   if (!fOn("yt")) return;
   const A = avatars();
   for (const c of (window.STORIES || []).filter(c => !c.avatar && !A[c.id]).slice(0, 10)) {
     const d = await api(`/api/channel?id=${encodeURIComponent(c.id)}&n=${VIDEOS_POR_CANAL}`); // como los avisos (REA vio el canal pedido dos veces)
     if (!d?.avatar) continue;
-    A[c.id] = c.avatar = d.avatar; try { localStorage.avatars = JSON.stringify(A); } catch {}
-    document.querySelectorAll(`.story[data-id="${CSS.escape(c.id)}"] .ring`).forEach(r => r.innerHTML = `<img class="av" src="${im(d.avatar, 96)}" alt="">`);
-    document.querySelectorAll(`aside a[href="#/channel/${CSS.escape(c.id)}"] .chav`).forEach(x => x.outerHTML = `<img class="av chav" src="${im(d.avatar, 96)}" alt="">`);
+    ponAvatar(c.id, c.avatar = d.avatar);
   }
 }
 const seenStories = () => { try { return JSON.parse(localStorage.seenStories || "{}"); } catch { return {}; } };
@@ -3085,7 +3092,7 @@ addEventListener("keydown", e => {
   if (e.shiftKey && k === "n") { e.preventDefault(); next(); } else if (act) { e.preventDefault(); act(); }
 });
 try { if (localStorage.mini === "1") document.body.classList.add("mini"); applyFx(); } catch {}
-loadConfig().then(() => local() ? (() => { try { return JSON.parse(localStorage.brota || "{}"); } catch { return {}; } })() : fetch("/api/state").then(r => r.json())).then(s => { S = {...S, ...s}; if (typeof S.noShorts !== "boolean") try { if (localStorage.noShorts === "false") setNoShorts(false); } catch {} algCargar(); S.interests = cleanInterests(S.interests); try { if (localStorage.sinAnuncios !== "1") { localStorage.mode = "native"; localStorage.sinAnuncios = "1"; } } catch {} route(); setTimeout(novedades, 1200); setTimeout(() => exploreList("Tendencias"), 9000); setTimeout(checkNew, 5000); setInterval(checkNew, 60e3); }).catch(route);
+loadConfig().then(() => local() ? (() => { try { return JSON.parse(localStorage.brota || "{}"); } catch { return {}; } })() : fetch("/api/state").then(r => r.json())).then(s => { S = {...S, ...s}; S.subs = (S.subs || []).filter(conId); if (typeof S.noShorts !== "boolean") try { if (localStorage.noShorts === "false") setNoShorts(false); } catch {} algCargar(); S.interests = cleanInterests(S.interests); try { if (localStorage.sinAnuncios !== "1") { localStorage.mode = "native"; localStorage.sinAnuncios = "1"; } } catch {} route(); setTimeout(novedades, 1200); setTimeout(() => exploreList("Tendencias"), 9000); setTimeout(checkNew, 5000); setInterval(checkNew, 60e3); }).catch(route);
 </script>
 </body>
 </html>
