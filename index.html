@@ -410,6 +410,7 @@ async function enTandas(items, n, pide, alTerminar) { // si una petición falla 
 }
 const CANAL_A_LA_VEZ = 8;
 const VIDEOS_POR_CANAL = 8; // todos piden los mismos vídeos de cada canal: el servidor guarda la respuesta por ese número y así vale para todos
+const avisoCarga = n => n === 1 ? "No he podido cargar 1 canal. Prueba otra vez en un momento." : `No he podido cargar ${n} canales. Prueba otra vez en un momento.`;
 const fallo = d => { const l = d?.videos || []; if (!d || (d.fallo && !l.length)) l.failed = true; return l; }; // sin respuesta: lista vacía marcada para que enTandas retroceda
 // --- Brota 3.5: de dónde salen los vídeos. YouTube es una fuente más (se puede apagar), junto a PeerTube, Internet Archive y otros Brota ---
 const FUENTES0 = {yt: true, pt: true, ia: true}, FNOMBRE = {yt: "YouTube", pt: "PeerTube", ia: "Internet Archive"};
@@ -1193,7 +1194,7 @@ const pages = {
     const lists = await enTandas(subs, CANAL_A_LA_VEZ, c => location.hash === aqui ? api(`/api/channel?id=${encodeURIComponent(c.id)}&n=${VIDEOS_POR_CANAL}`).then(d => { if (d?.avatar) try { localStorage.avatars = JSON.stringify({...avatars(), [c.id]: d.avatar}); } catch {} return fallo(d); }) : [],
       l => (++llegados === 1 || llegados % 8 === 0) && pinta(l));
     const mal = lists.filter(l => l?.failed).length;
-    const aviso = mal === 1 ? "No he podido cargar 1 canal. Prueba otra vez en un momento." : `No he podido cargar ${mal} canales. Prueba otra vez en un momento.`;
+    const aviso = avisoCarga(mal);
     if (!lists.some(l => l?.length)) vista.vacio = mal === subs.length ? "No pude mirar tus canales ahora. Vuelve a intentarlo luego." : mal ? aviso : "Nada por aquí todavía.";
     else if (mal) vista.nota = aviso;
     vista.fin = true;
@@ -2976,7 +2977,8 @@ function pintaCuerpo() {
   if (!filtrado) return void (el.innerHTML = vacio ? loading(vacio) : rejilla ? meta(nota) + rejilla : fin ? "" : skel(12));
   if (!L.length) return void (el.innerHTML = fin ? loading("Ningún canal con este filtro.") : skel(4));
   const A = avatars(), aros = getAros();
-  el.innerHTML = meta(nota) + `<div class="subcanales">${L.map(c => {
+  const mal = fin ? subs.filter((c, i) => ids.has(c.id) && lists[i]?.failed).length : 0; // con filtro, solo los canales filtrados
+  el.innerHTML = meta(mal ? avisoCarga(mal) : "") + `<div class="subcanales">${L.map(c => {
     const a = c.avatar || A[c.id], t = textoEstado(estadoSub(c.id, aros), aroDe(c.id, aros).length);
     return `<a href="#/channel/${esc(c.id)}">${a ? `<img class="av" src="${im(a, 96)}" alt="" loading="lazy">` : `<span class="av">${letter(c.name)}</span>`}<span><b translate="no">${esc(c.name)}</b><small>${t}</small></span></a>`;
   }).join("")}</div>` + (rejilla || (fin ? "" : skel(4)));
