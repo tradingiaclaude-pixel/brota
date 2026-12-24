@@ -4,10 +4,12 @@ Al abrir Brota.exe desde fuera de su carpeta de instalación, se instala solo: c
 %LOCALAPPDATA%\\Programs\\Brota, crea los accesos directos (Escritorio e Inicio) y lo registra en
 «Aplicaciones instaladas» para poder desinstalarlo. «Brota.exe --desinstalar» lo quita.
 En macOS y Linux no hay instalador: se abre en su ventana (pywebview) o, si no la hay, en el navegador.
+En Linux, «brota --cerrar» (o «Cerrar Brota» en el menú) apaga el que esté abierto.
 """
-import os, shutil, subprocess, sys, threading, time, webbrowser
+import json, os, shutil, signal, subprocess, sys, threading, time, urllib.request, webbrowser
 
 WINDOWS = os.name == "nt"
+LINUX = sys.platform.startswith("linux")
 if WINDOWS:
     import winreg
 
@@ -95,9 +97,38 @@ def desinstalar():
     subprocess.Popen(f'cmd /c timeout /t 2 /nobreak >nul & rmdir /s /q "{DESTINO}"', creationflags=subprocess.CREATE_NO_WINDOW)
 
 
+def ya_abierto(port, version):  # ¿contesta en ese puerto un Brota de esta misma versión? Uno más viejo se está actualizando
+    try:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f"http://127.0.0.1:{port}/api/config", timeout=3) as r:
+            return json.load(r).get("version") == version
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def cerrar():  # sin ventana, cerrar la pestaña no apaga Brota: esto sí
+    import server
+    try:
+        with open(os.path.join(server.HOME, "brota.pid")) as f:
+            pid = int(f.read())
+        # solo si ese número sigue siendo un Brota (tras un apagón puede ser ya de otro programa)
+        if pid == os.getpid() or os.path.basename(os.readlink(f"/proc/{pid}/exe").split(" (deleted)")[0]) != os.path.basename(sys.executable):
+            return
+        os.kill(pid, signal.SIGTERM)
+        for _ in range(100):  # hasta que suelte el puerto, para poder abrirlo otra vez enseguida
+            os.kill(pid, 0)
+            time.sleep(0.1)
+    except (OSError, ValueError):
+        pass
+
+
 def abrir():
     import server
     port = server.PORT
+    if LINUX and server.FROZEN:
+        if ya_abierto(port, server.VERSION):  # abrirlo otra vez solo enseña el que hay: no deja otro programa esperando
+            webbrowser.open(f"http://localhost:{port}/")
+            return
+        signal.signal(signal.SIGTERM, lambda *_: server.salir())  # al cerrarlo (o la sesión) acaba de guardar antes de salir
     listo = threading.Event()
 
     def coger_puerto():  # mientras la ventana viva: si otro Brota tiene el puerto, se coge en cuanto lo suelte
@@ -113,6 +144,9 @@ def abrir():
                     time.sleep(0.25 if intento < 40 else 1)
                     continue
                 threading.Thread(target=httpd.serve_forever, daemon=True).start()
+                if LINUX:
+                    with open(os.path.join(server.HOME, "brota.pid"), "w") as f:
+                        f.write(str(os.getpid()))
                 return
         finally:
             listo.set()
@@ -144,6 +178,8 @@ def abrir():
 if __name__ == "__main__":
     if WINDOWS and "--desinstalar" in sys.argv:
         desinstalar()
+    elif LINUX and "--cerrar" in sys.argv:
+        cerrar()
     elif WINDOWS and getattr(sys, "frozen", False) and os.path.normcase(sys.executable) != os.path.normcase(EXE_DESTINO) and not os.environ.get("BROTA_SIN_INSTALAR") and not os.environ.get("BROTA_HOME"):
         instalar()  # primer arranque desde Descargas o desde dist: se instala y abre la copia instalada
     else:

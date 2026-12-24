@@ -21,6 +21,12 @@ Exec=/opt/brota/Brota
 Icon=brota
 Terminal=false
 Categories=AudioVideo;Video;Network;
+Actions=cerrar;
+
+[Desktop Action cerrar]
+Name=Cerrar Brota
+Name[en]=Quit Brota
+Exec=/opt/brota/Brota --cerrar
 DESK
 TAM=$(du -sk "$T" | cut -f1)
 install -d "$T/DEBIAN"
@@ -31,6 +37,7 @@ Architecture: amd64
 Maintainer: Brota <noreply@github.com>
 Installed-Size: $TAM
 Depends: libc6 (>= 2.35), xdg-utils
+Recommends: ffmpeg
 Section: video
 Priority: optional
 Homepage: https://github.com/tradingiaclaude-pixel/brota

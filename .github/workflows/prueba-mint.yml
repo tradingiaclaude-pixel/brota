@@ -3,22 +3,74 @@ on:
   workflow_dispatch:
   push:
     branches: ["equipo/t94-*"]
+  pull_request:
+    paths: ["app.py", "server.py", "index.html", "herramientas/hacer-deb.sh", "herramientas/prueba_linux.py", "herramientas/prueba_traslado.py", "herramientas/mint/**", ".github/workflows/prueba-mint.yml"]
 permissions:
   contents: read
 jobs:
-  publicado:
+  compilar:
+    runs-on: ubuntu-22.04  # la misma base que la versión que se publica (compilar.yml)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compilar como en compilar.yml
+        run: |
+          pip install pyinstaller
+          pip install --require-hashes --no-deps --force-reinstall -r requirements-ytdlp.txt
+          pyinstaller --noconfirm --windowed --name Brota --icon hoja.png --onefile \
+            --add-data "index.html:." --add-data "manifest.json:." --add-data "hoja.png:." --add-data "inter.woff2:." --add-data "inter-OFL.txt:." \
+            --collect-submodules yt_dlp --collect-all yt_dlp_ejs \
+            --exclude-module setuptools --exclude-module pkg_resources --exclude-module _distutils_hack --exclude-module pydoc_data app.py
+          mkdir salida && tar -czf salida/Brota-Linux.tar.gz -C dist Brota
+          herramientas/hacer-deb.sh 0 dist/Brota salida
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mint-paquetes
+          path: salida
+  datos-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Crear datos inventados con Brota en Windows
+        env:
+          PYTHONUTF8: "1"
+        run: python herramientas/prueba_traslado.py crear traslado/datos
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mint-datos
+          path: traslado
+  mint:
+    needs: [compilar, datos-windows]
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Bajar los paquetes publicados (v3.8.4)
+      - uses: actions/download-artifact@v4
+        with:
+          name: mint-paquetes
+          path: paquetes
+      - uses: actions/download-artifact@v4
+        with:
+          name: mint-datos
+          path: traslado
+      - name: Probar en Mint 27
+        run: docker run --rm --security-opt seccomp=unconfined --security-opt apparmor=unconfined --shm-size=1g -v "$PWD:/r:ro" -v "$PWD/salida:/o" linuxmintd/mint27-amd64 bash /r/herramientas/mint/probar.sh /r /r/paquetes /r/traslado /o
+      - name: Antes del arreglo (paquete publicado v3.8.4)
+        if: always() && github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download v3.8.4 -p "Brota-Linux.*" -D pub --repo "$GITHUB_REPOSITORY"
-      - name: Explorar en Mint 27
-        run: docker run --rm --security-opt seccomp=unconfined --security-opt apparmor=unconfined --shm-size=1g -v "$PWD:/r:ro" -v "$PWD/salida:/o" linuxmintd/mint27-amd64 bash /r/herramientas/mint/descubrir.sh /r/pub /o
+        run: |
+          gh release download v3.8.4 -p "Brota-Linux.*" -D pub --repo "$GITHUB_REPOSITORY"
+          docker run --rm -v "$PWD:/r:ro" linuxmintd/mint27-amd64 bash -c 'apt-get update -qq >/dev/null; apt-get install -y -qq /r/pub/Brota-Linux.deb procps >/dev/null; useradd -m probar; cp -r /r/traslado /tmp/t; chown -R probar /tmp/t; su probar -c "python3 /r/herramientas/prueba_linux.py /usr/bin/brota"; echo "salida $?"; su probar -c "python3 /r/herramientas/prueba_traslado.py comprobar /tmp/t/datos /usr/bin/brota"; echo "salida $?"' 2>&1 | tee antes.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: mint-publicado
-          path: salida
+          name: mint-capturas
+          path: |
+            salida
+            antes.txt
