@@ -9,7 +9,7 @@ const pedidas = [], seen = {}, S = {subs: []};
 let respuestas = {}, youtube = true;
 const api = async url => { pedidas.push(url); return respuestas[url.split("?")[0]] ?? null; };
 const m = new Function("api", "seen", "S", "fOn", `var NEWS = {}, comprobando = false, comprobado = 0;
-const VIDEOS_POR_CANAL = 8, CANAL_A_LA_VEZ = 8, CADA_AVISO = 0, document = {hidden: false}, location = {hash: ""}, paintBadge = () => {};
+const VIDEOS_POR_CANAL = 8, CANAL_A_LA_VEZ = 8, CADA_AVISO = 0, document = {hidden: false}, location = {hash: ""}, CFG = {}, paintBadge = () => {};
 const localStorage = {}, getSeen = () => seen, putSeen = () => {}, enTandas = (l, n, f) => Promise.all(l.map(f));
 ${codigo}
 return {temaDeCanal, filtraCanales, estadoCirculo, textoEstado, ordenCirculos, aroDe, abreAro, fechaDe, FECHAS, words, nuevosDelFeed, estadoCanal, limpiaNombre, errorNombre, ponEnTema, borraTema, reponTema, ultimosDe, checkNew, apuntaNuevos, markSubsSeen, news: () => NEWS};`)(api, seen, S, () => youtube);

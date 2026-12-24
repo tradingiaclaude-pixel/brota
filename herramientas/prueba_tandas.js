@@ -41,9 +41,9 @@ async function ensayo(total, falla, respuestaMala) {
   const pedidos = [], documento = {hidden: false};
   let abiertas = 0, maximo = 0, ahora = 1e12;
   const api = async p => { pedidos.push(p); maximo = Math.max(maximo, ++abiertas); await new Promise(setImmediate); abiertas--; return {videos: [{id: "v" + p}]}; };
-  const avisos = new Function("S", "api", "document", "Date", "fOn", "getSeen", "putSeen", "paintBadge", "enTandas", "fallo", "CANAL_A_LA_VEZ", "VIDEOS_POR_CANAL", "location",
+  const avisos = new Function("S", "api", "document", "Date", "fOn", "getSeen", "putSeen", "paintBadge", "enTandas", "fallo", "CANAL_A_LA_VEZ", "VIDEOS_POR_CANAL", "location", "CFG",
     trozo("let NEWS = {}", "  } finally { comprobando = false; }\n}\n") + "return checkNew;")(
-    {subs}, api, documento, {now: () => ahora}, () => true, () => ({}), () => {}, () => {}, enTandas, fallo, CANAL_A_LA_VEZ, VIDEOS_POR_CANAL, {hash: "#/"});
+    {subs}, api, documento, {now: () => ahora}, () => true, () => ({}), () => {}, () => {}, enTandas, fallo, CANAL_A_LA_VEZ, VIDEOS_POR_CANAL, {hash: "#/"}, {guest: false});
   await avisos();
   assert.strictEqual(pedidos.length, 45, "los avisos miran todos los canales, no solo 30");
   assert.strictEqual(maximo, 8);
@@ -53,6 +53,18 @@ async function ensayo(total, falla, respuestaMala) {
   assert.strictEqual(pedidos.length, 45, "con la app oculta no se pide");
   documento.hidden = false; await avisos();
   assert.strictEqual(pedidos.length, 90);
+  // Invitado (otro equipo o la web) con más de 100 canales: el servidor le da 40 peticiones por minuto entre
+  // feed, búsqueda y vídeo. Los avisos no pueden gastarlas, o después no puede buscar ni abrir un vídeo.
+  let cupo = 40;
+  const vistos = [];
+  const apiInvitado = async p => { if (/^\/api\/(search|video|stream|feed)\?/.test(p) && cupo-- <= 0) return null; vistos.push(p); return {videos: [{id: "v"}]}; };
+  const uc = [...Array(150).keys()].map(k => ({id: "UC" + String(k).padStart(22, "0")}));
+  const avisosInvitado = new Function("S", "api", "document", "Date", "fOn", "getSeen", "putSeen", "paintBadge", "enTandas", "fallo", "CANAL_A_LA_VEZ", "VIDEOS_POR_CANAL", "location", "CFG",
+    trozo("let NEWS = {}", "  } finally { comprobando = false; }\n}\n") + "return checkNew;")(
+    {subs: uc}, apiInvitado, {hidden: false}, {now: () => 1e12}, () => true, () => ({}), () => {}, () => {}, enTandas, fallo, CANAL_A_LA_VEZ, VIDEOS_POR_CANAL, {hash: "#/"}, {guest: true});
+  await avisosInvitado();
+  assert.strictEqual(vistos.filter(p => p.startsWith("/api/channel?")).length, 150, "el invitado también tiene avisos de todos sus canales");
+  assert(await apiInvitado("/api/video?id=abcdefghijk"), "tras los avisos, el invitado aún puede abrir un vídeo");
   // El servidor guarda cada canal por el número de vídeos pedido: todos deben pedir el mismo, o se pide dos veces.
   assert(pedidos.every(p => p.endsWith("&n=" + VIDEOS_POR_CANAL)), pedidos[0]);
   const numeros = [...html.matchAll(/\/api\/channel\?id=\$\{encodeURIComponent\(c\.id\)\}&n=([^`]*)`/g)].map(m => m[1]);
