@@ -53,6 +53,8 @@
 !/herramientas/prueba_sano.js
 !/herramientas/prueba_algoritmo.js
 !/herramientas/hacer-deb.sh
+!/herramientas/prueba_arranque.py
+!/herramientas/prueba_aviso_lento.js
 __pycache__/
 !/movil/
 /movil/src/brota/server.py
