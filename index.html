@@ -3058,21 +3058,44 @@ function buscaCanal(q) {
 }
 function pintaCuerpo() {
   const el = $("r"); if (!el || !$("filtros")) return;
+  // Repinta tocando solo lo que cambia: las tarjetas que siguen son las mismas, así no recargan su foto, no se vuelven a animar ni pierden el foco.
+  function repone(el, html) {
+    const esRejilla = n => n.classList.contains("grid") && !n.getAttribute("aria-busy"), firma = n => n.outerHTML.replace(/ style="[^"]*"/, ""); // sin el retardo de la animación, que cambia con el puesto
+    const rejilla = [...(el.children || [])].find(esRejilla);
+    if (!rejilla) { el.innerHTML = html; [...(el.children || [])].filter(esRejilla).forEach(g => [...g.children].forEach(n => n.firma = firma(n))); return; }
+    const t = document.createElement("template"); t.innerHTML = html;
+    const fuera = [...t.content.children], nueva = fuera.find(esRejilla);
+    if (!nueva) return void (el.innerHTML = html);
+    const foco = rejilla.contains(document.activeElement) && document.activeElement;
+    const viejas = new Map([...rejilla.children].map(n => [n.firma, n]));
+    const tarjetas = [...nueva.children].map(n => {
+      const f = firma(n), v = viejas.get(f);
+      if (!v) { n.firma = f; return n; }
+      viejas.delete(f); v.style.animation = "none"; return v;
+    });
+    const quedan = new Set(tarjetas);
+    [...rejilla.children].forEach(n => quedan.has(n) || n.remove());
+    tarjetas.forEach((n, i) => rejilla.children[i] === n || rejilla.insertBefore(n, rejilla.children[i] || null));
+    [...el.children].forEach(n => n === rejilla || n.remove()); // lo de alrededor (avisos y canales) sí se pinta entero
+    fuera.slice(0, fuera.indexOf(nueva)).forEach(n => el.insertBefore(n, rejilla));
+    fuera.slice(fuera.indexOf(nueva) + 1).forEach(n => el.appendChild(n));
+    if (foco && foco.isConnected && document.activeElement !== foco) foco.focus({preventScroll: true});
+  }
   const {subs, lists, nuevos, nota, vacio, fin} = VISTA, filtrado = !!(FILTRO.tema || FILTRO.estado);
   const L = filtrado ? filtraCanales(subs, FILTRO, temaSub, estadoSub) : subs, ids = new Set(L.map(c => c.id));
   const suyas = subs.map((c, i) => ids.has(c.id) ? lists[i] : null), mixed = [];
   for (let i = 0; i < 8; i++) suyas.forEach(l => l && l[i] && mixed.push(l[i])); // lo más nuevo de cada canal primero
   const rejilla = mixed.length ? grid(mixed.slice(0, Math.max(160, subs.length)).map(v => nuevos.has(v.id) ? {...v, why: "Nuevo de tu suscripción"} : v), true) : "";
   const meta = t => t ? `<p class="meta">${t}</p>` : "";
-  if (!filtrado) return void (el.innerHTML = vacio ? loading(vacio) : rejilla ? meta(nota) + rejilla : fin ? "" : skel(12));
+  if (!filtrado) return repone(el, vacio ? loading(vacio) : rejilla ? meta(nota) + rejilla : fin ? "" : skel(12));
   if (!L.length) return void (el.innerHTML = fin ? loading("Ningún canal con este filtro.") : skel(4));
   const A = avatars(), aros = getAros();
   const mal = fin ? subs.filter((c, i) => ids.has(c.id) && lists[i]?.failed).length : 0; // con filtro, solo los canales filtrados
   const foco = typeof document === "object" && document.activeElement?.dataset.mover;
-  el.innerHTML = meta(mal ? avisoCarga(mal) : "") + `<div class="subcanales">${L.map(c => {
+  repone(el, meta(mal ? avisoCarga(mal) : "") + `<div class="subcanales">${L.map(c => {
     const a = c.avatar || A[c.id], t = textoEstado(estadoSub(c.id, aros), aroDe(c.id, aros).length);
     return `<div><a href="#/channel/${esc(c.id)}">${a ? `<img class="av" src="${im(a, 96)}" alt="" loading="lazy">` : `<span class="av">${letter(c.name)}</span>`}<span><b translate="no">${esc(c.name)}</b><small>${t}</small></span></a>${moverA(c)}</div>`;
-  }).join("")}</div>` + (rejilla || (fin ? "" : skel(4)));
+  }).join("")}</div>` + (rejilla || (fin ? "" : skel(4))));
   if (foco) el.querySelector(`[data-mover="${CSS.escape(foco)}"]`)?.focus({preventScroll: true});
 }
 function pintaCirculos(reordenar) { // sin perder el desplazamiento ni el foco del teclado
