@@ -48,6 +48,26 @@ class Salida:
             raise ClienteSeFue(*e.args) from e
     def __getattr__(self, nombre):
         return getattr(self.w, nombre)
+T0 = time.time()
+
+
+def _apuntar(linea):  # con _LOG_CANDADO cogido: rota al pasar de 200 KB y añade una línea
+    if os.path.isfile(LOG) and os.path.getsize(LOG) > 200_000:
+        os.replace(LOG, LOG + ".1")
+    with open(LOG, "a", encoding="utf-8") as f:
+        f.write(time.strftime("%Y-%m-%d %H:%M:%S") + " " + linea + "\n")
+
+
+def fase(nombre, desde=None, ms=None, nota=""):
+    """Cuánto tarda cada paso hasta que se ve un vídeo (servidor_listo, ventana_lista, datos_video, primer_byte, reproduccion).
+    Solo el nombre del paso y los milisegundos: nunca títulos, direcciones ni identificadores."""
+    try:
+        with _LOG_CANDADO:
+            _apuntar(f"fase {nombre}: {int(ms if ms is not None else (time.time() - (desde or T0)) * 1000)} ms{nota}")
+    except Exception:
+        pass  # el registro nunca debe dar un fallo propio
+
+
 def registrar(donde):
     """Apunta en brota.log (en tu carpeta de datos, nunca sale de tu equipo) el fallo que se está tratando en un `except`.
     Solo el tipo de error y un mensaje corto, sin direcciones web, correos ni rutas de tu equipo. Un mismo fallo se apunta una vez por minuto
@@ -62,10 +82,7 @@ def registrar(donde):
             if ahora - _LOG_ULTIMO.get(clave, 0) < 60:
                 return
             _LOG_ULTIMO[clave] = ahora
-            if os.path.isfile(LOG) and os.path.getsize(LOG) > 200_000:
-                os.replace(LOG, LOG + ".1")
-            with open(LOG, "a", encoding="utf-8") as f:
-                f.write(time.strftime("%Y-%m-%d %H:%M:%S") + f" {donde}: {type(e).__name__}: {msg}\n")
+            _apuntar(f"{donde}: {type(e).__name__}: {msg}")
     except Exception:
         pass  # el registro nunca debe dar un fallo propio
 # yt-dlp: Brota.exe ya trae ESTA versión concreta (requirements.txt). Si la que se usa es más vieja, Brota baja justo esta (no «la última») salvo que lo apagues en Ajustes: nunca salta a otra versión sin que cambie Brota y se avise en Ajustes.
@@ -909,7 +926,13 @@ def extraer(vid, h="1080"):
     El candado hace que la ficha y los dos trozos del reproductor, pedidos a la vez, esperen a la misma extracción."""
     fmt = (f"bv*[height<={h}][vcodec^=av01][ext=mp4]+ba[ext=m4a]/" if h != "1080" else "") + "bv*[height<=1080][vcodec^=avc1][ext=mp4]+ba[ext=m4a]/b"
     with HD_LOCKS.setdefault((vid, h), threading.Lock()):
-        return cached(("x", vid, h), lambda: jget("-J", "-f", fmt, f"https://www.youtube.com/watch?v={vid}"))
+        def pide():
+            t = time.time()
+            # si YouTube no contesta en 10 s se corta y yt-dlp lo vuelve a intentar (de fábrica espera 20 s cada vez)
+            d = jget("-J", "--socket-timeout", "10", "-f", fmt, f"https://www.youtube.com/watch?v={vid}")
+            fase("datos_video", t, nota="" if d else " (sin datos)")
+            return d
+        return cached(("x", vid, h), pide)
 
 
 def video(vid, h="1080"):  # los detalles de la ficha, sin comentarios; salen de la misma extracción (y calidad) que el vídeo directo
@@ -1690,7 +1713,7 @@ class Handler(SimpleHTTPRequestHandler):
             if url.path == "/api/stream":  # reproductor propio: vídeo directo, nunca hay anuncios
                 if not VID.match(vid):
                     return self.send_error(400)
-                part = qs.get("part")
+                part, t = qs.get("part"), time.time()
                 if part in ("v", "a"):  # alta calidad: YouTube da imagen y sonido por separado y el navegador los junta
                     h = qs.get("h") if qs.get("h") in ("1440", "2160") else "1080"  # más de 1080p solo en AV1, si la gráfica lo decodifica (NVIDIA RTX 30/40)
                     fmts = extraer(vid, h).get("requested_formats") or []  # la misma extracción que la ficha: si ya la pidió (o se precargó), no se vuelve a YouTube
@@ -1699,7 +1722,10 @@ class Handler(SimpleHTTPRequestHandler):
                         return self.send_error(404)
                     # YouTube no sirve el enlace hasta unos segundos después (available_at): antes da 403
                     time.sleep(min(10, max(0, max(f.get("available_at") or 0 for f in fmts) - time.time())))
-                    return self.chunk(src[part == "a"], "video/mp4" if part == "v" else "audio/mp4")
+                    self.chunk(src[part == "a"], "video/mp4" if part == "v" else "audio/mp4")
+                    if part == "v" and (self.headers.get("Range") or "bytes=0-").startswith("bytes=0-"):
+                        fase("primer_byte", t)
+                    return
                 else:
                     src = []
                     if qs.get("h"):  # el reproductor llega aquí tras fallar la alta calidad: la extracción ya está hecha, no se vuelve a pedir a YouTube
@@ -1806,6 +1832,14 @@ class Handler(SimpleHTTPRequestHandler):
         if not isinstance(s, dict):
             return self.send_error(400)
         try:
+            if path == "/api/fase":  # la página dice cuánto ha tardado en verse el vídeo
+                if self.guest() or not self.same_site():
+                    return self.send_error(403)
+                ms = s.get("ms")
+                if type(ms) is not int or not 0 <= ms <= 600_000:
+                    return self.send_error(400)
+                fase("reproduccion", ms=ms, nota=" (ventana oculta)" if s.get("oculta") is True else "")
+                return self.json({"ok": True})
             if path == "/api/registro/borrar":
                 if self.guest() or not self.same_site():
                     return self.send_error(403)
@@ -2462,8 +2496,17 @@ class Handler(SimpleHTTPRequestHandler):
         if a >= size:
             return self.send_error(416)
         b = min(int(m[2] or size - 1), a + (2 << 20) - 1, size - 1)
-        with urlopen(Request(f"{src}&range={a}-{b}", headers={"User-Agent": "Mozilla/5.0"}), timeout=30) as r:
-            data = r.read()
+        for intento in (1, 2):  # un trozo que no llega en 10 s se pide otra vez, en vez de dejar el vídeo parado 30 s
+            try:
+                with urlopen(Request(f"{src}&range={a}-{b}", headers={"User-Agent": "Mozilla/5.0"}), timeout=10) as r:
+                    data = r.read()
+                break
+            except HTTPError:
+                raise  # YouTube ha contestado que no: repetir no lo arregla
+            except OSError:
+                if intento == 2:
+                    raise
+                registrar("trozo de video, se reintenta")
         self.send_response(206)
         for k, v in (("Content-Type", ctype), ("Content-Length", len(data)), ("Accept-Ranges", "bytes"),
                      ("Content-Range", f"bytes {a}-{a + len(data) - 1}/{size}")):
@@ -2553,4 +2596,6 @@ if __name__ == "__main__":  # desarrollo: python server.py 8091 (el 8090 es del 
         sys.exit(0)
     port = int(sys.argv[1]) if len(sys.argv) > 1 else PORT
     print(f"Brota en http://localhost:{port}")
-    make_server(port).serve_forever()
+    httpd = make_server(port)
+    fase("servidor_listo")
+    httpd.serve_forever()

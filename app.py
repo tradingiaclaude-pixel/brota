@@ -121,13 +121,18 @@ def abrir():
     # en cuanto la vieja se cerraba (21/11/2026, y el 23/12/2026 tras más de 10 s)
     threading.Thread(target=coger_puerto, daemon=True).start()
     listo.wait()
+    server.fase("servidor_listo")
     # portátiles con Intel y NVIDIA: que la ventana (vídeo y animaciones) vaya por la NVIDIA, no por la gráfica integrada
     os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = ("--force_high_performance_gpu " + os.environ.get("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "")).strip()
     url = f"http://localhost:{port}/"
     try:
         import webview
         webview.settings["ALLOW_DOWNLOADS"] = True  # «Descargar tus datos» y la copia de la clave de cifrado se guardan como archivos
-        webview.create_window(APP, url, width=1440, height=900, min_size=(900, 600), background_color="#000000")
+        ventana = webview.create_window(APP, url, width=1440, height=900, min_size=(900, 600), background_color="#000000")
+        try:
+            ventana.events.loaded += lambda: server.fase("ventana_lista")
+        except Exception:  # apuntar el tiempo nunca deja sin ventana
+            server.registrar("medir la ventana")
         webview.start(private_mode=False, storage_path=os.path.join(server.HOME, "ventana"))  # guarda ajustes y «Seguir viendo»
     except Exception:  # sin ventana (un Linux sin pywebview o sin GTK/Qt): Brota en el navegador de siempre
         webbrowser.open(url)
