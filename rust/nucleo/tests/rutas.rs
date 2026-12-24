@@ -259,7 +259,7 @@ fn contesta_pregunta_y_borra_lo_mismo_que_python() {
     assert_eq!(cuerpo(de("cortado dos veces", 1))["cortado"], true);
     assert_eq!(cuerpo(de("canal vacio", 0))["fallo"], true);
     assert_eq!(cuerpo(de("canal sin pestaña", 0))["fallo"], Value::Null);
-    let veces = |nombre: &str| de_python[casos.iter().position(|c| c["nombre"] == nombre).unwrap()]["llamadas"].as_array().unwrap().len();
+    let veces = |nombre: &str| de_python[casos.iter().position(|c| c["nombre"] == nombre).unwrap()]["llamadas"].as_array().unwrap().iter().filter(|x| x[0] == "yt").count(); // sin las de "¿existe el canal?"
     assert_eq!((veces("canal completo"), veces("canal sin pestaña"), veces("cortado que se arregla"), veces("cortado dos veces")), (1, 1, 2, 4));
 }
 
