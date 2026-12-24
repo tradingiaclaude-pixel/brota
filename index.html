@@ -1328,8 +1328,10 @@ const pages = {
   async channel(m, [cid, tab = "videos"]) {
     cid = decodeURIComponent(cid);
     m.innerHTML = skel(12);
+    const aqui = location.hash;
     const resp = await fetch(`/api/channel?id=${encodeURIComponent(cid)}&tab=${tab}&n=36&luego=1`).catch(() => null);
     let d = resp?.ok ? await resp.json().catch(() => null) : null;
+    if (location.hash !== aqui) return; // ya estás en otra vista: un canal que llega tarde no la tapa
     if (d?.fallo && !d.videos?.length) d = null; // no ha cargado: no es un canal sin vídeos
     pideTitulos(d?.videos);
     if (!d && resp?.status === 404 && S.subs.some(c => c.id === cid)) return m.innerHTML = `<div class="empty" style="display:grid;gap:16px;justify-items:center"><span>Este canal ya no está en YouTube.</span><button class="pill" id="quitarCanal"><span>Quitar</span></button></div>`, $("quitarCanal").onclick = () => { subscribe({id: cid}); go("#/subs"); };
