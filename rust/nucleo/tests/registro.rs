@@ -49,7 +49,8 @@ fn fallos(datos: &str, casa: &str) -> Vec<[String; 3]> {
 /// Las lineas sin la fecha (`AAAA-MM-DD HH:MM:SS `), con su final de linea tal cual.
 fn sin_fecha(ruta: &Path) -> Vec<String> {
     let texto = String::from_utf8(std::fs::read(ruta).unwrap()).unwrap();
-    texto.split_inclusive('\n').map(|l| l.chars().skip(20).collect()).collect()
+    // sin yt-dlp instalado (CI), server.py ya apunta eso al cargarse
+    texto.split_inclusive('\n').map(|l| l.chars().skip(20).collect()).filter(|l: &String| !l.starts_with("importar yt-dlp: ")).collect()
 }
 
 #[test]
