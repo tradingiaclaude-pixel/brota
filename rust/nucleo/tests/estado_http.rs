@@ -241,7 +241,7 @@ fn guardar_escribe_lo_mismo_que_python() {
     assert_eq!(p.json("rev vieja", None, &pagina(3)), 409);
     assert_eq!(p.json("parcial", None, &json!({"rev": 4, "interests": 7})), 200);
     assert_eq!(p.json("sin rev", None, &json!({})), 409);
-    assert_eq!(p.json("cursos demasiado grandes", None, &json!({"rev": 5, "claude": true, "cursos": {"c": "ñ".repeat(40_000)}, "lists": "no"})), 200);
+    assert_eq!(p.json("cursos demasiado grandes", None, &json!({"rev": 5, "claude": true, "cursos": {"c": "ñ".repeat(200_000)}, "lists": "no"})), 200);
     assert_eq!(p.json("nota apagada", None, &json!({"rev": 6, "claude": false})), 200);
     assert_eq!(p.json("con Google, su archivo y sin nota", Some(DE_GOOGLE), &pagina(7)), 200);
     assert_eq!(p.json("solo nombre: como sin cuenta", Some(SOLO_NOMBRE), &pagina(7)), 200);

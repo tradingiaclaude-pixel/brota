@@ -128,6 +128,7 @@ SUBS_MAX, CSV_MAX_BYTES, CSV_MAX_FILAS = 3000, 2 << 20, 5000  # Brota guarda has
 MSG_CSV_NO = "Este archivo no es el subscriptions.csv de Google Takeout. Pruébalo otra vez."
 MSG_CSV_GRANDE = "Este archivo es demasiado grande. El máximo es 2 MB o 5.000 canales."
 DB_LOCK = threading.Lock()  # ponytail: un candado para todos los archivos JSON; basta mientras sean cientos de usuarios, no miles
+CURSOS_MAX = 1_000_000  # lo aprendido en los canales-curso: unas 10.000 lecciones
 VISTO_MAX = 2_000_000  # lo visto en «Suscripciones»: caben SUBS_MAX canales con los 40 vídeos que guarda la página (1,9 MB)
 SEEN, TYPING, NUEVOS = {}, {}, {}  # NUEVOS: perfiles creados por IP en la última hora. En memoria: cuándo se vio a cada persona («en línea») y quién escribe en cada conversación
 MEDIA = re.compile(r"^[0-9a-f]{24}\.(jpg|png|webp|webm|ogg|m4a|bin)$")  # .bin: foto o nota de voz cifrada de extremo a extremo
@@ -2007,10 +2008,11 @@ class Handler(SimpleHTTPRequestHandler):
              "shown": s.get("shown", [])[-150:] if isinstance(s.get("shown"), list) else [],  # lo que enseñó el Inicio: el algoritmo genético aprende de ahí
              "genes": s.get("genes") if isinstance(s.get("genes"), dict) else {},
              "rev": s.get("rev") if isinstance(s.get("rev"), int) else 0, "claude": s.get("claude") is True,
-             "cursos": s.get("cursos") if isinstance(s.get("cursos"), dict) and len(json.dumps(s["cursos"])) < 200000 else {},  # lo aprendido en cada canal-curso
              "prueba": s.get("prueba") if isinstance(s.get("prueba"), dict) else None,  # el algoritmo de otra persona que estás probando
              "fed": [u for u in s.get("fed", []) if isinstance(u, str) and FEDURL.match(u)][:20] if isinstance(s.get("fed"), list) else [],  # otros Brota que sigues
              "reglas": [{"src": str(r.get("src", ""))[:120], "t": r["t"] if isinstance(r.get("t"), int) else 0} for r in s.get("reglas", [])[:30] if isinstance(r, dict)] if isinstance(s.get("reglas"), list) else []}
+        if isinstance(crudo.get("cursos"), dict) and len(json.dumps(crudo["cursos"])) < CURSOS_MAX:  # lo aprendido en cada canal-curso; si no vale, se queda lo que había
+            s["cursos"] = crudo["cursos"]
         if isinstance(crudo.get("noShorts"), bool):  # «Ocultar Shorts»: un solo valor en el estado, para la web y la app
             s["noShorts"] = crudo["noShorts"]
         if isinstance(crudo.get("subsSeen"), dict) and len(json.dumps(crudo["subsSeen"])) < VISTO_MAX:  # lo visto en «Suscripciones»: la web lo guarda aquí para coincidir con la app

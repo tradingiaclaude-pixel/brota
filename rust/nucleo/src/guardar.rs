@@ -136,10 +136,13 @@ pub fn recortar(cuerpo: &Value) -> Result<Map<String, Value>> {
     pon("genes", objeto("genes"));
     pon("rev", rev);
     pon("claude", json!(c.get("claude") == Some(&Value::Bool(true))));
-    pon("cursos", c.get("cursos").filter(|v| v.is_object() && largo_ascii(v) < 200_000).cloned().unwrap_or_else(|| json!({})));
     pon("prueba", c.get("prueba").filter(|v| v.is_object()).cloned().unwrap_or(Value::Null));
     pon("fed", Value::Array(fed));
     pon("reglas", Value::Array(reglas));
+    // lo aprendido en cada canal-curso; si no vale, se queda lo que habia
+    if let Some(v) = c.get("cursos").filter(|v| v.is_object() && largo_ascii(v) < 1_000_000) {
+        pon("cursos", v.clone());
+    }
     if let Some(v) = c.get("noShorts").filter(|v| v.is_boolean()) {
         pon("noShorts", v.clone());
     }
@@ -285,6 +288,15 @@ mod pruebas {
         let visto: Map<String, Value> = (0..3000).map(|i| (format!("UC{i:022}"), json!((0..40).map(|j| format!("v{j:010}")).collect::<Vec<_>>()))).collect();
         let s = recortar(&json!({"subsSeen": visto})).unwrap();
         assert_eq!(s["subsSeen"], Value::Object(visto));
+    }
+
+    #[test]
+    fn lo_aprendido_que_no_cabe_no_se_manda_vacio() {
+        // sin la clave, `guardar` conserva lo que habia en disco
+        let hechos: Map<String, Value> = (0..20000).map(|i| (format!("v{i:010}"), json!(vec!["concepto"; 6]))).collect();
+        let s = recortar(&json!({"cursos": {"UC": {"hechos": hechos}}})).unwrap();
+        assert!(!s.contains_key("cursos"));
+        assert_eq!(recortar(&json!({"cursos": {}})).unwrap()["cursos"], json!({}));
     }
 
     // Las esperadas salen de `repr()` de Python 3.

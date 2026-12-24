@@ -58,6 +58,14 @@ def probar(op, archivo, quien):
     lleno = {"UC%022d" % i: ["v%010d" % j for j in range(40)] for i in range(server.SUBS_MAX)}  # lo más que guarda la página: 40 por canal
     call(op, "/api/state", {**GUARDADO, "rev": leer()["rev"], "subsSeen": lleno})
     ok(leer()["subsSeen"] == lleno, f"{quien}: lo visto de {server.SUBS_MAX} canales también se guarda")
+    curso = lambda n: {"UC" + "c" * 22: {"name": "Curso", "hechos": {"v%010d" % i: ["concepto"] * 6 for i in range(n)}}}
+    call(op, "/api/state", {**GUARDADO, "rev": leer()["rev"], "cursos": curso(3000)})  # unos 270 KB
+    ok(leer()["cursos"] == curso(3000), f"{quien}: lo aprendido en 3000 lecciones se guarda")
+    for que, cursos in (("que no cabe", curso(20000)), ("que no es un objeto", [1])):
+        call(op, "/api/state", {**GUARDADO, "rev": leer()["rev"], "cursos": cursos})
+        ok(leer()["cursos"] == curso(3000), f"{quien}: un «cursos» {que} no borra lo aprendido")
+    call(op, "/api/state", {**GUARDADO, "rev": leer()["rev"], "cursos": {}})
+    ok(leer()["cursos"] == {}, f"{quien}: un «cursos» vacío sí se guarda")
 
 probar(urllib.request.build_opener(), "datos.json", "sin cuenta")
 ana = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
