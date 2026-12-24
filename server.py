@@ -128,6 +128,7 @@ SUBS_MAX, CSV_MAX_BYTES, CSV_MAX_FILAS = 3000, 2 << 20, 5000  # Brota guarda has
 MSG_CSV_NO = "Este archivo no es el subscriptions.csv de Google Takeout. Pruébalo otra vez."
 MSG_CSV_GRANDE = "Este archivo es demasiado grande. El máximo es 2 MB o 5.000 canales."
 DB_LOCK = threading.Lock()  # ponytail: un candado para todos los archivos JSON; basta mientras sean cientos de usuarios, no miles
+VISTO_MAX = 2_000_000  # lo visto en «Suscripciones»: caben SUBS_MAX canales con los 40 vídeos que guarda la página (1,9 MB)
 SEEN, TYPING, NUEVOS = {}, {}, {}  # NUEVOS: perfiles creados por IP en la última hora. En memoria: cuándo se vio a cada persona («en línea») y quién escribe en cada conversación
 MEDIA = re.compile(r"^[0-9a-f]{24}\.(jpg|png|webp|webm|ogg|m4a|bin)$")  # .bin: foto o nota de voz cifrada de extremo a extremo
 B64 = re.compile(r"^[A-Za-z0-9+/]*={0,2}$")
@@ -2012,7 +2013,7 @@ class Handler(SimpleHTTPRequestHandler):
              "reglas": [{"src": str(r.get("src", ""))[:120], "t": r["t"] if isinstance(r.get("t"), int) else 0} for r in s.get("reglas", [])[:30] if isinstance(r, dict)] if isinstance(s.get("reglas"), list) else []}
         if isinstance(crudo.get("noShorts"), bool):  # «Ocultar Shorts»: un solo valor en el estado, para la web y la app
             s["noShorts"] = crudo["noShorts"]
-        if isinstance(crudo.get("subsSeen"), dict) and len(json.dumps(crudo["subsSeen"])) < 200000:  # lo visto en «Suscripciones»: la web lo guarda aquí para coincidir con la app
+        if isinstance(crudo.get("subsSeen"), dict) and len(json.dumps(crudo["subsSeen"])) < VISTO_MAX:  # lo visto en «Suscripciones»: la web lo guarda aquí para coincidir con la app
             s["subsSeen"] = crudo["subsSeen"]
         s.update(limpiar_temas(crudo))  # temas de tus suscripciones: solo los que vengan, así una página antigua no los borra
         u = self.me()
