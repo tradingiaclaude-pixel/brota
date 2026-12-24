@@ -103,6 +103,28 @@ fn casos_de_registro() -> Vec<Value> {
     ]
 }
 
+/// El canal: entero, vacio, sin esa pestaña y cortado («Giving up»), con lo que yt-dlp contesta y avisa en cada intento.
+fn casos_de_canal() -> Vec<Value> {
+    let de = |nombre: &str, tab: &str, n: u32, respuestas: Vec<String>, avisos: Vec<&str>| {
+        let p = paso(&format!("/api/channel?id={CANAL}&tab={tab}&n={n}"));
+        // dos veces: lo que sale mal no se guarda y se vuelve a pedir
+        con(con(caso(nombre, vec![p.clone(), p], json!([]), json!([])), "en_orden", json!(respuestas)), "avisos", json!(avisos))
+    };
+    let rendido = "WARNING: [youtube:tab] Incomplete data received. Retrying (1/3)\nWARNING: [youtube:tab] Incomplete data received. Giving up after 3 retries\n";
+    let sin = "ERROR: [youtube:tab] @canal: This channel does not have a shorts tab\n";
+    let (tres, dos, uno) = (lista(["One", "Two", "Three"]), lista(["One", "Two", ""]), lista(["One", "", ""]));
+    vec![
+        de("canal completo", "videos", 3, vec![tres.clone()], vec![]),
+        de("canal vacio", "videos", 3, vec![], vec![]),
+        de("canal vacio en directos", "streams", 3, vec![], vec![]),
+        de("canal sin pestaña", "shorts", 3, vec![], vec![sin]),
+        de("cortado que se arregla", "videos", 5, vec![dos.clone(), tres.clone()], vec![rendido]),
+        de("cortado dos veces", "videos", 5, vec![dos.clone(), uno.clone(), dos.clone(), uno.clone()], vec![rendido; 4]),
+        de("cortado y luego vacio", "videos", 5, vec![dos.clone()], vec![rendido]),
+        de("con los que se pedian no esta cortado", "videos", 2, vec![dos], vec![rendido]),
+    ]
+}
+
 type Vistas = Arc<Mutex<Vec<Value>>>;
 type Tareas = Arc<Mutex<Vec<Tarea>>>;
 
@@ -119,8 +141,15 @@ fn estado(c: &Value) -> (tempfile::TempDir, Estado, Vistas, Tareas) {
     let vistas: Vistas = Arc::default();
     let buscar = |tabla: &Value, texto: &str| tabla.as_array().unwrap().iter().find(|p| texto.contains(p[0].as_str().unwrap())).map(|p| p[1].as_str().unwrap().to_string());
     let (v, tabla) = (vistas.clone(), c["yt"].clone());
+    let (avisos, en_orden) = (c["avisos"].clone(), c["en_orden"].clone());
     e.ytdlp = Box::new(move |a| {
-        v.lock().unwrap().push(json!(["yt", a]));
+        let mut v = v.lock().unwrap();
+        let n = v.len();
+        v.push(json!(["yt", a]));
+        nucleo::web::anotar_avisos(nucleo::web::leer_avisos(avisos[n].as_str().unwrap_or("").as_bytes()));
+        if en_orden.is_array() {
+            return en_orden[n].as_str().unwrap_or("").to_string();
+        }
         buscar(&tabla, &a.join(" ")).unwrap_or_default()
     });
     let (v, tabla) = (vistas.clone(), c["http"].clone());
@@ -158,7 +187,7 @@ fn python(casos: &[Value]) -> Value {
 
 #[test]
 fn contesta_pregunta_y_borra_lo_mismo_que_python() {
-    let casos: Vec<Value> = [casos_de_feed(), casos_de_titulos(), casos_de_registro()].concat();
+    let casos: Vec<Value> = [casos_de_feed(), casos_de_titulos(), casos_de_registro(), casos_de_canal()].concat();
     let de_python = python(&casos);
     let mut distintos = Vec::new();
     for (c, py) in casos.iter().zip(de_python.as_array().unwrap()) {
@@ -225,6 +254,13 @@ fn contesta_pregunta_y_borra_lo_mismo_que_python() {
     assert_eq!(de("ver y borrar", 1)["registro"], json!([]));
     assert_eq!(de("desde otra web", 0)["codigo"], 403);
     assert_eq!(de("feed, tope de invitados", 41)["codigo"], 429);
+    assert_eq!(cuerpo(de("cortado que se arregla", 0))["videos"].as_array().unwrap().len(), 3);
+    assert_eq!(cuerpo(de("cortado dos veces", 0))["cortado"], true);
+    assert_eq!(cuerpo(de("cortado dos veces", 1))["cortado"], true);
+    assert_eq!(cuerpo(de("canal vacio", 0))["fallo"], true);
+    assert_eq!(cuerpo(de("canal sin pestaña", 0))["fallo"], Value::Null);
+    let veces = |nombre: &str| de_python[casos.iter().position(|c| c["nombre"] == nombre).unwrap()]["llamadas"].as_array().unwrap().len();
+    assert_eq!((veces("canal completo"), veces("canal sin pestaña"), veces("cortado que se arregla"), veces("cortado dos veces")), (1, 1, 2, 4));
 }
 
 /// Canales con entradas que no lo son: sin id, con id vacio o "null", o que ni siquiera son un objeto.
