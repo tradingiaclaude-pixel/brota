@@ -2616,8 +2616,9 @@ async function fechaDe(c) { // el feed de un canal, guardado para su etiqueta
   return r;
 }
 // Los últimos vídeos de un canal para el aviso: el feed (rápido y con fecha) y, si no sirve, la lista de siempre.
+// Un invitado va directo a la lista: sus peticiones de feed están contadas y le dejarían sin buscar ni abrir vídeos.
 async function ultimosDe(c) {
-  if (/^UC[\w-]{22}$/.test(c.id)) {
+  if (!CFG.guest && /^UC[\w-]{22}$/.test(c.id)) {
     const r = await fechaDe(c);
     if (r && !r.fallo) return Object.assign(r.videos || [], {feed: true});
   }
