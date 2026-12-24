@@ -22,9 +22,17 @@ def responde(tabla, texto):
 
 
 def ytdlp(*args):
+    n = len(llamadas)  # en los casos de canal (tests/rutas.rs) solo hay llamadas a yt-dlp: sus avisos y respuestas van en orden
     llamadas.append(["yt", list(args)])
+    for linea in (caso.get("avisos", []) + [""] * (n + 1))[n].splitlines():
+        if linea.startswith("WARNING:"):
+            server._Mudo().warning(linea)
+        elif linea.startswith("ERROR:"):
+            server.ULTIMO.error = linea
     if caso.get("lento") and caso["lento"] in " ".join(args):  # el titulo traducido tarda: la lista sale antes
         time.sleep(0.5)
+    if "en_orden" in caso:
+        return (caso["en_orden"] + [""] * (n + 1))[n]
     return responde(caso["yt"], " ".join(args)) or ""
 
 

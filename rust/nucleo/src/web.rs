@@ -5,7 +5,7 @@ use crate::servidor::{Estado, Peticion};
 use crate::ytdlp;
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
-use std::io::Read;
+use std::io::{BufRead, Read};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -33,13 +33,27 @@ pub fn ejecutar_ytdlp(datos: &Path, args: &[String]) -> String {
     let junto = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf()));
     let Some(bin) = ytdlp::buscar(junto.as_deref(), datos, cfg!(windows), |p| p.exists()) else { return String::new() };
     let mut c = Command::new(bin);
-    c.arg("--no-update").arg("--no-warnings").args(retos(args, || en_el_path(if cfg!(windows) { "node.exe" } else { "node" }))).args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+    let escucha = ULTIMO.get().is_some();
+    c.arg("--no-update");
+    if !escucha {
+        c.arg("--no-warnings");
+    }
+    c.args(retos(args, || en_el_path(if cfg!(windows) { "node.exe" } else { "node" }))).args(args);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         c.creation_flags(0x0800_0000); // sin ventana de consola
     }
-    let Ok(mut hijo) = c.spawn() else { return String::new() };
+    let (texto, avisos) = correr(c, escucha, Duration::from_secs(90));
+    anotar_avisos(avisos);
+    texto
+}
+
+/// Lanza el proceso y devuelve lo que escribe y, con `escucha`, lo que dicen sus avisos. Las dos salidas se leen a la vez:
+/// ninguna se llena y deja el proceso parado.
+fn correr(mut c: Command, escucha: bool, tope: Duration) -> (String, Avisos) {
+    c.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(if escucha { Stdio::piped() } else { Stdio::null() });
+    let Ok(mut hijo) = c.spawn() else { return Default::default() };
     let salida = hijo.stdout.take();
     let (tx, rx) = std::sync::mpsc::channel::<Vec<u8>>();
     std::thread::spawn(move || {
@@ -49,7 +63,14 @@ pub fn ejecutar_ytdlp(datos: &Path, args: &[String]) -> String {
         }
         let _ = tx.send(v);
     });
-    let limite = Instant::now() + Duration::from_secs(90);
+    let errores = hijo.stderr.take().map(|s| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(leer_avisos(s));
+        });
+        rx
+    });
+    let limite = Instant::now() + tope;
     // solo cuenta lo que sale de un yt-dlp que termina bien a tiempo (como en Python, donde un fallo da el texto vacio)
     let bien = loop {
         match hijo.try_wait() {
@@ -65,13 +86,58 @@ pub fn ejecutar_ytdlp(datos: &Path, args: &[String]) -> String {
             Err(_) => break false,
         }
     };
-    if !bien {
-        return String::new();
-    }
     // un proceso hijo que siga con la salida abierta no deja esperando a Brota: unos segundos mas y se sigue sin nada
-    match rx.recv_timeout(Duration::from_secs(5)) {
-        Ok(v) => String::from_utf8_lossy(&v).into_owned(),
-        Err(_) => String::new(),
+    // (los avisos cuentan tambien si yt-dlp ha fallado: asi se sabe que un canal no tiene esa pestaña)
+    let avisos = errores.and_then(|rx| rx.recv_timeout(Duration::from_secs(5)).ok()).unwrap_or_default();
+    let texto = if bien { rx.recv_timeout(Duration::from_secs(5)).map(|v| String::from_utf8_lossy(&v).into_owned()).unwrap_or_default() } else { String::new() };
+    (texto, avisos)
+}
+
+/// Lo que ha dicho yt-dlp ademas de su respuesta (`ULTIMO` de `server.py`).
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub struct Avisos {
+    /// «Giving up»: se rindio a medias y lo que devuelve puede venir cortado.
+    pub cortado: bool,
+    /// El canal no tiene esa pestaña (p. ej. sin Shorts): vacio de verdad.
+    pub sin_pestana: bool,
+}
+
+thread_local! {
+    /// `Some` mientras este hilo escucha los avisos (solo el canal); el resto de llamadas a yt-dlp no cambia.
+    static ULTIMO: std::cell::Cell<Option<Avisos>> = const { std::cell::Cell::new(None) };
+}
+
+/// Ejecuta `f` escuchando los avisos de las llamadas a yt-dlp que haga en este hilo.
+pub fn con_avisos<T>(f: impl FnOnce() -> T) -> (T, Avisos) {
+    ULTIMO.set(Some(Avisos::default()));
+    let r = f();
+    (r, ULTIMO.take().unwrap_or_default())
+}
+
+/// Suma lo de una llamada a lo que se esta escuchando; sin nadie escuchando, no hace nada.
+pub fn anotar_avisos(a: Avisos) {
+    if let Some(u) = ULTIMO.get() {
+        ULTIMO.set(Some(Avisos { cortado: u.cortado || a.cortado, sin_pestana: u.sin_pestana || a.sin_pestana }));
+    }
+}
+
+/// Lee la salida de errores de yt-dlp entera, sin guardarla: de una vez, 64 KB como mucho.
+pub fn leer_avisos(salida: impl Read) -> Avisos {
+    const TROZO: u64 = 64 << 10;
+    let mut r = std::io::BufReader::new(salida);
+    let (mut a, mut linea, mut nueva, mut aviso, mut error) = (Avisos::default(), Vec::new(), true, false, false);
+    loop {
+        linea.clear();
+        if !matches!(r.by_ref().take(TROZO).read_until(b'\n', &mut linea), Ok(n) if n > 0) {
+            return a;
+        }
+        if nueva {
+            (aviso, error) = (linea.starts_with(b"WARNING:"), linea.starts_with(b"ERROR:"));
+        }
+        nueva = linea.ends_with(b"\n");
+        let t = String::from_utf8_lossy(&linea);
+        a.cortado |= aviso && t.contains("Giving up");
+        a.sin_pestana |= error && t.contains("does not have a");
     }
 }
 
@@ -334,6 +400,29 @@ pub fn elegir(o: &Value, claves: &[&str]) -> Value {
 
 #[cfg(test)]
 mod pruebas {
+    #[test]
+    fn muchos_avisos_no_bloquean_a_yt_dlp() {
+        // varios MB por la salida de errores, a medias con la respuesta: con una sola leida, el proceso se quedaria parado
+        let programa = "import sys\nfor i in range(2000):\n sys.stderr.write('WARNING: ' + 'x' * 2000 + chr(10))\n sys.stdout.write('y' * 100)\nsys.stderr.write('z' * 300000 + chr(10))\nsys.stderr.write('WARNING: Giving up after 3 retries' + chr(10))";
+        let python = ["python3", "python"].into_iter().find(|p| Command::new(p).arg("--version").output().is_ok_and(|o| o.status.success())).expect("hace falta Python");
+        let mut c = Command::new(python);
+        c.args(["-c", programa]);
+        let (texto, avisos) = correr(c, true, Duration::from_secs(60));
+        assert_eq!(texto.len(), 200_000);
+        assert_eq!(avisos, Avisos { cortado: true, sin_pestana: false });
+    }
+
+    #[test]
+    fn los_avisos_de_yt_dlp() {
+        let lee = |t: &str| leer_avisos(t.as_bytes());
+        assert!(lee("WARNING: [youtube:tab] Incomplete data. Giving up after 3 retries\n").cortado);
+        assert!(lee("ERROR: [youtube:tab] @x: This channel does not have a shorts tab\n").sin_pestana);
+        assert_eq!(lee("WARNING: Retrying (1/3)\n[info] Giving up\nWARNING: does not have a\n"), Avisos::default());
+        // sin nadie escuchando no se apunta nada
+        anotar_avisos(Avisos { cortado: true, sin_pestana: true });
+        assert_eq!(con_avisos(|| ()).1, Avisos::default());
+    }
+
     use super::*;
 
     #[test]

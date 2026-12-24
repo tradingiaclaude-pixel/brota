@@ -101,18 +101,29 @@ fn canal_con(e: &Estado, cid: &str, tab: &str, n: i64, hl: &str, despues: bool, 
     let clave = format!("c\u{1}{cid}\u{1}{tab}\u{1}{n}\u{1}{hl}{}", if despues { "\u{1}luego" } else { "" });
     let lengua = if despues { "en" } else { hl };
     let mut usados: Option<Vec<String>> = None;
-    let fallo = std::cell::Cell::new(false);
     let mut r = con_cache(e, &clave, ahora_ms, || {
         let ruta = if cid.starts_with("UC") { format!("channel/{cid}") } else { cid.to_string() };
         let args = [format!("https://www.youtube.com/{ruta}/{tab}"), txt("--flat-playlist"), txt("-J"), txt("-I"), format!("1:{n}")];
-        let sin_videos = |d: &Value| !d.get("entries").and_then(Value::as_array).is_some_and(|a| !a.is_empty());
         usados = Some(args.to_vec());
-        let mut d = jlista(e, lengua, &args);
-        if sin_videos(&d) {
-            std::thread::sleep(ESPERA_REINTENTO); // un solo reintento, como `channel` de `server.py`
-            d = jlista(e, lengua, &args);
+        // un solo reintento si viene vacio o cortado, y se queda el que mas traiga, como `channel` de `server.py`
+        let cuantos = |d: &Value| d.get("entries").and_then(Value::as_array).map_or(0, Vec::len);
+        let (mut d, mut completa, mut cortada) = (Value::Null, false, false);
+        for intento in 0..2 {
+            let (r, avisos) = con_avisos(|| jlista(e, lengua, &args));
+            let hay = cuantos(&r);
+            let sin_pestana = hay == 0 && avisos.sin_pestana;
+            let cortada_r = avisos.cortado && (hay as i64) < n;
+            if intento == 0 || hay >= cuantos(&d) {
+                (d, cortada) = (r, cortada_r);
+            }
+            completa = sin_pestana || (hay > 0 && !cortada_r);
+            if completa {
+                break;
+            }
+            if intento == 0 {
+                std::thread::sleep(ESPERA_REINTENTO);
+            }
         }
-        fallo.set(sin_videos(&d)); // vacio: no se queda en la memoria
         let mut miniaturas: HashMap<String, String> = HashMap::new();
         for t in d.get("thumbnails").and_then(|t| t.as_array()).into_iter().flatten() {
             if let (Some(i), Some(u)) = (t.get("id").and_then(|i| i.as_str()), t.get("url").and_then(|u| u.as_str())) {
@@ -132,18 +143,17 @@ fn canal_con(e: &Estado, cid: &str, tab: &str, n: i64, hl: &str, despues: bool, 
             if u.is_empty() { Value::Null } else { json!(u) }
         };
         let g = |k: &str| d.get(k).cloned().unwrap_or(Value::Null);
-        let marcar = fallo.get() && tab == "videos"; // sin Shorts o sin directos es normal; sin videos, es que no ha cargado
+        let sin_videos = vids.is_empty();
         let mut out = json!({"name": g("channel"), "id": g("channel_id"), "handle": g("uploader_id"), "followers": g("channel_follower_count"),
                "description": g("description"), "avatar": imagen("avatar_uncropped", "=s0", "=s176"), "banner": imagen("banner_uncropped", "=s0", "=w1707"),
                "videos": vids});
-        if marcar {
-            out["fallo"] = json!(true);
+        if !completa && sin_videos {
+            out["fallo"] = json!(true); // no es un canal sin videos: no ha cargado, y no se guarda
+        } else if !completa && cortada {
+            out["cortado"] = json!(true); // se enseña lo que llego, pero no se guarda
         }
         out
     });
-    if fallo.get() {
-        e.cache.lock().unwrap_or_else(|x| x.into_inner()).remove(&clave);
-    }
     if let Some(args) = usados.filter(|_| despues) {
         crate::titulos::despues(e, hl, &clave, &mut r, args);
     }
