@@ -23,6 +23,7 @@ jobs:
             --add-data "index.html:." --add-data "manifest.json:." --add-data "hoja.png:." --add-data "inter.woff2:." --add-data "inter-OFL.txt:." \
             --collect-submodules yt_dlp --collect-all yt_dlp_ejs \
             --exclude-module setuptools --exclude-module pkg_resources --exclude-module _distutils_hack --exclude-module pydoc_data app.py
+          python herramientas/prueba_linux.py dist/Brota  # el mismo paso que en compilar.yml
           mkdir salida && tar -czf salida/Brota-Linux.tar.gz -C dist Brota
           herramientas/hacer-deb.sh 0 dist/Brota salida
       - uses: actions/upload-artifact@v4
