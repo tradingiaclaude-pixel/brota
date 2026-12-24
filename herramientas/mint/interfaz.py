@@ -76,7 +76,8 @@ def uno(selector):
 
 
 def pedir(ruta, cuerpo):
-    return d.execute_async_script("const [r, b, fin] = arguments; post(r, b).then(fin, e => fin({error: String(e)}))", ruta, cuerpo)
+    return d.execute_async_script("const [r, b, fin] = arguments; fetch(r, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)})"
+                                  ".then(x => x.json()).then(fin, e => fin({error: String(e)}))", ruta, cuerpo)
 
 
 def bienvenida():
