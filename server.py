@@ -2128,13 +2128,15 @@ class Handler(SimpleHTTPRequestHandler):
         img = self.save_media(s["img"], "enc") if s.get("img") else None  # fuera del candado: escribir el archivo puede tardar
         aud = self.save_media(s["aud"], "enc") if s.get("aud") else None
         try:
-            return self._chat_post(s, u, img, aud, e)
+            cid = self._chat_post(s, u, img, aud, e)
         except Exception:
             registrar("mensaje de chat")
             for f in (img, aud):  # si el mensaje no se guarda, sus archivos tampoco se quedan
                 if f and os.path.isfile(os.path.join(HOME, "media", f)):
                     os.remove(os.path.join(HOME, "media", f))
             raise
+        # se contesta fuera del try: si el navegador corta aquí, el mensaje ya está guardado y sus archivos se quedan
+        return self.json({"ok": True, "c": cid}) if cid else None
 
     @staticmethod
     def cifrado(e):
@@ -2148,6 +2150,7 @@ class Handler(SimpleHTTPRequestHandler):
         return {"v": 1, "d": e["d"], "iv": e["iv"], "ct": e["ct"], "k": dict(e["k"])}
 
     def _chat_post(self, s, u, img, aud, e):
+        """Guarda el mensaje y devuelve su conversación; None si ya se ha contestado 404."""
         with DB_LOCK:
             db, users = jload("chat.json", {}), jload("usuarios.json", {})
             now = int(time.time() * 1000)
@@ -2173,7 +2176,7 @@ class Handler(SimpleHTTPRequestHandler):
             if s.get("typing"):  # «escribiendo…»: solo en memoria, dura 5 segundos, y solo si lo enseñas
                 if users.get(u["sub"], {}).get("presencia"):
                     TYPING.setdefault(cid, {})[u["sub"]] = time.time()
-                return self.json({"ok": True, "c": cid})
+                return cid
             if "react" in s:  # una reacción por persona; la misma otra vez la quita
                 m = find(s["react"])
                 if m and s.get("e") in self.REACTIONS:
@@ -2199,7 +2202,7 @@ class Handler(SimpleHTTPRequestHandler):
                 TYPING.get(cid, {}).pop(u["sub"], None)
             c["read"][u["sub"]] = now
             jsave("chat.json", db)
-        return self.json({"ok": True, "c": cid})
+        return cid
 
     # --- Publicaciones (como en X): frases de hasta 280 letras para todos los de este Brota, con vídeo, me gusta, republicar y respuestas ---
     # --- Comunidades (como en WhatsApp): varios grupos bajo un nombre, con un grupo de Avisos en el que solo escriben los administradores ---

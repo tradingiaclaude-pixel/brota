@@ -118,4 +118,52 @@ cortar_a_medias(falla)
 ok("ConnectionAbortedError: YouTube ha cortado" in leer(), "el mismo tipo de error sí se apunta si viene de otra parte, aunque el navegador ya no esté")
 httpd.shutdown()
 
+# chat: si el navegador corta al recibir la respuesta, el mensaje ya está guardado y su foto y su nota de voz se quedan
+import base64, json
+server.jsave("usuarios.json", {"yo": {"name": "Yo"}, "otra": {"name": "Otra"}})
+server.Handler.me = lambda self: {"sub": "yo"}
+media = os.path.join(server.HOME, "media")
+adjuntos = lambda: sorted(os.listdir(media)) if os.path.isdir(media) else []
+archivo = "data:application/octet-stream;base64," + base64.b64encode(b"cifrado").decode()
+mensaje = json.dumps({"to": "otra", "img": archivo, "aud": archivo,
+                      "e": {"v": 1, "d": "a" * 16, "iv": "A" * 16, "ct": "A" * 24, "k": {"a" * 16: "A" * 80}}}).encode()
+guardar = server.jsave
+def guardar_y_esperar(nombre, datos):
+    guardar(nombre, datos)
+    if nombre == "chat.json":
+        entro.set()
+        sigue.wait(10)
+httpd = server.ThreadingHTTPServer(("127.0.0.1", 0), partial(Vigilado, directory=server.BASE))
+httpd.handle_error = lambda *a: acabo.set()
+threading.Thread(target=httpd.serve_forever, daemon=True).start()
+for e in (entro, sigue, acabo):
+    e.clear()
+server.jsave = guardar_y_esperar
+c = socket.create_connection(("127.0.0.1", httpd.server_address[1]), timeout=10)
+c.sendall(f"POST /api/chat HTTP/1.1\r\nHost: 127.0.0.1:{httpd.server_address[1]}\r\nContent-Type: application/json\r\nContent-Length: {len(mensaje)}\r\n\r\n".encode() + mensaje)
+ok(entro.wait(10), "el mensaje se guarda")
+c.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("hh" if os.name == "nt" else "ii", 1, 0))
+c.close()
+time.sleep(0.2)
+sigue.set()
+ok(acabo.wait(10), "el servidor termina la petición")
+m = next(iter(server.jload("chat.json", {}).values()))["msgs"][0]
+ok(adjuntos() == sorted([m["img"], m["aud"]]), f"la foto y la nota de voz del mensaje guardado siguen en el disco: {adjuntos()}")
+
+def disco_lleno(nombre, datos):
+    if nombre == "chat.json":
+        raise OSError(28, "No space left on device")
+    guardar(nombre, datos)
+server.jsave = disco_lleno
+antes = adjuntos()
+codigo = None
+try:
+    codigo = pedir("/api/chat", mensaje, **json_)[0]
+except OSError:  # el servidor puede cerrar sin contestar
+    pass
+ok(codigo != 200 and adjuntos() == antes, "si el mensaje no se guarda, sus archivos no se quedan")
+server.jsave = guardar
+ok(pedir("/api/chat", mensaje, **json_)[0] == 200 and len(adjuntos()) == 4, "y un envío normal contesta y deja sus dos archivos")
+httpd.shutdown()
+
 print("Todo bien")
