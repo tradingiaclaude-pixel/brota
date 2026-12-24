@@ -1,0 +1,24 @@
+name: Brota en Linux Mint 27
+on:
+  workflow_dispatch:
+  push:
+    branches: ["equipo/t94-*"]
+permissions:
+  contents: read
+jobs:
+  publicado:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bajar los paquetes publicados (v3.8.4)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download v3.8.4 -p "Brota-Linux.*" -D pub --repo "$GITHUB_REPOSITORY"
+      - name: Explorar en Mint 27
+        run: docker run --rm --security-opt seccomp=unconfined --security-opt apparmor=unconfined --shm-size=1g -v "$PWD:/r:ro" -v "$PWD/salida:/o" linuxmintd/mint27-amd64 bash /r/herramientas/mint/descubrir.sh /r/pub /o
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mint-publicado
+          path: salida
