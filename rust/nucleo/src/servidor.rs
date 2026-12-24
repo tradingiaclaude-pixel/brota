@@ -4,7 +4,7 @@
 use crate::cuentas::{self, Error, LimiteNuevos};
 use crate::datos::Datos;
 use crate::web::{self, EjecutarYtdlp, Obtener};
-use crate::{buscar, canales, estado, feed, google, guardar, lectura, medios, social, stream, titulos, utiles, video, ytdlp};
+use crate::{buscar, canales, estado, feed, google, guardar, lectura, medios, registro, social, stream, titulos, utiles, video, ytdlp};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -190,7 +190,10 @@ impl Estado {
             bajar_ytdlp: Box::new(move || {
                 let raiz = r2.clone();
                 std::thread::spawn(move || {
-                    let _ = ytdlp::bajar(&raiz, cfg!(windows), |u, t| ytdlp::descargar_http(u, t)); // sin red: se prueba otro dia
+                    // sin red: se prueba otro dia
+                    if let Err(m) = ytdlp::bajar(&raiz, cfg!(windows), |u, t| ytdlp::descargar_http(u, t)) {
+                        registro::registrar(&raiz, "bajar yt-dlp", "OSError", &m);
+                    }
                 });
             }),
             sistema: if cfg!(windows) { "windows" } else if cfg!(target_os = "linux") { "linux" } else { "otro" },
@@ -478,6 +481,8 @@ fn fallo(e: &Estado, p: &Peticion, err: &Error) -> Respuesta {
     match err {
         Error::Aviso(m) => json_con(400, &json!({"error": m}), None),
         Error::Disco(x) => {
+            let donde = if p.metodo == "POST" { "peticion POST" } else { "peticion GET" };
+            registro::registrar(&e.datos.raiz, donde, registro::de_disco(x), &x.to_string());
             let m = if e.invitado(p) { "Algo ha fallado. Prueba otra vez.".to_string() } else { x.to_string() }; // a un invitado, sin rutas ni detalles del equipo
             json_con(500, &json!({"error": m}), None)
         }
@@ -516,7 +521,14 @@ fn post(e: &Estado, p: &Peticion, ruta: &str, ahora_ms: i64) -> Respuesta {
     let tk = token(p);
     if ruta == "/api/state" {
         // si algo falla, la pagina recibe un error y avisa, en vez de perder el guardado sin saberlo
-        return estado_post(e, p, &s, ahora_ms).unwrap_or_else(|_| json_con(500, &json!({"error": "No he podido guardar. Prueba otra vez."}), None));
+        return estado_post(e, p, &s, ahora_ms).unwrap_or_else(|err| {
+            let tipo = match &err {
+                Error::Disco(x) => registro::de_disco(x),
+                Error::Aviso(_) => "ValueError",
+            };
+            registro::registrar(&e.datos.raiz, "guardar estado", tipo, &err.to_string());
+            json_con(500, &json!({"error": "No he podido guardar. Prueba otra vez."}), None)
+        });
     }
     let r = match ruta {
         "/api/registro/borrar" => utiles::r_registro_borrar(e, p),
@@ -529,7 +541,11 @@ fn post(e: &Estado, p: &Peticion, ruta: &str, ahora_ms: i64) -> Respuesta {
         "/api/importar-subs" => utiles::r_importar_subs(e, p, &s),
         "/api/ytdlp" => utiles::r_ytdlp(e, p, &s),
         "/api/espera" => utiles::r_espera(e, p, &s, ahora_ms),
-        "/api/chat" => social::chat_post(e, p, &s, ahora_ms),
+        "/api/chat" => social::chat_post(e, p, &s, ahora_ms).inspect_err(|err| {
+            if let Error::Disco(x) = err {
+                registro::registrar(&e.datos.raiz, "mensaje de chat", registro::de_disco(x), &x.to_string());
+            }
+        }),
         "/api/comunidad" => social::comunidad(e, p, Some(&s), None, ahora_ms),
         "/api/muro" => social::muro(e, p, Some(&s), ahora_ms),
         "/api/canalb" => canales::canalb(e, p, Some(&s), None, ahora_ms),

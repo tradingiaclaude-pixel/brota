@@ -1,6 +1,7 @@
 //! Piezas comunes de las rutas de lectura y utilidades (T23 F1, paso 3b, bloque 1): enlaces, validadores,
 //! la red y yt-dlp (los dos se inyectan en `Estado`, asi las pruebas no usan red ni yt-dlp) y la cache de 10 minutos.
 //! Mismas reglas que `server.py`: `VID`, `CHAN`, `CANAL`, `XID`, `ID_CANAL`, `quote`, `parse_qs`, `cached`.
+use crate::registro;
 use crate::servidor::{Estado, Peticion};
 use crate::ytdlp;
 use serde_json::{json, Map, Value};
@@ -31,7 +32,11 @@ pub fn obtener_real(url: &str, ua: &str, tope: usize, segundos: u64) -> Result<V
 /// yt-dlp de verdad: el que hay junto a Brota o en la carpeta de datos; 90 segundos como mucho.
 pub fn ejecutar_ytdlp(datos: &Path, args: &[String]) -> String {
     let junto = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf()));
-    let Some(bin) = ytdlp::buscar(junto.as_deref(), datos, cfg!(windows), |p| p.exists()) else { return String::new() };
+    const DONDE: &str = "extraer informacion de un video"; // donde lo apunta `ytdlp` de `server.py`
+    let Some(bin) = ytdlp::buscar(junto.as_deref(), datos, cfg!(windows), |p| p.exists()) else {
+        registro::registrar(datos, DONDE, "FileNotFoundError", "no esta yt-dlp");
+        return String::new();
+    };
     let mut c = Command::new(bin);
     let escucha = ULTIMO.get().is_some();
     c.arg("--no-update");
@@ -44,16 +49,25 @@ pub fn ejecutar_ytdlp(datos: &Path, args: &[String]) -> String {
         use std::os::windows::process::CommandExt;
         c.creation_flags(0x0800_0000); // sin ventana de consola
     }
-    let (texto, avisos) = correr(c, escucha, Duration::from_secs(90));
+    let (texto, avisos, fallo) = correr(c, escucha, Duration::from_secs(90));
     anotar_avisos(avisos);
+    if let Some((tipo, mensaje)) = fallo {
+        registro::registrar(datos, DONDE, tipo, &mensaje);
+    }
     texto
 }
 
-/// Lanza el proceso y devuelve lo que escribe y, con `escucha`, lo que dicen sus avisos. Las dos salidas se leen a la vez:
-/// ninguna se llena y deja el proceso parado.
-fn correr(mut c: Command, escucha: bool, tope: Duration) -> (String, Avisos) {
-    c.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(if escucha { Stdio::piped() } else { Stdio::null() });
-    let Ok(mut hijo) = c.spawn() else { return Default::default() };
+/// Tipo y mensaje de una llamada a yt-dlp que no ha salido bien, para `brota.log`.
+type Fallo = Option<(&'static str, String)>;
+
+/// Lanza el proceso y devuelve lo que escribe, con `escucha` lo que dicen sus avisos, y por que ha fallado si ha fallado.
+/// Las dos salidas se leen a la vez: ninguna se llena y deja el proceso parado.
+fn correr(mut c: Command, escucha: bool, tope: Duration) -> (String, Avisos, Fallo) {
+    c.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut hijo = match c.spawn() {
+        Ok(h) => h,
+        Err(e) => return (String::new(), Avisos::default(), Some((registro::de_disco(&e), e.to_string()))),
+    };
     let salida = hijo.stdout.take();
     let (tx, rx) = std::sync::mpsc::channel::<Vec<u8>>();
     std::thread::spawn(move || {
@@ -66,12 +80,13 @@ fn correr(mut c: Command, escucha: bool, tope: Duration) -> (String, Avisos) {
     let errores = hijo.stderr.take().map(|s| {
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            let _ = tx.send(leer_avisos(s));
+            let _ = tx.send(leer_errores(s));
         });
         rx
     });
     let limite = Instant::now() + tope;
     // solo cuenta lo que sale de un yt-dlp que termina bien a tiempo (como en Python, donde un fallo da el texto vacio)
+    let mut tarde = false;
     let bien = loop {
         match hijo.try_wait() {
             Ok(Some(estado)) => break estado.success(),
@@ -79,6 +94,7 @@ fn correr(mut c: Command, escucha: bool, tope: Duration) -> (String, Avisos) {
                 if Instant::now() > limite {
                     let _ = hijo.kill();
                     let _ = hijo.wait();
+                    tarde = true;
                     break false;
                 }
                 std::thread::sleep(Duration::from_millis(50));
@@ -88,9 +104,16 @@ fn correr(mut c: Command, escucha: bool, tope: Duration) -> (String, Avisos) {
     };
     // un proceso hijo que siga con la salida abierta no deja esperando a Brota: unos segundos mas y se sigue sin nada
     // (los avisos cuentan tambien si yt-dlp ha fallado: asi se sabe que un canal no tiene esa pestaña)
-    let avisos = errores.and_then(|rx| rx.recv_timeout(Duration::from_secs(5)).ok()).unwrap_or_default();
+    // si ha ido bien y nadie escucha, no hay que esperar a la salida de errores
+    let (avisos, error) = errores.filter(|_| escucha || !bien).and_then(|rx| rx.recv_timeout(Duration::from_secs(5)).ok()).unwrap_or_default();
+    let fallo = match (bien, tarde) {
+        (true, _) => None,
+        (false, true) => Some(("TimeoutError", "yt-dlp no ha contestado a tiempo".to_string())),
+        (false, false) if error.is_empty() => Some(("DownloadError", "yt-dlp ha terminado con un fallo".to_string())),
+        (false, false) => Some(("DownloadError", error)),
+    };
     let texto = if bien { rx.recv_timeout(Duration::from_secs(5)).map(|v| String::from_utf8_lossy(&v).into_owned()).unwrap_or_default() } else { String::new() };
-    (texto, avisos)
+    (texto, avisos, fallo)
 }
 
 /// Lo que ha dicho yt-dlp ademas de su respuesta (`ULTIMO` de `server.py`).
@@ -123,13 +146,19 @@ pub fn anotar_avisos(a: Avisos) {
 
 /// Lee la salida de errores de yt-dlp entera, sin guardarla: de una vez, 64 KB como mucho.
 pub fn leer_avisos(salida: impl Read) -> Avisos {
+    leer_errores(salida).0
+}
+
+/// `leer_avisos` que ademas se queda con la ultima linea `ERROR:` (su principio): es lo que Python apunta como mensaje.
+fn leer_errores(salida: impl Read) -> (Avisos, String) {
+    let mut ultimo = String::new();
     const TROZO: u64 = 64 << 10;
     let mut r = std::io::BufReader::new(salida);
     let (mut a, mut linea, mut nueva, mut aviso, mut error) = (Avisos::default(), Vec::new(), true, false, false);
     loop {
         linea.clear();
         if !matches!(r.by_ref().take(TROZO).read_until(b'\n', &mut linea), Ok(n) if n > 0) {
-            return a;
+            return (a, ultimo);
         }
         if nueva {
             (aviso, error) = (linea.starts_with(b"WARNING:"), linea.starts_with(b"ERROR:"));
@@ -138,6 +167,9 @@ pub fn leer_avisos(salida: impl Read) -> Avisos {
         let t = String::from_utf8_lossy(&linea);
         a.cortado |= aviso && t.contains("Giving up");
         a.sin_pestana |= error && t.contains("does not have a");
+        if error && t.starts_with("ERROR:") {
+            ultimo = t.trim_end().chars().take(2000).collect();
+        }
     }
 }
 
@@ -407,9 +439,25 @@ mod pruebas {
         let python = ["python3", "python"].into_iter().find(|p| Command::new(p).arg("--version").output().is_ok_and(|o| o.status.success())).expect("hace falta Python");
         let mut c = Command::new(python);
         c.args(["-c", programa]);
-        let (texto, avisos) = correr(c, true, Duration::from_secs(60));
+        let (texto, avisos, fallo) = correr(c, true, Duration::from_secs(60));
+        assert_eq!(fallo, None);
         assert_eq!(texto.len(), 200_000);
         assert_eq!(avisos, Avisos { cortado: true, sin_pestana: false });
+    }
+
+    #[test]
+    fn un_yt_dlp_que_falla_dice_por_que() {
+        let python = ["python3", "python"].into_iter().find(|p| Command::new(p).arg("--version").output().is_ok_and(|o| o.status.success())).expect("hace falta Python");
+        let corre = |programa: &str, tope: u64| {
+            let mut c = Command::new(python);
+            c.args(["-c", programa]);
+            correr(c, false, Duration::from_secs(tope)).2
+        };
+        let falla = "import sys\nsys.stderr.write('ERROR: primero' + chr(10) + 'ERROR: [youtube] x: Video unavailable' + chr(10))\nsys.exit(1)";
+        assert_eq!(corre(falla, 60), Some(("DownloadError", "ERROR: [youtube] x: Video unavailable".to_string())));
+        assert_eq!(corre("raise SystemExit(2)", 60).unwrap().0, "DownloadError");
+        assert_eq!(corre("import time\ntime.sleep(30)", 1).unwrap().0, "TimeoutError");
+        assert_eq!(correr(Command::new("no-existe-este-programa"), false, Duration::from_secs(1)).2.unwrap().0, "FileNotFoundError");
     }
 
     #[test]

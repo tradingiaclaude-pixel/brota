@@ -23,6 +23,7 @@ pub mod listas;
 pub mod motor;
 pub mod progreso;
 pub mod proxy;
+pub mod registro;
 pub mod reproductor;
 pub mod servidor;
 pub mod canales;

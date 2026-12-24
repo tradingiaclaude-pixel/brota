@@ -7,6 +7,7 @@
 //! las tildes se quitan con una tabla de letras latinas (sin libreria de normalizacion Unicode).
 use crate::canales;
 use crate::cuentas::{self, sha256_hex, Error};
+use crate::registro;
 use crate::servidor::{json_con, same_site, token, vacio, Estado, Peticion, Respuesta};
 use crate::web::*;
 use serde_json::{json, Value};
@@ -36,11 +37,24 @@ pub fn sugerencias(e: &Estado, q: &str, hl: &str, ahora_ms: i64) -> Value {
     }
     con_cache(e, &format!("g\u{1}{hl}\u{1}{q}"), ahora_ms, || {
         let url = format!("https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&hl={hl}&ie=utf-8&oe=utf-8&q={}", quote(q));
-        let Ok(b) = (e.obtener)(&url, "Mozilla/5.0", 1 << 20, 5) else { return json!([]) };
-        let Ok(v) = serde_json::from_slice::<Value>(&b) else { return json!([]) };
+        let falla = |tipo: &str, m: String| {
+            registro::registrar(&e.datos.raiz, "sugerencias de busqueda", tipo, &m);
+            json!([])
+        };
+        let b = match (e.obtener)(&url, "Mozilla/5.0", 1 << 20, 5) {
+            Ok(b) => b,
+            Err(c) => {
+                let (tipo, m) = registro::de_red(c);
+                return falla(tipo, m);
+            }
+        };
+        let v = match serde_json::from_slice::<Value>(&b) {
+            Ok(v) => v,
+            Err(x) => return falla("JSONDecodeError", x.to_string()),
+        };
         match v.get(1).and_then(|x| x.as_array()) {
             Some(a) => Value::Array(a.iter().take(8).cloned().collect()),
-            None => json!([]),
+            None => falla("IndexError", "respuesta con un formato inesperado".to_string()),
         }
     })
 }
@@ -50,8 +64,22 @@ pub fn tramos(e: &Estado, vid: &str, ahora_ms: i64) -> Value {
     con_cache(e, &format!("sb\u{1}{vid}"), ahora_ms, || {
         let cats = "%5B%22sponsor%22%2C%20%22selfpromo%22%2C%20%22interaction%22%5D";
         let url = format!("https://sponsor.ajay.app/api/skipSegments/{}?categories={cats}", &sha256_hex(vid)[..4]);
-        let Ok(b) = (e.obtener)(&url, "OpenYouTube", 2 << 20, 6) else { return json!([]) }; // 404 = el video no tiene tramos marcados
-        let Ok(Value::Array(datos)) = serde_json::from_slice::<Value>(&b) else { return json!([]) };
+        let falla = |tipo: &str, m: String| {
+            registro::registrar(&e.datos.raiz, "tramos de SponsorBlock", tipo, &m);
+            json!([])
+        };
+        let b = match (e.obtener)(&url, "OpenYouTube", 2 << 20, 6) {
+            Ok(b) => b,
+            Err(c) => {
+                let (tipo, m) = registro::de_red(c);
+                return falla(tipo, m); // 404 = el video no tiene tramos marcados
+            }
+        };
+        let datos = match serde_json::from_slice::<Value>(&b) {
+            Ok(Value::Array(a)) => a,
+            Ok(_) => return falla("TypeError", "respuesta con un formato inesperado".to_string()),
+            Err(x) => return falla("JSONDecodeError", x.to_string()),
+        };
         let mut out = Vec::new();
         for d in datos.iter().filter(|d| d.get("videoID").and_then(|v| v.as_str()) == Some(vid)) {
             for s in d.get("segments").and_then(|s| s.as_array()).into_iter().flatten() {
@@ -165,6 +193,11 @@ pub fn canal_no_existe(e: &Estado, cid: &str, ahora_ms: i64) -> bool {
     let r = con_cache(e, &format!("c404\u{1}{cid}"), ahora_ms, || {
         match (e.obtener)(&format!("https://www.youtube.com/channel/{cid}"), "Mozilla/5.0", 1024, 8) {
             Err(Some(404)) => json!(true),
+            Err(None) => {
+                let (tipo, m) = registro::de_red(None);
+                registro::registrar(&e.datos.raiz, "comprobar un canal", tipo, &m);
+                json!(false)
+            }
             _ => json!(false),
         }
     });

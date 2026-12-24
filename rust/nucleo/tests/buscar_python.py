@@ -2,7 +2,7 @@
 # temporal, y le hace las mismas peticiones que la prueba hace a Rust. Nada sale a internet: yt-dlp y las otras dos
 # fuentes contestan lo que dice cada caso. Con "pasos" (tests/rutas.rs), cada caso hace varias peticiones distintas sin
 # vaciar la memoria entre ellas. Uso: buscar_python.py <server.py> <casos.json> <salida.json>
-import hashlib, http.client, importlib.util, io, json, os, socket, sys, tempfile, threading, time
+import hashlib, http.client, importlib.util, io, json, os, socket, sys, tempfile, threading, time, urllib.error
 from functools import partial
 
 ruta_servidor, ruta_casos, ruta_salida = sys.argv[1:4]
@@ -53,7 +53,7 @@ def urlopen(req, timeout=None):
     llamadas.append(anotado)
     datos = responde(caso["http"], req.full_url)
     if datos is None:
-        raise OSError("fuente caida")
+        raise urllib.error.URLError("fuente caida")  # como sin conexion (es un OSError)
     return Cuerpo(datos.encode("utf-8"), anotado)
 
 
@@ -73,6 +73,15 @@ server.ytdlp, server.urlopen, socket.getaddrinfo = ytdlp, urlopen, getaddrinfo
 srv = server.ThreadingHTTPServer(("127.0.0.1", 0), partial(server.Handler, directory=server.BASE))
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 
+def apuntado():
+    """Lo que ha quedado en brota.log, sin fecha ni mensaje: «donde: Tipo», sin repetir."""
+    ruta = os.path.join(casa, "brota.log")
+    if not os.path.exists(ruta):
+        return []
+    with open(ruta, encoding="utf-8") as f:
+        return sorted({": ".join(l[20:].rstrip("\n").split(": ")[:2]) for l in f})
+
+
 def pasos(c):
     llamadas.clear()
     respuestas = []
@@ -89,7 +98,7 @@ def pasos(c):
         respuestas.append({"codigo": r.status, "cuerpo": bruto.decode("utf-8", "replace"), "cabeceras": cabeceras,
                            "registro": sorted(n for n in os.listdir(casa) if n.startswith("brota.log"))})
     time.sleep(0.8 if c.get("lento") else 0)
-    return {"pasos": respuestas, "llamadas": list(llamadas)}
+    return {"pasos": respuestas, "llamadas": list(llamadas), "apuntado": apuntado()}
 
 
 with open(ruta_casos, encoding="utf-8") as f:
@@ -101,6 +110,7 @@ for c in casos:
     server.CACHE.clear()
     server.GUEST_HITS.clear()
     server.TITULOS.clear()
+    server._LOG_ULTIMO.clear()  # cada caso apunta lo suyo
     with open(os.path.join(casa, "config.json"), "w", encoding="utf-8") as f:
         json.dump({"web": c["invitado"]}, f)
     for nombre, texto in c.get("archivos", {}).items():

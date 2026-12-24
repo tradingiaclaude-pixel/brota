@@ -9,6 +9,7 @@ use crate::cuentas::{self, token_hex, Error};
 use crate::google;
 use crate::lectura;
 use crate::medios;
+use crate::registro;
 use crate::servidor::{json_con, same_site, vacio, Estado, Peticion, Respuesta};
 use crate::social;
 use crate::utiles::py_str;
@@ -627,8 +628,21 @@ fn frases(e: &Estado, info: &Value) -> Value {
         for codigo in &orden {
             let f = src.get(codigo.as_str()).and_then(|l| l.as_array()).and_then(|l| l.iter().find(|x| x.get("ext").and_then(|t| t.as_str()) == Some("json3")));
             let Some(f) = f else { continue };
-            let Ok(bytes) = (e.obtener)(texto(f.get("url")), "Mozilla/5.0", 16 << 20, 15) else { return Value::Null };
-            let Ok(d) = serde_json::from_slice::<Value>(&bytes) else { return Value::Null };
+            let falla = |tipo: &str, m: String| {
+                registro::registrar(&e.datos.raiz, "bajar subtitulos", tipo, &m);
+                Value::Null // fallo: se reintenta la proxima vez
+            };
+            let bytes = match (e.obtener)(texto(f.get("url")), "Mozilla/5.0", 16 << 20, 15) {
+                Ok(b) => b,
+                Err(c) => {
+                    let (tipo, m) = registro::de_red(c);
+                    return falla(tipo, m);
+                }
+            };
+            let d = match serde_json::from_slice::<Value>(&bytes) {
+                Ok(d) => d,
+                Err(x) => return falla("JSONDecodeError", x.to_string()),
+            };
             let mut out: Vec<Value> = Vec::new();
             for ev in d.get("events").and_then(|x| x.as_array()).into_iter().flatten() {
                 let Some(segs) = ev.get("segs").filter(|s| verdad(Some(*s))).and_then(|s| s.as_array()) else { continue };
@@ -648,7 +662,14 @@ fn frases(e: &Estado, info: &Value) -> Value {
 /// Pase lo que pase, el canal no se queda «activo» para siempre.
 pub fn analizar(e: &Estado, cid: &str, tanda: usize) {
     let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| analizar_dentro(e, cid, tanda)));
-    if !matches!(r, Ok(Ok(()))) {
+    let fallo = match &r {
+        Ok(Ok(())) => None,
+        Ok(Err(Error::Disco(x))) => Some((registro::de_disco(x), x.to_string())),
+        Ok(Err(Error::Aviso(m))) => Some(("ValueError", m.clone())),
+        Err(p) => Some(("RuntimeError", p.downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| p.downcast_ref::<String>().cloned()).unwrap_or_default())),
+    };
+    if let Some((tipo, m)) = fallo {
+        registro::registrar(&e.datos.raiz, "analisis de un canal", tipo, &m);
         poner_trabajo(e, cid, json!({"activo": false, "error": "El análisis se ha parado por un fallo. Lo hecho está guardado: pulsa «Seguir analizando»."}));
     }
 }
@@ -778,7 +799,10 @@ pub fn repos_info(e: &Estado, cid: &str) {
         }
         match (e.obtener)(&format!("https://api.github.com/repos/{repo}"), "Brota", 1 << 20, 10) {
             Ok(bytes) => {
-                let Some(g) = serde_json::from_slice::<Value>(&bytes).ok().filter(|g| g.is_object()) else { break };
+                let Some(g) = serde_json::from_slice::<Value>(&bytes).ok().filter(|g| g.is_object()) else {
+                    registro::registrar(&e.datos.raiz, "descripciones de canales", "JSONDecodeError", "respuesta con un formato inesperado");
+                    break;
+                };
                 let desc = g.get("description").filter(|x| verdad(Some(*x))).cloned().unwrap_or_else(|| json!(""));
                 let pushed = recortar(texto(g.get("pushed_at")), 10);
                 d["repos_info"][k.as_str()] = json!({"desc": desc, "stars": g.get("stargazers_count").cloned().unwrap_or(Value::Null),
@@ -787,7 +811,12 @@ pub fn repos_info(e: &Estado, cid: &str) {
             Err(Some(404)) => {
                 d["repos_info"][k.as_str()] = json!({"desc": "", "missing": true}); // no existe o es privado
             }
-            Err(_) => break, // limite de GitHub (403/429), sin conexion o tiempo agotado: el resto, otro rato
+            Err(Some(_)) => break, // limite de GitHub (403/429): el resto, otro rato
+            Err(None) => {
+                let (tipo, m) = registro::de_red(None);
+                registro::registrar(&e.datos.raiz, "descripciones de canales", tipo, &m);
+                break; // sin conexion o tiempo agotado: se reintenta la proxima vez
+            }
         }
     }
     let _ = e.datos.guardar(&nombre, &d);
