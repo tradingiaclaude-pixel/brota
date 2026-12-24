@@ -1,0 +1,22 @@
+# Arranque del vídeo: fases en brota.log, segundo intento y aviso (herramientas/prueba_arranque.py y prueba_aviso_lento.js).
+name: Prueba de arranque del vídeo
+on:
+  pull_request:
+    paths: ["index.html", "server.py", "app.py", "herramientas/prueba_arranque.py", "herramientas/prueba_aviso_lento.js", ".github/workflows/prueba-arranque.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probar:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -X utf8 herramientas/prueba_arranque.py
+      - run: node herramientas/prueba_aviso_lento.js
