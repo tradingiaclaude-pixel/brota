@@ -143,7 +143,7 @@ pub fn recortar(cuerpo: &Value) -> Result<Map<String, Value>> {
     if let Some(v) = c.get("noShorts").filter(|v| v.is_boolean()) {
         pon("noShorts", v.clone());
     }
-    if let Some(v) = c.get("subsSeen").filter(|v| v.is_object() && largo_ascii(v) < 200_000) {
+    if let Some(v) = c.get("subsSeen").filter(|v| v.is_object() && largo_ascii(v) < 2_000_000) {
         pon("subsSeen", v.clone());
     }
     // Temas de las suscripciones (`limpiar_temas`): solo los que vengan y con su forma.
@@ -278,6 +278,14 @@ pub fn escribir_nota(ruta: &Path, s: &Map<String, Value>) -> Result<()> {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn lo_visto_de_3000_canales_se_guarda() {
+        // 40 videos por canal es lo mas que guarda la pagina (`unirSeen`)
+        let visto: Map<String, Value> = (0..3000).map(|i| (format!("UC{i:022}"), json!((0..40).map(|j| format!("v{j:010}")).collect::<Vec<_>>()))).collect();
+        let s = recortar(&json!({"subsSeen": visto})).unwrap();
+        assert_eq!(s["subsSeen"], Value::Object(visto));
+    }
 
     // Las esperadas salen de `repr()` de Python 3.
     #[test]

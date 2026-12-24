@@ -55,6 +55,9 @@ def probar(op, archivo, quien):
     ok(leer()["subsSeen"] == visto, f"{quien}: un «subsSeen» que no es un objeto se ignora")
     call(op, "/api/state", {**GUARDADO, "rev": leer()["rev"]})
     ok(leer()["subsSeen"] == visto, f"{quien}: un guardado sin «subsSeen» no lo borra")
+    lleno = {"UC%022d" % i: ["v%010d" % j for j in range(40)] for i in range(server.SUBS_MAX)}  # lo más que guarda la página: 40 por canal
+    call(op, "/api/state", {**GUARDADO, "rev": leer()["rev"], "subsSeen": lleno})
+    ok(leer()["subsSeen"] == lleno, f"{quien}: lo visto de {server.SUBS_MAX} canales también se guarda")
 
 probar(urllib.request.build_opener(), "datos.json", "sin cuenta")
 ana = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
