@@ -492,12 +492,7 @@ pub(crate) fn r_registro_borrar(e: &Estado, p: &Peticion) -> Result<Respuesta, E
     if e.invitado(p) || !same_site(p) {
         return Ok(vacio(403));
     }
-    for f in ["brota.log.1", "brota.log"] {
-        let ruta = e.datos.ruta(f);
-        if ruta.is_file() {
-            std::fs::remove_file(ruta).map_err(Error::Disco)?;
-        }
-    }
+    crate::registro::borrar(&e.datos.raiz).map_err(Error::Disco)?;
     Ok(json_con(200, &serde_json::json!({"ok": true}), None))
 }
 

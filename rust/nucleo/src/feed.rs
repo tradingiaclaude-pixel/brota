@@ -47,7 +47,12 @@ fn ultima_fecha(datos: &[u8]) -> Option<String> {
 fn feed(e: &Estado, cid: &str, ahora_ms: i64) -> Value {
     con_cache(e, &json!(["feed", cid]).to_string(), ahora_ms, || {
         let url = format!("https://www.youtube.com/feeds/videos.xml?channel_id={cid}");
-        let datos = (e.obtener)(&url, "Mozilla/5.0", FEED_MAX + 1, 8).ok();
+        let datos = (e.obtener)(&url, "Mozilla/5.0", FEED_MAX + 1, 8)
+            .map_err(|c| {
+                let (tipo, m) = crate::registro::de_red(c);
+                crate::registro::registrar(&e.datos.raiz, "leer el feed de un canal", tipo, &m);
+            })
+            .ok();
         let vids = datos.as_deref().and_then(leer_feed);
         let ultimo = if vids.is_some() { datos.as_deref().and_then(ultima_fecha) } else { None };
         let vids = vids.unwrap_or_default();

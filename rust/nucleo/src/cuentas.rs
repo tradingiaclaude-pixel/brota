@@ -288,6 +288,7 @@ pub fn iniciar_sesion(d: &Datos, sub: &str, ip: &str, https: bool) -> io::Result
     // si la auditoria falla (disco lleno, linea danada), la sesion ya esta guardada y la cookie tiene que llegar
     if let Err(e) = auditar(d, "sesion_inicio", Some(sub), Some(ip), json!({})) {
         eprintln!("aviso: no se pudo anotar el inicio de sesion en la auditoria: {e}");
+        crate::registro::registrar(&d.raiz, "inicio de sesion", crate::registro::de_disco(&e), &e.to_string());
     }
     Ok(format!("brota={tok}; Path=/; HttpOnly; SameSite=Lax; Max-Age={ANIO_S}{}", if https { "; Secure" } else { "" }))
 }

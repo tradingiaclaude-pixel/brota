@@ -37,9 +37,23 @@ fn youtube(e: &Estado, q: &str, n: i64, sort: &str, hl: &str, despues: bool, aho
     v
 }
 
-fn leer_json(e: &Estado, url: &str) -> Option<Value> {
-    let b = (e.obtener)(url, "Brota", 2 << 20, 8).ok()?;
-    serde_json::from_str(&String::from_utf8_lossy(&b)).ok()
+/// Pide la lista a otra fuente y la convierte; si falla, se apunta en `brota.log` como `donde` y queda vacia.
+fn de_fuente(e: &Estado, url: &str, donde: &str, convertir: impl FnOnce(&Value) -> Option<Vec<Value>>) -> Vec<Value> {
+    let falla = |tipo: &str, m: String| {
+        crate::registro::registrar(&e.datos.raiz, donde, tipo, &m);
+        Vec::new()
+    };
+    let b = match (e.obtener)(url, "Brota", 2 << 20, 8) {
+        Ok(b) => b,
+        Err(c) => {
+            let (tipo, m) = crate::registro::de_red(c);
+            return falla(tipo, m);
+        }
+    };
+    match serde_json::from_str::<Value>(&String::from_utf8_lossy(&b)) {
+        Ok(d) => convertir(&d).unwrap_or_else(|| falla("TypeError", "respuesta con un formato inesperado".to_string())),
+        Err(x) => falla("JSONDecodeError", x.to_string()),
+    }
 }
 
 /// `(x.get(clave) or {})`: un objeto, o nada. `None` = tiene otra cosa (en Python, un error que anula la fuente).
@@ -111,7 +125,7 @@ fn peertube(e: &Estado, q: &str, n: i64, sort: &str, ahora_ms: i64) -> Value {
         let orden = if sort == "date" { "-publishedAt" } else { "-match" };
         let url = format!("https://sepiasearch.org/api/v1/search/videos?search={}&start=0&count={n}&nsfw=false&sort={orden}", quote(q));
         // PeerTube o SepiaSearch caidos: el resto de fuentes sigue (una lista vacia no se guarda)
-        Value::Array(leer_json(e, &url).and_then(|d| de_peertube(&d)).unwrap_or_default())
+        Value::Array(de_fuente(e, &url, "busqueda PeerTube", de_peertube))
     })
 }
 
@@ -192,7 +206,7 @@ fn archivo(e: &Estado, q: &str, n: i64, ahora_ms: i64) -> Value {
         let consulta = format!("({}) AND mediatype:movies AND (licenseurl:*creativecommons* OR licenseurl:*publicdomain*)", palabras.join(" "));
         let campos: String = ["identifier", "title", "creator", "downloads", "runtime", "licenseurl"].iter().map(|c| format!("&{}={c}", quote("fl[]"))).collect();
         let url = format!("https://archive.org/advancedsearch.php?q={}{campos}&rows={n}&output=json", quote(&consulta));
-        Value::Array(leer_json(e, &url).and_then(|d| de_archivo(&d)).unwrap_or_default())
+        Value::Array(de_fuente(e, &url, "busqueda Internet Archive", de_archivo))
     })
 }
 

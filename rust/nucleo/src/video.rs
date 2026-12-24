@@ -124,9 +124,16 @@ fn de_youtube(e: &Estado, vid: &str, h: &str, ahora_ms: i64) -> Value {
     })
 }
 
+const DONDE: &str = "video de Brota"; // donde lo apunta `video_ext` de `server.py`
+
 fn leer_json(e: &Estado, url: &str) -> Option<Value> {
-    let b = (e.obtener_publico)(url, "Brota", 2 << 20, 8).ok()?;
-    serde_json::from_str(&String::from_utf8_lossy(&b)).ok()
+    let b = (e.obtener_publico)(url, "Brota", 2 << 20, 8)
+        .map_err(|c| {
+            let (tipo, m) = crate::registro::de_red(c);
+            crate::registro::registrar(&e.datos.raiz, DONDE, tipo, &m);
+        })
+        .ok()?;
+    serde_json::from_str(&String::from_utf8_lossy(&b)).map_err(|x| crate::registro::registrar(&e.datos.raiz, DONDE, "JSONDecodeError", &x.to_string())).ok()
 }
 
 /// `d.get(a) or d.get(b)`.

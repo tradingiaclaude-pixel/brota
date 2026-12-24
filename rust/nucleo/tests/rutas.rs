@@ -125,6 +125,32 @@ fn casos_de_canal() -> Vec<Value> {
     ]
 }
 
+/// Fuentes caidas o que contestan otra cosa: los dos lo apuntan en `brota.log` en el mismo sitio y con el mismo tipo.
+fn casos_de_fallos() -> Vec<Value> {
+    let de = |nombre: &str, ruta: &str, http: Value| caso(nombre, vec![paso(ruta), paso(ruta)], json!([]), http);
+    let sugerir = "/api/suggest?q=hola";
+    let tramos = "/api/sponsor?id=abcdefghijk";
+    let buscar = "/api/search?q=hola&n=5&fuentes=pt,ia";
+    vec![
+        de("sugerencias sin red", sugerir, json!([])),
+        de("sugerencias rotas", sugerir, json!([["suggestqueries", "no es json"]])),
+        de("tramos sin red", tramos, json!([])),
+        de("tramos rotos", tramos, json!([["skipSegments", "no es json"]])),
+        de("otras fuentes sin red", buscar, json!([])),
+        de("otras fuentes rotas", buscar, json!([["https://", "no es json"]])),
+        de("canal que no se puede comprobar", &format!("/api/canal?id={CANAL}"), json!([])),
+    ]
+}
+
+/// «donde: Tipo» de cada linea de `brota.log`, sin repetir.
+fn apuntado(carpeta: &Path) -> Vec<String> {
+    let texto = std::fs::read_to_string(carpeta.join("brota.log")).unwrap_or_default();
+    let mut l: Vec<String> = texto.lines().map(|l| l.chars().skip(20).collect::<String>().split(": ").take(2).collect::<Vec<_>>().join(": ")).collect();
+    l.sort();
+    l.dedup();
+    l
+}
+
 type Vistas = Arc<Mutex<Vec<Value>>>;
 type Tareas = Arc<Mutex<Vec<Tarea>>>;
 
@@ -187,7 +213,7 @@ fn python(casos: &[Value]) -> Value {
 
 #[test]
 fn contesta_pregunta_y_borra_lo_mismo_que_python() {
-    let casos: Vec<Value> = [casos_de_feed(), casos_de_titulos(), casos_de_registro(), casos_de_canal()].concat();
+    let casos: Vec<Value> = [casos_de_feed(), casos_de_titulos(), casos_de_registro(), casos_de_canal(), casos_de_fallos()].concat();
     let de_python = python(&casos);
     let mut distintos = Vec::new();
     for (c, py) in casos.iter().zip(de_python.as_array().unwrap()) {
@@ -208,8 +234,7 @@ fn contesta_pregunta_y_borra_lo_mismo_que_python() {
             }
             let mut archivos: Vec<String> = std::fs::read_dir(t.path()).unwrap().map(|x| x.unwrap().file_name().to_string_lossy().into_owned()).filter(|n| n.starts_with("brota.log")).collect();
             archivos.sort();
-            // (Rust aun no apunta sus fallos en brota.log: solo se comparan en las rutas del registro)
-            if p["ruta"].as_str().unwrap().starts_with("/api/registro") && json!(archivos) != esperado["registro"] {
+            if json!(archivos) != esperado["registro"] {
                 distintos.push(format!("{nombre}: archivos Rust {archivos:?} / Python {}", esperado["registro"]));
             }
             if r.codigo != 200 {
@@ -232,6 +257,10 @@ fn contesta_pregunta_y_borra_lo_mismo_que_python() {
             }
         }
         ejecutar();
+        // los casos del registro traen un brota.log inventado: ahi ya se comparan los archivos y su texto
+        if c["registro"] == json!({}) && json!(apuntado(t.path())) != py["apuntado"] {
+            distintos.push(format!("{}, brota.log:\n  Rust   {:?}\n  Python {}", c["nombre"].as_str().unwrap(), apuntado(t.path()), py["apuntado"]));
+        }
         let (rust, python) = (en_orden(&vistas.lock().unwrap()), en_orden(py["llamadas"].as_array().unwrap()));
         if rust != python {
             distintos.push(format!("{}, preguntas:\n  Rust   {rust:?}\n  Python {python:?}", c["nombre"].as_str().unwrap()));
