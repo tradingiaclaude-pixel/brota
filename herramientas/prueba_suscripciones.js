@@ -36,7 +36,8 @@ const fallos = [], prueba = async (nombre, f) => { try { await f(); console.log(
   await prueba("repintar no rehace las tarjetas", () => {
     // Un DOM de mentira con lo justo: avisos sueltos y una rejilla de tarjetas
     const nodo = (tag, cls, texto, style = "") => ({
-      className: cls, texto, style: {animation: ""}, children: [], padre: null,
+      className: cls, texto, style: {animation: ""}, children: [], padre: null, anima: "running",
+      get parentNode() { return this.padre; }, getAnimations() { return [{playState: this.anima}]; },
       classList: {contains: c => cls === c},
       getAttribute: () => null, contains: () => false,
       get outerHTML() { return `<${tag} class="${cls}"${style}>${texto}</${tag}>`; },
@@ -66,11 +67,14 @@ const fallos = [], prueba = async (nombre, f) => { try { await f(); console.log(
     VISTA.lists = [[{id: "a1"}], [{id: "b1"}], [{id: "c1"}]]; VISTA.nota = "aviso"; pinta();
     assert.deepStrictEqual(tarjetas().map(n => n.texto), ["a1", "b1", "c1"]);
     assert(tarjetas()[0] === a1 && tarjetas()[2] === c1, "ha rehecho tarjetas que ya estaban");
-    assert.strictEqual(c1.style.animation, "none", "la tarjeta que sigue se volvería a animar");
+    assert.strictEqual(c1.style.animation, "", "se ha cortado la animación de entrada de una tarjeta que no se mueve");
     assert.deepStrictEqual(el.children.map(n => n.className), ["meta", "grid"]);
     VISTA.lists = [undefined, [{id: "b1"}], [{id: "c1"}]]; VISTA.nota = ""; pinta();
     assert.deepStrictEqual(tarjetas().map(n => n.texto), ["b1", "c1"]);
     assert.deepStrictEqual(el.children.map(n => n.className), ["grid"]);
+    c1.anima = "finished"; VISTA.lists = [[{id: "c1"}], [{id: "a1"}], [{id: "b1"}]]; pinta(); // c1 pasa delante: moverla la volvería a animar
+    assert(tarjetas()[0] === c1, "ha rehecho la tarjeta que cambia de puesto");
+    assert.strictEqual(c1.style.animation, "none", "una tarjeta ya animada que se mueve se volvería a animar");
   });
   assert(html.includes("if (d?.avatar) ponAvatar(c.id, d.avatar)") || fallos.length, "la carga de Suscripciones no usa ponAvatar");
   process.exit(fallos.length ? 1 : 0);

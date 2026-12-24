@@ -3071,11 +3071,16 @@ function pintaCuerpo() {
     const tarjetas = [...nueva.children].map(n => {
       const f = firma(n), v = viejas.get(f);
       if (!v) { n.firma = f; return n; }
-      viejas.delete(f); v.style.animation = "none"; return v;
+      viejas.delete(f); return v;
     });
     const quedan = new Set(tarjetas);
     [...rejilla.children].forEach(n => quedan.has(n) || n.remove());
-    tarjetas.forEach((n, i) => rejilla.children[i] === n || rejilla.insertBefore(n, rejilla.children[i] || null));
+    tarjetas.forEach((n, i) => {
+      if (rejilla.children[i] === n) return; // la que no se mueve sigue con su animación de entrada
+      // moverla la lanza otra vez: si ya había entrado, se le quita
+      if (n.parentNode === rejilla && !n.getAnimations().some(a => a.playState === "running")) n.style.animation = "none";
+      rejilla.insertBefore(n, rejilla.children[i] || null);
+    });
     [...el.children].forEach(n => n === rejilla || n.remove()); // lo de alrededor (avisos y canales) sí se pinta entero
     fuera.slice(0, fuera.indexOf(nueva)).forEach(n => el.insertBefore(n, rejilla));
     fuera.slice(fuera.indexOf(nueva) + 1).forEach(n => el.appendChild(n));
