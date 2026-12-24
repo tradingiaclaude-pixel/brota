@@ -81,4 +81,41 @@ ok(pedir("/api/registro/borrar", b"{}", **json_)[0] == 200 and not os.path.exist
 ok(pedir("/api/registro") == (200, ""), "sin registro se descarga vacío")
 httpd.shutdown()
 
+# cambiar de página corta la conexión a medias: eso no es un fallo de Brota y no se apunta
+import socket, struct, time
+entro, sigue, acabo = threading.Event(), threading.Event(), threading.Event()
+class Vigilado(server.Handler):
+    def finish(self):
+        super().finish()
+        acabo.set()
+httpd = server.ThreadingHTTPServer(("127.0.0.1", 0), partial(Vigilado, directory=server.BASE))
+httpd.handle_error = lambda *a: acabo.set()
+threading.Thread(target=httpd.serve_forever, daemon=True).start()
+def cortar_a_medias(sugerir):
+    for e in (entro, sigue, acabo):
+        e.clear()
+    server._LOG_ULTIMO.clear()
+    server.suggest = sugerir
+    c = socket.create_connection(("127.0.0.1", httpd.server_address[1]), timeout=10)
+    c.sendall(f"GET /api/suggest?q=a HTTP/1.1\r\nHost: 127.0.0.1:{httpd.server_address[1]}\r\n\r\n".encode())
+    ok(entro.wait(10), "la petición llega")
+    c.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("hh" if os.name == "nt" else "ii", 1, 0))
+    c.close()  # corte en seco, como el navegador al cambiar de página
+    time.sleep(0.2)
+    sigue.set()
+    ok(acabo.wait(10), "el servidor termina la petición")
+def lenta(q, lang):
+    entro.set()
+    sigue.wait(10)
+    return ["x" * 1000]
+def falla(q, lang):
+    entro.set()
+    sigue.wait(10)
+    raise ConnectionAbortedError("YouTube ha cortado")
+cortar_a_medias(lenta)
+ok(leer() == "", "una conexión cortada por el navegador no se apunta: " + leer().strip()[20:])
+cortar_a_medias(falla)
+ok("ConnectionAbortedError: YouTube ha cortado" in leer(), "el mismo tipo de error sí se apunta si viene de otra parte, aunque el navegador ya no esté")
+httpd.shutdown()
+
 print("Todo bien")

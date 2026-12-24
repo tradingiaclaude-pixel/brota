@@ -35,13 +35,26 @@ def sin_rutas(msg):
         for forma in (ruta.replace("\\", "\\\\"), ruta):  # los errores de archivo traen las barras dobles
             msg = msg.replace(forma, nombre)
     return _RUTAS.sub("[ruta]", msg)
+class ClienteSeFue(ConnectionError):
+    """El navegador cerró la conexión mientras se le contestaba (al cambiar de página): no es un fallo de Brota."""
+class Salida:
+    """Lo que se escribe al navegador: un corte aquí es ClienteSeFue; el mismo corte en otra parte (YouTube, disco) sigue siendo un fallo."""
+    def __init__(self, w):
+        self.w = w
+    def write(self, b):
+        try:
+            return self.w.write(b)
+        except ConnectionError as e:
+            raise ClienteSeFue(*e.args) from e
+    def __getattr__(self, nombre):
+        return getattr(self.w, nombre)
 def registrar(donde):
     """Apunta en brota.log (en tu carpeta de datos, nunca sale de tu equipo) el fallo que se está tratando en un `except`.
     Solo el tipo de error y un mensaje corto, sin direcciones web, correos ni rutas de tu equipo. Un mismo fallo se apunta una vez por minuto
     y el archivo se rota al pasar de 200 KB (se guarda uno anterior): nunca crece sin límite ni estropea lo que se estaba haciendo."""
     try:
         e = sys.exc_info()[1]
-        if e is None:
+        if e is None or isinstance(e, ClienteSeFue):
             return
         msg = " ".join(sin_rutas(str(e)).split())[:200]
         clave, ahora = (donde, type(e).__name__), time.time()
@@ -1522,6 +1535,16 @@ def _cupo(ip, tope):
 class Handler(SimpleHTTPRequestHandler):
     extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".woff2": "font/woff2"}  # la letra Inter, servida por Brota
     timeout = 60  # una conexión que no manda nada en un minuto se cierra: los clientes lentos no retienen hilos para siempre
+
+    def setup(self):
+        super().setup()
+        self.wfile = Salida(self.wfile)
+
+    def handle(self):
+        try:
+            super().handle()
+        except ClienteSeFue:
+            pass  # ya no hay a quién contestar
 
     def idioma(self):  # el de la app: index.html lo deja en una cookie, así llega con cada petición
         m = re.search(r"(?:^|;\s*)brota_idioma=([\w-]+)", self.headers.get("Cookie", ""))
