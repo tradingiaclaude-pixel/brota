@@ -63,9 +63,9 @@ fn python_y_rust_a_la_vez_no_pierden_nada() {
     let (_python, pp) = arrancar_python(casa.path());
     let rust = escuchar(Arc::new(Estado::nuevo(Datos::en(casa.path()).unwrap(), "prueba")), "127.0.0.1:0").unwrap();
     let pr = rust.puerto;
-    let a = std::thread::spawn(move || guardar_muchos(pp, "py-1", 100));
-    let b = std::thread::spawn(move || guardar_muchos(pr, "rs-1", 100));
-    let confirmados: Vec<String> = [a.join().unwrap(), b.join().unwrap()].concat();
+    // cuatro a la vez, dos por servidor: asi se cruzan muchas veces
+    let hilos: Vec<_> = [(pp, "py-1"), (pr, "rs-1"), (pp, "py-2"), (pr, "rs-2")].into_iter().map(|(p, q)| std::thread::spawn(move || guardar_muchos(p, q, 60))).collect();
+    let confirmados: Vec<String> = hilos.into_iter().flat_map(|h| h.join().unwrap()).collect();
     rust.parar();
     let s: Value = serde_json::from_slice(&std::fs::read(casa.path().join("datos.json")).unwrap()).unwrap();
     let quedan: HashSet<&str> = s["later"].as_array().unwrap().iter().filter_map(|v| v["id"].as_str()).collect();

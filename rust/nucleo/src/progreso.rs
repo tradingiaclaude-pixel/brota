@@ -293,7 +293,7 @@ mod pruebas {
         assert_eq!(std::fs::read(d.ruta("datos.json")).unwrap(), antes);
         let mut nombres: Vec<_> = std::fs::read_dir(t.path()).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().to_string()).collect();
         nombres.sort();
-        assert_eq!(nombres, vec!["datos.json".to_string(), ARCHIVO.to_string()]);
+        assert_eq!(nombres, vec!["datos.json".to_string(), "datos.lock".to_string(), ARCHIVO.to_string()]);
     }
 
     #[test]

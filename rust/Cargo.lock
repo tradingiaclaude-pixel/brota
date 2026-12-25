@@ -2653,7 +2653,6 @@ dependencies = [
  "hmac",
  "image",
  "libloading",
- "roxmltree",
  "serde",
  "serde_json",
  "sevenz-rust2",
