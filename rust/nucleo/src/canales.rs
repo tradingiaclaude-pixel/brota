@@ -27,7 +27,6 @@ use std::time::{Duration, Instant};
 use std::os::windows::process::CommandExt;
 
 /// Como `DB_LOCK` de Python para `canales_brota.json`.
-static CANDADO: Mutex<()> = Mutex::new(());
 /// Una conversion a la vez: varias subidas juntas no se comen el procesador del dueno.
 static CONV: Mutex<()> = Mutex::new(());
 
@@ -166,8 +165,8 @@ pub fn convertir(e: &Estado, orig: &Path, vid: &str) {
     let poster = if ok && e.ffmpeg { poster_ffmpeg(e, &dest) } else { String::new() };
     let mut usado = false;
     {
-        let _g = CANDADO.lock().unwrap_or_else(|x| x.into_inner());
-        if let Ok(mut db) = e.datos.leer("canales_brota.json", json!({})) {
+        let candado = e.datos.candado(); // si no llega, no se toca el archivo
+        if let (true, Ok(mut db)) = (candado.is_ok(), e.datos.leer("canales_brota.json", json!({}))) {
             if let Some(canales) = db.as_object_mut() {
                 for ch in canales.values_mut() {
                     if let Some(vs) = ch.get_mut("videos").and_then(|v| v.as_array_mut()) {
@@ -487,7 +486,7 @@ pub(crate) fn canalb(e: &Estado, p: &Peticion, s: Option<&Value>, cid: Option<&s
 }
 
 fn canalb_dentro(e: &Estado, s: Option<&Value>, yo: &str, cid: Option<&str>, sacada: &str, ahora_ms: i64, quitar: &mut Vec<PathBuf>) -> Result<Vec<Value>, Error> {
-    let _g = CANDADO.lock().unwrap_or_else(|x| x.into_inner());
+    let _g = e.datos.candado()?;
     let mut db = cuentas::objeto(e.datos.leer("canales_brota.json", json!({}))?, "canales_brota.json")?;
     let users = e.datos.leer("usuarios.json", json!({}))?;
     if let Some(s) = s {

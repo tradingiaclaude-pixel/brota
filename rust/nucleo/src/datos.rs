@@ -34,6 +34,28 @@ pub fn carpeta_datos_en(sistema: &str, var: impl Fn(&str) -> Option<OsString>) -
     }
 }
 
+thread_local! {
+    /// Las carpetas cuyo candado ya tiene este hilo: pedirlo otra vez no espera (como el `RLock` de `server.py`).
+    static MIOS: std::cell::RefCell<Vec<PathBuf>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// El candado de los datos, entre hilos y entre programas: el mismo `datos.lock` que `server.py` (`flock` en Linux,
+/// bloqueo de archivo en Windows). Se suelta al soltar el valor, en el mismo hilo que lo pidio.
+#[must_use]
+pub struct Candado {
+    mio: Option<(PathBuf, fs::File)>,
+    _mismo_hilo: std::marker::PhantomData<*const ()>,
+}
+
+impl Drop for Candado {
+    fn drop(&mut self) {
+        if let Some((raiz, f)) = self.mio.take() {
+            let _ = f.unlock();
+            MIOS.with(|m| m.borrow_mut().retain(|r| *r != raiz));
+        }
+    }
+}
+
 /// Una carpeta de datos con sus JSON.
 #[derive(Clone, Debug)]
 pub struct Datos {
@@ -50,6 +72,36 @@ impl Datos {
     /// La carpeta de datos de siempre de esta persona.
     pub fn estandar() -> std::io::Result<Datos> {
         Datos::en(carpeta_datos())
+    }
+
+    /// Para leer, cambiar y guardar de una vez. Si otro no lo suelta en 20 s, error y no se escribe nada.
+    pub fn candado(&self) -> std::io::Result<Candado> {
+        self.candado_en(Duration::from_secs(20))
+    }
+
+    fn candado_en(&self, plazo: Duration) -> std::io::Result<Candado> {
+        let libre = |mio| Candado { mio, _mismo_hilo: std::marker::PhantomData };
+        if MIOS.with(|m| m.borrow().contains(&self.raiz)) {
+            return Ok(libre(None));
+        }
+        let mut como = fs::OpenOptions::new();
+        como.read(true).write(true).create(true).truncate(false);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut como, 0o600);
+        let f = como.open(self.ruta("datos.lock"))?;
+        let limite = std::time::Instant::now() + plazo;
+        loop {
+            match f.try_lock() {
+                Ok(()) => break,
+                Err(fs::TryLockError::WouldBlock) if std::time::Instant::now() < limite => sleep(Duration::from_millis(10)),
+                Err(fs::TryLockError::WouldBlock) => return Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "Los datos de Brota están ocupados por otro programa.")),
+                // un sistema sin bloqueos de archivo: se sigue como antes, no se deja a nadie sin guardar
+                Err(fs::TryLockError::Error(e)) if e.kind() == std::io::ErrorKind::Unsupported => break,
+                Err(fs::TryLockError::Error(e)) => return Err(e),
+            }
+        }
+        MIOS.with(|m| m.borrow_mut().push(self.raiz.clone()));
+        Ok(libre(Some((self.raiz.clone(), f))))
     }
 
     pub fn ruta(&self, nombre: &str) -> PathBuf {
@@ -82,6 +134,7 @@ impl Datos {
 
     /// Como `jsave`: escribe en `.tmp` y lo cambia de sitio, asi nunca queda un archivo a medias.
     pub fn guardar(&self, nombre: &str, valor: &Value) -> std::io::Result<()> {
+        let _c = self.candado()?;
         let ruta = self.ruta(nombre);
         if let Some(p) = ruta.parent() {
             fs::create_dir_all(p)?;
@@ -148,4 +201,31 @@ pub fn fecha_con_desfase(segundos_utc: i64, desfase_s: i32) -> String {
         .and_then(|z| z.timestamp_opt(segundos_utc, 0).single())
         .map(|d| d.format("%Y-%m-%d").to_string())
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod pruebas_candado {
+    use super::*;
+
+    #[test]
+    fn con_los_datos_cogidos_por_otro_no_se_escribe_nada() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = Datos::en(dir.path()).unwrap();
+        d.guardar("datos.json", &serde_json::json!({"rev": 1})).unwrap();
+        // como `server.py`: el primer byte de `datos.lock` en Windows, `flock` en Linux
+        let mut otro = std::process::Command::new(if cfg!(windows) { "python" } else { "python3" })
+            .args(["-c", "import os,sys\nfd=os.open(sys.argv[1],os.O_RDWR|os.O_CREAT,0o600)\nif os.name=='nt':\n import msvcrt; msvcrt.locking(fd,msvcrt.LK_NBLCK,1)\nelse:\n import fcntl; fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)\nprint('cogido',flush=True)\nsys.stdin.read()"])
+            .arg(d.ruta("datos.lock")).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).spawn().unwrap();
+        let mut linea = String::new();
+        std::io::BufRead::read_line(&mut std::io::BufReader::new(otro.stdout.take().unwrap()), &mut linea).unwrap();
+        assert_eq!(linea.trim(), "cogido");
+        assert_eq!(d.candado_en(Duration::from_millis(300)).err().map(|e| e.kind()), Some(std::io::ErrorKind::TimedOut));
+        drop(otro.stdin.take()); // al cerrarse, lo suelta
+        otro.wait().unwrap();
+        let uno = d.candado().unwrap();
+        let _otra_vez = d.candado_en(Duration::ZERO).expect("el mismo hilo no se bloquea a si mismo");
+        let aparte = d.clone();
+        assert!(std::thread::spawn(move || aparte.candado_en(Duration::from_millis(100)).is_err()).join().unwrap());
+        drop(uno);
+    }
 }

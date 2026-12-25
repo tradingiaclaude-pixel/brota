@@ -14,10 +14,6 @@ use crate::web::{es_id_canal, recortar, verdad};
 use crate::ytdlp;
 use serde_json::{json, Map, Value};
 use std::collections::HashSet;
-use std::sync::Mutex;
-
-/// Un solo candado para los archivos que se leen, cambian y guardan (como `DB_LOCK`).
-static CANDADO: Mutex<()> = Mutex::new(());
 
 pub const MSG_CSV_NO: &str = "Este archivo no es el subscriptions.csv de Google Takeout. Pruébalo otra vez.";
 pub const MSG_CSV_GRANDE: &str = "Este archivo es demasiado grande. El máximo es 2 MB o 5.000 canales.";
@@ -266,7 +262,7 @@ pub(crate) fn r_importar_subs(e: &Estado, p: &Peticion, s: &Value) -> Result<Res
     let (nuevos, malas) = leer_subs_csv(csv)?;
     let me = cuentas::quien(&e.datos, token(p).as_deref())?.filter(|u| !verdad(u.get("anon")));
     let sub = me.as_ref().and_then(|u| u.get("sub")).and_then(|s| s.as_str()).map(String::from);
-    let _g = CANDADO.lock().unwrap_or_else(|x| x.into_inner()); // se lee, se une y se guarda dentro del candado
+    let _g = e.datos.candado()?; // se lee, se une y se guarda dentro del candado
     let nombre = match &sub {
         Some(u) => estado::archivo_de_usuario(u),
         None => "datos.json".to_string(),
@@ -309,6 +305,7 @@ pub fn sugerencias_activas(d: &Datos) -> bool {
 
 /// Enciende o apaga el ajuste sin tocar el resto de config.json. Si config.json no se puede leer, no lo sobrescribe.
 pub fn poner_sugerencias(d: &Datos, activo: bool) -> std::io::Result<()> {
+    let _g = d.candado()?;
     let mut c = d.leer("config.json", json!({}))?;
     let Some(o) = c.as_object_mut() else {
         return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "config.json no es un objeto"));
@@ -325,7 +322,7 @@ pub fn ytdlp_info(e: &Estado) -> Value {
 
 /// Cambia una clave de `config.json` sin perder las demas (si el archivo no se puede leer, no se escribe nada encima).
 fn poner_config(e: &Estado, clave: &str, valor: Value) -> Result<(), Error> {
-    let _g = CANDADO.lock().unwrap_or_else(|x| x.into_inner());
+    let _g = e.datos.candado()?;
     poner_config_dentro(e, clave, valor)
 }
 
@@ -358,7 +355,7 @@ pub(crate) fn r_red(e: &Estado, p: &Peticion, s: &Value) -> Result<Respuesta, Er
     }
     let on = verdad(s.get("on"));
     // lo guardado y la red local cambian juntos: dos peticiones a la vez no dejan una cosa y la otra distintas
-    let _g = CANDADO.lock().unwrap_or_else(|x| x.into_inner());
+    let _g = e.datos.candado()?;
     poner_config_dentro(e, "red", json!(on))?;
     let estado = (e.poner_red)(on)?;
     Ok(json_con(200, &json!({"red": estado}), None))
@@ -377,7 +374,7 @@ pub(crate) fn r_espera(e: &Estado, p: &Peticion, s: &Value, ahora_ms: i64) -> Re
     };
     let u = google::validar_token(&info, &client_id, ahora_ms / 1000)?;
     let email = u["email"].as_str().unwrap_or("").to_string();
-    let _g = CANDADO.lock().unwrap_or_else(|x| x.into_inner());
+    let _g = e.datos.candado()?;
     let mut lista = match e.datos.leer("espera.json", json!([]))? {
         Value::Array(a) => a,
         _ => return Err(error_de("espera.json no es una lista".to_string())),
