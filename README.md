@@ -203,6 +203,10 @@ python3 -m venv .venv
 
 To build the Windows app (`dist\Brota.exe`, a single file that installs and updates itself), run `construir.bat`. The [Compilar Brota](.github/workflows/compilar.yml) workflow builds Brota for Windows, macOS and Linux on GitHub's machines: start it from the Actions tab, or push a `v*` tag, and download the programs from the run. The macOS app is not signed, so the first time open it with right-click → Open.
 
+### Terminal and AI agents (from the next release)
+
+Once Brota is installed, `brota` works in the terminal (Windows and Linux): search, subscriptions, lists, history and settings, with `--json` for scripts. `brota agentes` shows how to connect Claude Code, Codex, OpenCode and Antigravity through `brota mcp`, and only writes their config with `--escribir` (keeping a backup). Deleting is not offered over MCP.
+
 ### Phones and tablets
 
 - **Android (phones and tablets):** the [Compilar Brota](.github/workflows/compilar.yml) workflow also builds `Brota-Android.apk`. It runs Brota's own server inside the phone, so it works without your computer. Open the APK on the phone to install it (allow installing apps from this source). It is a debug build, and Google Play does not accept apps like Brota.

@@ -586,10 +586,14 @@ def analizador():
 
 
 def confirmar(pregunta):
+    sin_nadie = Fallo("Esto borra algo: repítelo con --si para confirmarlo.")
     if not (sys.stdin and sys.stdin.isatty()):
-        raise Fallo("Esto borra algo: repítelo con --si para confirmarlo.")
+        raise sin_nadie
     print(pregunta + " [s/N] ", end="", file=sys.stderr, flush=True)
-    return sys.stdin.readline().strip().lower() in ("s", "si", "sí")
+    respuesta = sys.stdin.readline()
+    if not respuesta:  # Windows dice que «NUL» es un teclado: si no llega ni una línea, no hay nadie
+        raise sin_nadie
+    return respuesta.strip().lower() in ("s", "si", "sí")
 
 
 def ejecutar(a):

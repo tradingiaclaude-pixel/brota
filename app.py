@@ -3,6 +3,7 @@
 Al abrir Brota.exe desde fuera de su carpeta de instalación, se instala solo: copia el programa a
 %LOCALAPPDATA%\\Programs\\Brota, crea los accesos directos (Escritorio e Inicio) y lo registra en
 «Aplicaciones instaladas» para poder desinstalarlo. «Brota.exe --desinstalar» lo quita.
+En la terminal queda la orden «brota» (terminal.py): en Windows, una copia de consola en la carpeta «terminal», que va en el PATH.
 En macOS y Linux no hay instalador: se abre en su ventana (pywebview) o, si no la hay, en el navegador.
 En Linux, «brota --cerrar» (o «Cerrar Brota» en el menú) apaga el que esté abierto.
 """
@@ -33,12 +34,12 @@ def powershell(cmd):
     subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", cmd], creationflags=subprocess.CREATE_NO_WINDOW)
 
 
-def cerrar_otros():  # Windows no deja sustituir ni borrar un .exe abierto: se cierran las otras ventanas del Brota INSTALADO
+def cerrar_otros(programa=None):  # Windows no deja sustituir ni borrar un .exe abierto: se cierran las otras ventanas del Brota INSTALADO
     # el .exe de un solo archivo son dos procesos (lanzador y programa): nunca cerrar el propio ni su lanzador.
     # Solo se cierran los que corren desde la ruta instalada: otra copia (descargada, de prueba) se queda abierta.
     # Si PowerShell no responde NO se cierra «por nombre»: cerraría también un Brota de prueba o uno que no toca. Devuelve si pudo.
     sin_ventana = subprocess.CREATE_NO_WINDOW
-    q = os.path.normpath(EXE_DESTINO).replace("'", "''")
+    q = os.path.normpath(programa or EXE_DESTINO).replace("'", "''")
     orden = (f"Get-CimInstance Win32_Process -Filter \"Name='{APP}.exe'\" | Where-Object {{ $_.ExecutablePath -eq '{q}' "
              f"-and $_.ProcessId -ne {os.getpid()} -and $_.ProcessId -ne {os.getppid()} }} | ForEach-Object {{ $_.ProcessId }}")
     try:
@@ -51,6 +52,80 @@ def cerrar_otros():  # Windows no deja sustituir ni borrar un .exe abierto: se c
     except (OSError, subprocess.SubprocessError):
         pass
     return False
+
+
+def orden_de_terminal():
+    return os.path.join(DESTINO, "terminal", f"{APP.lower()}.exe")
+
+
+def de_consola(datos):
+    """El mismo programa marcado como de consola: así PowerShell y cmd esperan a que acabe y enseñan lo que dice."""
+    pe = int.from_bytes(datos[0x3C:0x40], "little")
+    s = pe + 92  # firma (4) + cabecera COFF (20) + el campo Subsystem (68) de la cabecera opcional
+    if datos[:2] != b"MZ" or datos[pe:pe + 4] != b"PE\0\0" or datos[s:s + 2] != b"\x02\x00":
+        raise ValueError("no es un programa de Windows de ventana")
+    return datos[:s] + b"\x03\x00" + datos[s + 2:]
+
+
+def poner_en_ruta(path, carpeta, poner=True):
+    """El PATH con la carpeta la primera (o sin ella). Lo demás se queda como estaba."""
+    normal = lambda p: os.path.normcase(p.strip().strip('"').rstrip("\\/"))
+    otras = [p for p in path.split(";") if p and normal(p) != normal(carpeta)]
+    return ";".join(([carpeta] if poner else []) + otras)
+
+
+def cambiar_path(poner):  # el PATH de la persona (no el del sistema): no pide permisos de administrador
+    carpeta = os.path.dirname(orden_de_terminal())
+    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, "Environment", 0, winreg.KEY_READ | winreg.KEY_WRITE) as k:
+        try:
+            antes, tipo = winreg.QueryValueEx(k, "Path")
+        except FileNotFoundError:
+            antes, tipo = "", winreg.REG_EXPAND_SZ
+        despues = poner_en_ruta(antes, carpeta, poner)
+        if despues == antes:
+            return
+        winreg.SetValueEx(k, "Path", 0, tipo, despues)
+    import ctypes  # que las terminales que se abran a partir de ahora lo vean sin cerrar sesión
+    ctypes.windll.user32.SendMessageTimeoutW(0xFFFF, 0x1A, 0, "Environment", 2, 2000, None)
+
+
+def instalar_orden():  # que falle esto nunca deja sin Brota
+    destino = orden_de_terminal()
+    try:
+        os.makedirs(os.path.dirname(destino), exist_ok=True)
+        with open(EXE_DESTINO, "rb") as f:
+            datos = de_consola(f.read())
+        with open(destino + ".nuevo", "wb") as f:
+            f.write(datos)
+        if os.path.exists(destino):  # si un agente la tiene abierta no se puede sobrescribir, pero sí apartar
+            viejo = f"{destino}.{int(time.time())}.viejo"
+            os.replace(destino, viejo)
+        os.replace(destino + ".nuevo", destino)
+        for n in os.listdir(os.path.dirname(destino)):
+            if n.endswith(".viejo"):
+                try:
+                    os.remove(os.path.join(os.path.dirname(destino), n))
+                except OSError:
+                    pass  # sigue en uso: se quitará en la próxima actualización
+        cambiar_path(True)
+    except (OSError, ValueError):
+        import server
+        server.registrar("poner la orden de terminal")
+
+
+def enlazar_orden():
+    """Linux con el .tar.gz: deja «brota» en ~/.local/bin. El .deb ya trae /usr/bin/brota. Nunca pisa un archivo."""
+    yo, enlace = sys.executable, os.path.expanduser("~/.local/bin/brota")
+    if os.path.exists("/usr/bin/brota") or yo.startswith("/opt/brota/"):
+        return
+    try:
+        if os.path.islink(enlace) and not os.path.exists(enlace):  # apuntaba a un Brota que ya no está ahí
+            os.remove(enlace)
+        if not os.path.lexists(enlace):
+            os.makedirs(os.path.dirname(enlace), exist_ok=True)
+            os.symlink(yo, enlace)
+    except OSError:
+        pass
 
 
 def instalar():
@@ -81,11 +156,17 @@ def instalar():
             winreg.SetValueEx(k, nombre, 0, winreg.REG_SZ, valor)
         winreg.SetValueEx(k, "EstimatedSize", 0, winreg.REG_DWORD, os.path.getsize(EXE_DESTINO) // 1024)
         winreg.SetValueEx(k, "NoModify", 0, winreg.REG_DWORD, 1)
+    instalar_orden()
     subprocess.Popen([EXE_DESTINO], cwd=DESTINO)
 
 
 def desinstalar():
     cerrar_otros()
+    cerrar_otros(orden_de_terminal())  # un «brota mcp» abierto impediría borrar la carpeta
+    try:
+        cambiar_path(False)
+    except OSError:
+        pass
     for lnk in ACCESOS:
         if os.path.exists(lnk):
             os.remove(lnk)
@@ -125,6 +206,8 @@ def abrir(ruta=""):  # ruta: la página en la que abrir («#/watch/…»), si lo
     import server
     port = server.PORT
     if LINUX and server.FROZEN:
+        if not os.environ.get("BROTA_HOME"):
+            enlazar_orden()
         if ya_abierto(port, server.VERSION):  # abrirlo otra vez solo enseña el que hay: no deja otro programa esperando
             webbrowser.open(f"http://localhost:{port}/{ruta}")
             return
@@ -180,10 +263,13 @@ if __name__ == "__main__":
     ruta = ruta if ruta.startswith("#/") else ""
     if sys.argv[1:2] and sys.argv[1] not in ("--desinstalar", "--cerrar", "--ir"):
         import terminal
-        if sys.argv[1] in terminal.ORDENES:  # «brota buscar …», «brota mcp»
+        if sys.argv[1] in terminal.ORDENES or not sys.argv[1].startswith("-"):  # «brota buscar …», «brota mcp»
             sys.exit(terminal.main(sys.argv[1:]))
     if WINDOWS and "--desinstalar" in sys.argv:
         desinstalar()
+    elif WINDOWS and getattr(sys, "frozen", False) and os.path.normcase(sys.executable) == os.path.normcase(orden_de_terminal()):
+        import terminal  # «brota» a secas en la terminal: abre la app instalada, no se instala otra vez
+        terminal.arrancar_brota(ruta)
     elif LINUX and "--cerrar" in sys.argv:
         cerrar()
     elif WINDOWS and getattr(sys, "frozen", False) and os.path.normcase(sys.executable) != os.path.normcase(EXE_DESTINO) and not os.environ.get("BROTA_SIN_INSTALAR") and not os.environ.get("BROTA_HOME"):

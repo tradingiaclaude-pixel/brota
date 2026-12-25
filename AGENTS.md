@@ -6,6 +6,7 @@ Brota es una app de vídeo con un servidor en Python (`server.py`) y una interfa
 - Servidor de desarrollo con datos temporales: `BROTA_HOME=<carpeta temporal> python server.py 8091`.
 - Pruebas de Python: `python -X utf8 herramientas/prueba_robustez.py`, `herramientas/prueba_cuentas.py`, `herramientas/prueba_comunidades_canales.py`, `herramientas/prueba_actualizar.py`, `herramientas/prueba_conservar_claves.py`, `herramientas/prueba_temas.py` y `herramientas/prueba_importar_subs.py` (todas deben acabar sin fallos).
 - Linux: `.github/workflows/prueba-mint.yml` instala y usa Brota en Linux Mint 27 (X11 y Wayland) y abre datos creados en Windows; pasos de traslado en `herramientas/mint/TRASLADO.md`. `brota --cerrar` lo apaga.
+- Terminal y MCP: `python herramientas/prueba_terminal.py` (con `--orden <programa>` prueba el compilado); `.github/workflows/prueba-terminal.yml` lo repite en Windows y Linux. Diseño: `docs/designs/terminal-mcp.md`.
 - Rutas: `herramientas/prueba_rutas.py` falla si Brota escribe fuera de la carpeta temporal. En desarrollo o con `BROTA_HOME` la nota de Obsidian nunca va a la ruta real.
 - Temas de las suscripciones y feed: `node herramientas/prueba_temas.js` (sin navegador ni internet).
 - Un canal que llega tarde no tapa otra vista: `node herramientas/prueba_canal.js` (sin navegador ni internet).
