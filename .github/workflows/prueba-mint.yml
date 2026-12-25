@@ -41,6 +41,10 @@ jobs:
         env:
           PYTHONUTF8: "1"
         run: python herramientas/prueba_traslado.py crear traslado/datos
+      - name: Un perfil solo se recupera si lo confirmas, y nunca desde fuera
+        env:
+          PYTHONUTF8: "1"
+        run: python herramientas/prueba_perfil.py
       - uses: actions/upload-artifact@v4
         with:
           name: mint-datos

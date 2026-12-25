@@ -81,3 +81,4 @@ __pycache__/
 !/herramientas/mint/
 !/herramientas/prueba_linux.py
 !/herramientas/prueba_traslado.py
+!/herramientas/prueba_perfil.py

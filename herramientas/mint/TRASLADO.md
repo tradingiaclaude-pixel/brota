@@ -14,7 +14,8 @@ Probado en el CI con datos inventados creados en Windows y abiertos en Linux Min
 5. Instala `Brota-Linux.deb` (doble clic). Todavía no lo abras. Si ya lo abriste: menú, clic derecho en Brota, «Cerrar Brota».
 6. En tu carpeta personal pulsa Ctrl + H para ver las carpetas ocultas y entra en `.local/share`. Crea la carpeta `Brota` si no está y pega dentro lo copiado (sustituye si pregunta).
 7. Abre Brota. Deben estar tus suscripciones, historial, temas, listas y gustos.
-8. En Mensajes, escribe el mismo nombre de perfil y pulsa «Recuperar una copia» con el archivo del paso 1.
+8. En Mensajes, escribe el mismo nombre de perfil. Brota pregunta si ese perfil es el tuyo: pulsa «Sí, es el mío». Después pulsa «Recuperar una copia» con el archivo del paso 1.
+9. Cuando todo esté, borra del USB la carpeta copiada: lleva tus conversaciones y tus sesiones de Brota.
 
 **Lo que no viaja** (lo guarda el navegador, no Brota)
 

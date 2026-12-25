@@ -106,7 +106,9 @@ def comprobar(carpeta, programa):
         estado = nuevo.pide("/api/state")
         for k, v in esperado["estado"].items():
             mira(f"gustos: {k}", estado.get(k) == v)
-        yo = nuevo.pide("/api/perfil", {"name": "ana de prueba"})["me"]
+        aviso = nuevo.pide("/api/perfil", {"name": "ana de prueba"})
+        mira("con el mismo nombre pregunta antes, sin entrar", aviso == {"existe": True} and nuevo.pide("/api/config")["me"] is None)
+        yo = nuevo.pide("/api/perfil", {"name": "ana de prueba", "mio": True})["me"]
         mira("el mismo nombre recupera el perfil", yo["sub"] == esperado["yo"])
         mira("la clave pública del dispositivo sigue", "00000000000000a1" in yo.get("claves", {}))
         mira("la conversación sigue", any(c["c"] == esperado["charla"] for c in nuevo.pide("/api/chat")))

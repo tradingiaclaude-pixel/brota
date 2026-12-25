@@ -1928,13 +1928,17 @@ class Handler(SimpleHTTPRequestHandler):
                         raise ValueError("Demasiados perfiles nuevos desde este dispositivo. Prueba dentro de un rato.")
                 with DB_LOCK:
                     users = jload("usuarios.json", {})
-                    # Al pasar tus datos a otro ordenador o navegador no hay cookie: en este equipo, el mismo nombre
-                    # recupera tu perfil (canales y conversaciones) si solo hay uno que se llame así.
-                    mios = [] if u or self.guest() else [v for v in users.values() if v.get("anon") and v.get("name", "").casefold() == name.casefold()]
-                    if u or len(mios) == 1:
+                    # Al pasar tus datos a otro ordenador o navegador no hay cookie. Solo en este equipo, si un perfil (no de un
+                    # invitado) se llama así, se pregunta si es el tuyo: nunca se entra en él sin que lo confirmes.
+                    mios = [] if u or self.guest() else [v for v in users.values() if v.get("anon") and not v.get("invitado") and v.get("name", "").casefold() == name.casefold()]
+                    if len(mios) == 1 and not isinstance(s.get("mio"), bool):
+                        return self.json({"existe": True})  # sin sesión ni datos del perfil
+                    if u or (len(mios) == 1 and s["mio"]):
                         users[(u or (u := mios[0]))["sub"]]["name"] = name
                     else:
                         u = {"sub": "b-" + secrets.token_hex(8), "name": name, "email": "", "picture": "", "anon": True, "desde": now}
+                        if self.guest():
+                            u["invitado"] = True  # creado desde fuera de este equipo: aquí nunca se ofrece como tuyo
                         users[u["sub"]] = u
                     users[u["sub"]]["t"] = now
                     jsave("usuarios.json", users)
