@@ -92,6 +92,7 @@ __pycache__/
 !/herramientas/mint/
 !/herramientas/prueba_linux.py
 !/herramientas/prueba_traslado.py
+!/herramientas/prueba_aviso_datos.js
 !/herramientas/prueba_perfil.py
 !/herramientas/prueba_terminal.py
 !/herramientas/prueba_relacionados.js
