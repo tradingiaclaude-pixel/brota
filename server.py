@@ -12,6 +12,15 @@ from xml.etree import ElementTree
 PORT = int(os.environ.get("BROTA_PORT") or 8090)  # BROTA_PORT: para probar un Brota.exe nuevo sin tocar el instalado
 YTDLP = shutil.which("yt-dlp") or os.path.expanduser("~/.local/bin/yt-dlp" + (".exe" if os.name == "nt" else ""))
 FROZEN = getattr(sys, "frozen", False)
+if FROZEN and sys.platform.startswith("linux"):
+    # El programa de Linux lleva sus propias bibliotecas y PyInstaller las pone delante en LD_LIBRARY_PATH. Lo que Brota abre
+    # (el navegador, ffmpeg, xdg-open, el instalador) tiene que usar las del sistema. Y si Brota se vuelve a abrir a sí mismo
+    # al actualizarse, la copia nueva saca sus archivos de nuevo, no reutiliza los de la vieja.
+    if "LD_LIBRARY_PATH_ORIG" in os.environ:
+        os.environ["LD_LIBRARY_PATH"] = os.environ.pop("LD_LIBRARY_PATH_ORIG")
+    else:
+        os.environ.pop("LD_LIBRARY_PATH", None)
+    os.environ["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
 BASE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))  # index.html e iconos (dentro del .exe)
 def carpeta_datos():  # donde viven tus datos en cada sistema
     if os.name == "nt":
@@ -1919,10 +1928,17 @@ class Handler(SimpleHTTPRequestHandler):
                         raise ValueError("Demasiados perfiles nuevos desde este dispositivo. Prueba dentro de un rato.")
                 with DB_LOCK:
                     users = jload("usuarios.json", {})
-                    if u:
-                        users[u["sub"]]["name"] = name
+                    # Al pasar tus datos a otro ordenador o navegador no hay cookie. Solo en este equipo, si un perfil (no de un
+                    # invitado) se llama así, se pregunta si es el tuyo: nunca se entra en él sin que lo confirmes.
+                    mios = [] if u or self.guest() else [v for v in users.values() if v.get("anon") and not v.get("invitado") and v.get("name", "").casefold() == name.casefold()]
+                    if len(mios) == 1 and not isinstance(s.get("mio"), bool):
+                        return self.json({"existe": True})  # sin sesión ni datos del perfil
+                    if u or (len(mios) == 1 and s["mio"]):
+                        users[(u or (u := mios[0]))["sub"]]["name"] = name
                     else:
                         u = {"sub": "b-" + secrets.token_hex(8), "name": name, "email": "", "picture": "", "anon": True, "desde": now}
+                        if self.guest():
+                            u["invitado"] = True  # creado desde fuera de este equipo: aquí nunca se ofrece como tuyo
                         users[u["sub"]] = u
                     users[u["sub"]]["t"] = now
                     jsave("usuarios.json", users)
@@ -2560,7 +2576,9 @@ def lan(on):
 
 
 def make_server(port=PORT):
-    ThreadingHTTPServer.allow_reuse_address = False  # en Windows, si no, dos servidores comparten el puerto sin avisar
+    # en Windows, si no, dos servidores comparten el puerto sin avisar. En Linux y macOS nunca lo comparten, y sin reutilizar
+    # la dirección Brota no podía volver a abrirse hasta un minuto después de cerrarlo
+    ThreadingHTTPServer.allow_reuse_address = os.name != "nt"
     httpd = ThreadingHTTPServer(("127.0.0.1", port), partial(Handler, directory=BASE))
     if cfg().get("red"):
         try:

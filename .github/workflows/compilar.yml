@@ -41,6 +41,9 @@ jobs:
             --add-data "index.html${SEP}." --add-data "manifest.json${SEP}." --add-data "hoja.png${SEP}." --add-data "inter.woff2${SEP}." --add-data "inter-OFL.txt${SEP}." \
             --collect-submodules yt_dlp --collect-all yt_dlp_ejs \
             --exclude-module setuptools --exclude-module pkg_resources --exclude-module _distutils_hack --exclude-module pydoc_data app.py
+      - name: Probar en Linux el arranque, la segunda apertura, el cierre y la reapertura
+        if: runner.os == 'Linux'
+        run: python herramientas/prueba_linux.py dist/Brota
       - name: Comprobar la firma ad-hoc de Brota.app y que arranca (macOS)
         if: runner.os == 'macOS'
         shell: bash
