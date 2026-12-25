@@ -5,7 +5,7 @@ const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8").r
 const a = html.indexOf("const rel = await related(v0);"), fin = 'loading("Sin relacionados.");', b = html.indexOf(fin, a);
 assert(a >= 0 && b > a, "no encuentro los relacionados");
 const AsyncFunction = (async () => {}).constructor;
-const corre = new AsyncFunction("$", "related", "dP", "v0", "id", "VIDS", "window", "S", "trial", "feedSig", "prefetch", "toast", "thumb", "esc", "chanLink", "fmt", "loading", "go", "ic",
+const corre = new AsyncFunction("$", "related", "dP", "v0", "id", "VIDS", "window", "S", "trial", "feedSig", "prefetch", "toast", "thumb", "esc", "chanLink", "fmt", "loading", "go", "ic", "ext",
   "let WATCHING = id, QUEUE = null; const irse = f => { WATCHING = f; };\n" +
   "const pide = related; related = v => pide(v, irse);\n" + html.slice(a, b + fin.length));
 
@@ -15,7 +15,7 @@ const caso = async (queda, otro) => {
   let vez = 0, fuera = false;
   const $ = i => fuera && !queda ? null : i === "rel" ? rel : {};
   await corre($, async (v, irse) => { if (++vez === 1) return []; fuera = true; irse(otro); return [{id: "viejo", title: "Viejo"}]; },
-    Promise.resolve(), {id: "uno"}, "uno", {}, window, {genes: {}}, () => null, () => null, () => {}, () => {}, () => "", x => x, () => "", x => x, x => x, () => {}, () => "");
+    Promise.resolve(), {id: "uno"}, "uno", {}, window, {genes: {}}, () => null, () => null, () => {}, () => {}, () => "", x => x, () => "", x => x, x => x, () => {}, () => "", () => false);
   return {rel, window};
 };
 
