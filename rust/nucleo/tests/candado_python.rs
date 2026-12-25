@@ -80,20 +80,24 @@ fn la_auditoria_de_python_y_la_de_rust_a_la_vez_no_rompen_la_cadena() {
     let d = Datos::en(casa.path()).unwrap();
     let raiz = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let python = if cfg!(windows) { "python" } else { "python3" };
-    let guion = "import sys; sys.path.insert(0, sys.argv[1]); import server\nprint('listo', flush=True)\nfor i in range(300): server.auditar('admin', accion='python', n=i)";
-    let mut hijo = Python(Command::new(python).args(["-X", "utf8", "-c", guion]).arg(&raiz).env("BROTA_HOME", casa.path()).stdout(Stdio::piped()).spawn().expect("hace falta Python"));
+    // Python no para hasta que Rust ha anotado lo suyo: asi se cruzan siempre, sin depender de lo rapida que sea la maquina
+    let guion = "import os, sys, time; sys.path.insert(0, sys.argv[1]); import server\nprint('listo', flush=True)\nn = 0\nwhile n < 300 or not os.path.exists(sys.argv[2]):\n    server.auditar('admin', accion='python', n=n); n += 1; time.sleep(0.005)\nprint(n, flush=True)";
+    let basta = casa.path().join("basta");
+    let mut hijo = Python(Command::new(python).args(["-X", "utf8", "-c", guion]).arg(&raiz).arg(&basta).env("BROTA_HOME", casa.path()).stdout(Stdio::piped()).spawn().expect("hace falta Python"));
+    let mut salida = std::io::BufReader::new(hijo.0.stdout.take().unwrap());
     let mut listo = String::new();
-    std::io::BufRead::read_line(&mut std::io::BufReader::new(hijo.0.stdout.take().unwrap()), &mut listo).unwrap();
+    std::io::BufRead::read_line(&mut salida, &mut listo).unwrap();
     assert_eq!(listo.trim(), "listo");
-    let mut de_rust = 0;
-    let fin = loop {
-        if let Some(fin) = hijo.0.try_wait().unwrap() {
-            break fin;
-        }
-        nucleo::cuentas::auditar(&d, "admin", None, None, json!({"accion": "rust", "n": de_rust})).unwrap();
-        de_rust += 1;
+    let de_rust = 40;
+    for n in 0..de_rust {
+        nucleo::cuentas::auditar(&d, "admin", None, None, json!({"accion": "rust", "n": n})).unwrap();
         std::thread::sleep(Duration::from_millis(3)); // deja hueco al otro, que reintenta cada 10 ms
-    };
+    }
+    std::fs::write(&basta, "").unwrap();
+    let mut cuenta = String::new();
+    std::io::BufRead::read_line(&mut salida, &mut cuenta).unwrap();
+    let de_python: usize = cuenta.trim().parse().expect("python no dice cuantas anoto");
+    let fin = hijo.0.wait().unwrap();
     assert!(fin.success(), "python falló: {fin}");
     let dias: Vec<_> = std::fs::read_dir(casa.path().join("auditoria")).unwrap().map(|x| x.unwrap().file_name().into_string().unwrap()).collect();
     let mut lineas = 0;
@@ -102,7 +106,6 @@ fn la_auditoria_de_python_y_la_de_rust_a_la_vez_no_rompen_la_cadena() {
         assert_eq!(nucleo::cuentas::verificar_auditoria(&d, dia).unwrap(), None, "cadena rota en {n}");
         lineas += std::fs::read_to_string(casa.path().join("auditoria").join(n)).unwrap().lines().count();
     }
-    println!("de python 300, de rust {de_rust}");
-    assert!(de_rust > 5, "no se han cruzado");
-    assert_eq!(lineas, 300 + de_rust);
+    println!("de python {de_python}, de rust {de_rust}");
+    assert_eq!(lineas, de_python + de_rust);
 }
