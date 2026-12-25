@@ -65,6 +65,7 @@
 !/herramientas/hacer-deb.sh
 !/herramientas/prueba_arranque.py
 !/herramientas/prueba_aviso_lento.js
+!/herramientas/prueba_relacionados.js
 __pycache__/
 !/movil/
 /movil/src/brota/server.py
