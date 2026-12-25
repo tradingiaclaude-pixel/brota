@@ -1,0 +1,121 @@
+# «brota» en la terminal y «brota mcp» para agentes, con un cliente MCP propio (herramientas/prueba_terminal.py), desde el código
+# y con el programa compilado e instalado en un Windows y un Linux limpios de GitHub. No publica nada.
+name: Prueba de la terminal y MCP
+on:
+  pull_request:
+    paths: ["app.py", "terminal.py", "agentes.py", "server.py", "herramientas/prueba_terminal.py", "herramientas/hacer-deb.sh", ".github/workflows/prueba-terminal.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  terminal:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Dependencias
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          if [ "$RUNNER_OS" = "Linux" ]; then pip install pyinstaller; else pip install -r requirements.txt pillow; fi
+          pip install --require-hashes --no-deps --force-reinstall -r requirements-ytdlp.txt
+      - name: Desde el código
+        run: python herramientas/prueba_terminal.py
+      - name: Compilar (igual que compilar.yml)
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then SEP=";"; ICONO=brota.ico; EXTRA="--onefile --version-file version.txt"
+          else SEP=":"; ICONO=hoja.png; EXTRA="--onefile"; fi
+          pyinstaller --noconfirm --windowed --name Brota --icon "$ICONO" $EXTRA \
+            --add-data "index.html${SEP}." --add-data "manifest.json${SEP}." --add-data "hoja.png${SEP}." --add-data "inter.woff2${SEP}." --add-data "inter-OFL.txt${SEP}." \
+            --collect-submodules yt_dlp --collect-all yt_dlp_ejs \
+            --exclude-module setuptools --exclude-module pkg_resources --exclude-module _distutils_hack --exclude-module pydoc_data app.py
+
+      - name: Windows · instalar, usar «brota», actualizar y desinstalar
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $destino = "$env:LOCALAPPDATA\Programs\Brota"
+          $orden = "$destino\terminal\brota.exe"
+          $candidata = (Resolve-Path dist\Brota.exe).Path
+          $pathMaquina = [Environment]::GetEnvironmentVariable("Path", "Machine")
+          $pathAntes = [Environment]::GetEnvironmentVariable("Path", "User")
+          function Comprobar($bien, $texto) { if (-not $bien) { throw "FALLA: $texto" }; Write-Host "OK  $texto" }
+          function Esperar($condicion, $texto, $segundos = 90) {
+            $hasta = (Get-Date).AddSeconds($segundos)
+            while ((Get-Date) -lt $hasta) {
+              try { if (& $condicion) { Write-Host "OK  $texto"; return } } catch {}
+              Start-Sleep -Milliseconds 500
+            }
+            throw "FALLA (tras $segundos s): $texto"
+          }
+          function Abiertos($ruta) { @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -eq $ruta }) }
+
+          Start-Process $candidata
+          Esperar { (Invoke-RestMethod http://127.0.0.1:8090/api/config).version } "Brota instalado y en marcha"
+          Esperar { Test-Path $orden } "está la orden de terminal"
+          Esperar { ([Environment]::GetEnvironmentVariable("Path", "User") -split ";")[0] -eq "$destino\terminal" } "su carpeta es la primera del PATH"
+          $env:Path = "$pathMaquina;" + [Environment]::GetEnvironmentVariable("Path", "User")
+          Comprobar ((Get-Command brota).Source -eq $orden) "«brota» es la orden instalada"
+          $ayuda = brota ayuda | Out-String
+          Comprobar (($LASTEXITCODE -eq 0) -and $ayuda.Contains("suscripciones")) "PowerShell espera a «brota» y enseña lo que dice"
+          Push-Location $env:RUNNER_TEMP  # cmd busca antes en la carpeta actual, y la del repositorio tiene Brota.vbs
+          $ayuda = cmd /c "brota ayuda" | Out-String
+          Comprobar (($LASTEXITCODE -eq 0) -and $ayuda.Contains("suscripciones")) "y cmd también"
+          Pop-Location
+          $lista = brota listas --json | ConvertFrom-Json
+          Comprobar ($lista.listas.Count -ge 2) "con Brota abierto, «brota listas» contesta"
+
+          python herramientas/prueba_terminal.py --orden $orden
+          Comprobar ($LASTEXITCODE -eq 0) "cliente MCP contra la orden instalada"
+
+          Get-CimInstance Win32_Process -Filter "Name='Brota.exe'" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+          Esperar { (Abiertos "$destino\Brota.exe").Count -eq 0 } "Brota cerrado"
+          brota
+          Esperar { (Abiertos "$destino\Brota.exe").Count -gt 0 } "«brota» a secas abre la app instalada"
+
+          # un agente tiene «brota mcp» abierto mientras se actualiza
+          $psi = [Diagnostics.ProcessStartInfo]::new($orden, "mcp")
+          $psi.UseShellExecute = $false; $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true
+          $mcp = [Diagnostics.Process]::Start($psi)
+          Esperar { (Abiertos $orden).Count -gt 0 } "«brota mcp» abierto"
+          $antes = (Get-Item $orden).LastWriteTimeUtc
+          Start-Process $candidata
+          Esperar { (Get-Item $orden).LastWriteTimeUtc -gt $antes } "la orden se actualiza aunque esté en uso"
+          Comprobar (-not $mcp.HasExited) "sin cortar al agente"
+          Esperar { (Invoke-RestMethod http://127.0.0.1:8090/api/config).version } "Brota vuelve a abrirse"
+
+          Start-Process "$destino\Brota.exe" -ArgumentList "--desinstalar"
+          Esperar { -not (Test-Path $destino) } "al desinstalar se borra la carpeta, también con «brota mcp» abierto"
+          Comprobar ([Environment]::GetEnvironmentVariable("Path", "User") -eq ($pathAntes -split ";" | Where-Object { $_ }) -join ";") "el PATH queda como estaba"
+
+      - name: Linux · programa compilado, .deb y enlace del .tar.gz
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -eo pipefail
+          python herramientas/prueba_terminal.py --orden dist/Brota
+          VERSION=$(sed -n 's/^VERSION = "\(.*\)"/\1/p' server.py | head -1)
+          herramientas/hacer-deb.sh "${VERSION:-0}" dist/Brota salida
+          sudo apt-get update -qq >/dev/null
+          sudo apt-get install -y -qq ./salida/Brota-Linux.deb >/dev/null
+          command -v brota && brota ayuda | grep -q suscripciones
+          python herramientas/prueba_terminal.py --orden /usr/bin/brota
+          sudo apt-get remove -y -qq brota >/dev/null
+          # sin .deb: al abrir el programa queda «brota» en ~/.local/bin
+          casa=$(mktemp -d)
+          HOME="$casa" BROWSER=true dist/Brota >/dev/null 2>&1 &
+          PID=$!
+          ok=0; for i in $(seq 1 60); do [ -L "$casa/.local/bin/brota" ] && ok=1 && break; sleep 1; done
+          HOME="$casa" "$casa/.local/bin/brota" ayuda | grep -q suscripciones || ok=0
+          HOME="$casa" dist/Brota --cerrar || kill $PID 2>/dev/null || true
+          [ "$ok" = 1 ] || { echo "no queda «brota» en ~/.local/bin"; exit 1; }
+          echo "queda «brota» en ~/.local/bin"

@@ -285,13 +285,15 @@ fn guardar_falla_igual_que_python() {
 
     // falla a mitad de escritura: no se puede crear el `.tmp` y lo anterior queda intacto
     let antes = std::fs::read(p.b.path().join("datos.json")).unwrap();
+    // server.py pone su pid en el nombre del `.tmp` (varios programas a la vez)
+    let tmps = ["datos.json.tmp".to_string(), format!("datos.json.{}.tmp", p._python.0.id())];
     for r in [p.a.path(), p.b.path()] {
-        std::fs::create_dir(r.join("datos.json.tmp")).unwrap();
+        tmps.iter().for_each(|t| std::fs::create_dir(r.join(t)).unwrap());
     }
     assert_eq!(p.json("no se puede escribir", None, &pagina(3)), 500);
     assert_eq!(std::fs::read(p.b.path().join("datos.json")).unwrap(), antes);
     for r in [p.a.path(), p.b.path()] {
-        std::fs::remove_dir(r.join("datos.json.tmp")).unwrap();
+        tmps.iter().for_each(|t| std::fs::remove_dir(r.join(t)).unwrap());
     }
 
     // falla la nota: los datos ya estan guardados y los dos avisan con un 500

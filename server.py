@@ -9,6 +9,11 @@ from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 from xml.etree import ElementTree
 
+if os.name == "nt":
+    import msvcrt
+else:
+    import fcntl
+
 PORT = int(os.environ.get("BROTA_PORT") or 8090)  # BROTA_PORT: para probar un Brota.exe nuevo sin tocar el instalado
 YTDLP = shutil.which("yt-dlp") or os.path.expanduser("~/.local/bin/yt-dlp" + (".exe" if os.name == "nt" else ""))
 FROZEN = getattr(sys, "frozen", False)
@@ -153,7 +158,66 @@ ID_CANAL = re.compile(r"^UC[\w-]{22}$")  # el id de un canal de YouTube, tal com
 SUBS_MAX, CSV_MAX_BYTES, CSV_MAX_FILAS = 3000, 2 << 20, 5000  # Brota guarda hasta 3.000 canales; el archivo, 2 MB y 5.000 filas como mucho
 MSG_CSV_NO = "Este archivo no es el subscriptions.csv de Google Takeout. Pruébalo otra vez."
 MSG_CSV_GRANDE = "Este archivo es demasiado grande. El máximo es 2 MB o 5.000 canales."
-DB_LOCK = threading.Lock()  # ponytail: un candado para todos los archivos JSON; basta mientras sean cientos de usuarios, no miles
+
+
+class Candado:
+    """Un solo escritor de los datos a la vez, entre hilos y entre programas: con Brota cerrada, cada «brota mcp» y cada orden
+    levantan su propio servidor sobre los mismos archivos. El candado del sistema (datos.lock) se suelta solo si el programa muere."""
+
+    def __init__(self):
+        self.hilos, self.veces, self.fd = threading.RLock(), 0, None
+
+    def acquire(self, timeout=20):
+        fin = time.monotonic() + timeout
+        if not self.hilos.acquire(timeout=timeout):
+            return False
+        if not self.veces:
+            fd = None
+            try:
+                os.makedirs(HOME, exist_ok=True)
+                fd = os.open(os.path.join(HOME, "datos.lock"), os.O_RDWR | os.O_CREAT, 0o600)
+                while True:
+                    try:
+                        if os.name == "nt":
+                            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                        else:
+                            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                        break
+                    except OSError:
+                        if time.monotonic() >= fin:
+                            os.close(fd)
+                            self.hilos.release()
+                            return False
+                        time.sleep(0.01)
+            except BaseException:
+                if fd is not None:
+                    os.close(fd)
+                self.hilos.release()
+                raise
+            self.fd = fd
+        self.veces += 1
+        return True
+
+    def release(self):
+        self.veces -= 1
+        if not self.veces:
+            if os.name == "nt":
+                msvcrt.locking(self.fd, msvcrt.LK_UNLCK, 1)
+            os.close(self.fd)
+        self.hilos.release()
+
+    def locked(self):
+        return self.veces > 0
+
+    def __enter__(self):
+        if not self.acquire():
+            raise TimeoutError("Los datos de Brota están ocupados por otro programa.")
+
+    def __exit__(self, *_):
+        self.release()
+
+
+DB_LOCK = Candado()  # ponytail: un candado para todos los archivos JSON; basta mientras sean cientos de usuarios, no miles
 CURSOS_MAX = 1_000_000  # lo aprendido en los canales-curso: unas 10.000 lecciones
 VISTO_MAX = 2_000_000  # lo visto en «Suscripciones»: caben SUBS_MAX canales con los 40 vídeos que guarda la página (1,9 MB)
 SEEN, TYPING, NUEVOS = {}, {}, {}  # NUEVOS: perfiles creados por IP en la última hora. En memoria: cuándo se vio a cada persona («en línea») y quién escribe en cada conversación
@@ -165,29 +229,31 @@ MAGIC = {b"\xff\xd8\xff": "jpg", b"\x89PNG": "png", b"RIFF": "webp", b"\x1aE\xdf
 
 
 def jload(name, default):
-    try:
-        with open(os.path.join(HOME, name), encoding="utf-8") as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return default
-
-
-ESCRIBIENDO = threading.Lock()  # para no salir del programa con un guardado a medias
+    for intento in range(20):
+        try:
+            with open(os.path.join(HOME, name), encoding="utf-8") as f:
+                return json.load(f)
+        except PermissionError:  # Windows: otro está sustituyendo el archivo justo ahora; darlo por vacío perdería datos
+            time.sleep(0.05)
+        except (OSError, ValueError):
+            break
+    return default
 
 
 def jsave(name, data):
-    with ESCRIBIENDO:
+    with DB_LOCK:
         _jsave(name, data)
 
 
 def _jsave(name, data):
     path = os.path.join(HOME, name)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path + ".tmp", "w", encoding="utf-8") as f:
+    tmp = f"{path}.{os.getpid()}.tmp"  # cada programa, el suyo
+    with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False)
     for intento in range(20):  # nunca un archivo a medio escribir; en Windows falla si otro hilo lo está leyendo justo entonces
         try:
-            return os.replace(path + ".tmp", path)
+            return os.replace(tmp, path)
         except PermissionError:
             if intento == 19:
                 raise
@@ -197,7 +263,6 @@ def _jsave(name, data):
 def salir():
     """Cierra el programa ya. Sin esto, Python espera a las búsquedas y análisis en marcha y, mientras, sigue ocupando el puerto."""
     DB_LOCK.acquire(timeout=10)  # que termine el guardado en curso
-    ESCRIBIENDO.acquire(timeout=10)
     os._exit(0)
 
 
@@ -432,7 +497,6 @@ def canal_publico(sub, ch, users, yo):  # lo que ven los demás de un canal
 # --- Registro de auditoría de sesiones: solo metadatos, nunca mensajes ni lo que se ve; se borra a los 90 días ---
 AUD_DIAS = 90
 AUD_EVENTOS = {"sesion_inicio", "sesion_fin", "login_fallido", "admin", "entrega_legal"}
-AUD_LOCK = threading.Lock()
 
 
 def truncar_ip(ip):  # 203.0.113.77 → 203.0.113.0, e IPv6 a /48: basta para ver abusos por red sin señalar un aparato
@@ -453,7 +517,7 @@ def auditar(evento, usuario=None, ip=None, **detalle):
         raise ValueError(f"evento de auditoría desconocido: {evento}")
     ahora = time.gmtime()
     ruta = os.path.join(HOME, "auditoria", time.strftime("auditoria-%Y-%m-%d.jsonl", ahora))
-    with AUD_LOCK:
+    with DB_LOCK:  # también entre programas: dos a la vez romperían la cadena
         os.makedirs(os.path.dirname(ruta), exist_ok=True)
         prev = "0" * 64
         if os.path.exists(ruta):  # ponytail: relee el archivo del día; con miles de eventos diarios, guardar la última firma en memoria

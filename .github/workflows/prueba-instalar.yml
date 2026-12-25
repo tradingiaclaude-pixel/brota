@@ -81,7 +81,8 @@ jobs:
           Comprobar (-not (Test-Path $datos)) "máquina limpia: no hay datos de Brota"
           Instalar $candidata $nueva "Instalación nueva"
           Desinstalar
-          if (Test-Path $datos) { Move-Item $datos "$env:RUNNER_TEMP\datos-instalacion-nueva" }
+          # en el mismo disco (renombrar, sin copiar) y con reintentos: WebView2 tarda en soltar sus archivos y a veces fallaba
+          if (Test-Path $datos) { Esperar { Move-Item $datos "$datos-instalacion-nueva" -ErrorAction Stop; $true } "datos de la instalación nueva apartados" }
 
           New-Item -ItemType Directory $datos | Out-Null
           $prueba = [ordered]@{
