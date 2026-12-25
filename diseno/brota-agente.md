@@ -1,7 +1,7 @@
 # `brota agente`: conectar agentes de programación a Brota (T34)
 
 *   **Autor:** CTO (OpenBot)
-*   **Estado:** Borrador revisado por 3 Goldfish (hallazgos resueltos abajo). Gate del CPO: OK 18/12. Pendiente la respuesta de Noé a Q1 y la confirmación del CEO de Q5
+*   **Estado:** Borrador revisado por 3 Goldfish (hallazgos resueltos abajo). Gate del CPO: OK 18/12. Pendiente la respuesta del responsable a Q1 y la confirmación del CEO de Q5
 *   **Fecha:** 2026-12-18
 
 --------------------------------------------------------------------------------
@@ -14,7 +14,7 @@ Brota 1.1 añade dos órdenes de terminal: `brota code <función>` (muestra el c
 
 ## The Problem
 
-Noé quiere que quien use Brota pueda trabajar con su propio agente (Claude Code, Codex, OpenCode, Antigravity) sobre el código de Brota sin configurar nada. Hay dos formas:
+El responsable quiere que quien use Brota pueda trabajar con su propio agente (Claude Code, Codex, OpenCode, Antigravity) sobre el código de Brota sin configurar nada. Hay dos formas:
 
 1.  **Lanzar el agente (PTY).** `brota agente` detecta el programa, lo abre en una terminal con la carpeta del código como carpeta de trabajo y se aparta. El agente pinta su propia interfaz y usa su propia cuenta.
 2.  **Hablar ACP.** Brota arranca el adaptador ACP del agente como proceso hijo y se comunica con él por JSON-RPC sobre stdin/stdout. Brota pinta la conversación (en la terminal o en la interfaz Slint) y decide qué permisos concede.
@@ -39,7 +39,7 @@ La decisión cambia el riesgo (quién ve el código, quién ejecuta qué), el co
 
 ## Open Questions
 
-*   **Q1 (Noé, producto):** ¿Quiere un chat con agentes dentro de la interfaz de Brota (ACP, fase 2) o basta con abrir el agente en la terminal?
+*   **Q1 (responsable, producto):** ¿Quiere un chat con agentes dentro de la interfaz de Brota (ACP, fase 2) o basta con abrir el agente en la terminal?
 *   **Q2 (cerrada, Gate del CPO 18/12):** el comando de Antigravity es `agy` en Windows, macOS y Linux; los nombres del registro ACP (`antigravity`, `cli_windows_x64.exe`) no sirven para detectar. Pendiente de comprobar en un Windows con Antigravity instalado: si el instalador añade `%LOCALAPPDATA%\agy\bin` al `PATH`; si no, la detección mira también esa carpeta (ruta absoluta fija, sin ejecutar nada).
 *   **Q3:** ¿`brota agente --abrir <nombre>` sin menú, para scripts? Se incluye en la fase 1; `<nombre>` solo se acepta si coincide con una entrada de la tabla `AGENTES` (nada de texto libre ni rutas).
 *   **Q5 (CEO):** Alcance. El encargo del 12/12 mencionaba OpenBot; el del 17/12 lista solo Claude Code, Codex, OpenCode y Antigravity. Este documento deja OpenBot **fuera** de la fase 1; el CEO debe confirmarlo.
@@ -102,7 +102,7 @@ brota agente
 *   Ollama aparece solo informativo y no se lanza; el número de modelos queda fuera de la fase 1 porque exigiría consultarlo y la detección no ejecuta ni consulta nada.
 *   **Pruebas** (`cargo test -p nucleo agentes`): ningún agente instalado; `PATH` con entradas vacías, `.` y relativas (se ignoran); binario falso en la carpeta actual (no se usa); nombre con espacios; `--abrir` con nombre que no está en la tabla (rechazado); Windows con `.cmd` (en CI de Windows).
 
-### Fase 2 (solo si Noé dice sí a Q1): cliente ACP
+### Fase 2 (solo si el responsable dice sí a Q1): cliente ACP
 
 Se haría en documento aparte, con estos mínimos de entrada: opcional y apagado por defecto; sin descargas automáticas; solo agentes con binario nativo verificado por huella o ya instalados por el usuario; permisos de ACP siempre pidiendo confirmación en pantalla; nada de `datos.json` ni `clave.json` en el contexto; revisión Goldfish y Gate propios.
 
@@ -121,7 +121,7 @@ Se haría en documento aparte, con estos mínimos de entrada: opcional y apagado
 
 *   **Pros**: interfaz propia; control de permisos; mismo flujo para todos los agentes.
 *   **Cons**: Node y `npx` en Windows para dos agentes; código de terceros sin revisar; Brota pasa a ser intermediario del código; mantenimiento alto.
-*   **Reason for Rejection**: rechazada por el autor por riesgo y coste frente a un beneficio que Noé no ha pedido todavía (Q1).
+*   **Reason for Rejection**: rechazada por el autor por riesgo y coste frente a un beneficio que el responsable no ha pedido todavía (Q1).
 
 ### Alternative B: Integrar la API de un solo proveedor
 
@@ -132,7 +132,7 @@ Se haría en documento aparte, con estos mínimos de entrada: opcional y apagado
 ### Alternative C: No hacer nada y documentar en el README
 
 *   **Pros**: cero código.
-*   **Cons**: no cumple el encargo de Noé; el usuario debe encontrar la carpeta y los comandos.
+*   **Cons**: no cumple el encargo del responsable; el usuario debe encontrar la carpeta y los comandos.
 *   **Reason for Rejection**: la fase 1 cuesta poco y se deshace borrando el subcomando.
 
 --------------------------------------------------------------------------------
