@@ -1566,10 +1566,10 @@ function playVideo(id, at = 0) {
   if (start && !at) toast(`Sigues donde lo dejaste: ${dur(start)}`);
   if (ext(id)) return playExt(id, start, auto);
   const pulsado = performance.now(); let apuntado = false;
-  const native = (from = start, afterEmbed = false, sd = false) => {
+  const native = (from = start, afterEmbed = false, sd = false, otra = "") => { // otra: al reintentar, una dirección nueva; con la misma, el navegador sigue esperando la petición atascada
     // en alta calidad YouTube da imagen y sonido por separado: un <video> mudo y un <audio> que lo sigue
-    $("frame").innerHTML = sd ? `<video controls autoplay src="/api/stream?id=${id}&h=${HQ}"></video>`
-      : `<video controls autoplay src="/api/stream?id=${id}&part=v&h=${HQ}"></video><audio src="/api/stream?id=${id}&part=a&h=${HQ}"></audio>`;
+    $("frame").innerHTML = sd ? `<video controls autoplay src="/api/stream?id=${id}&h=${HQ}${otra}"></video>`
+      : `<video controls autoplay src="/api/stream?id=${id}&part=v&h=${HQ}${otra}"></video><audio src="/api/stream?id=${id}&part=a&h=${HQ}${otra}"></audio>`;
     const vEl = $("frame").firstChild, aEl = vEl.nextSibling; vEl.onended = auto;
     if (aEl) {
       const near = () => { if (Math.abs(aEl.currentTime - vEl.currentTime) > 0.3) aEl.currentTime = vEl.currentTime; };
@@ -1596,7 +1596,7 @@ function playVideo(id, at = 0) {
       if (!$("frame")?.contains(vEl) || vEl.readyState >= 2 || $("lento")) return;
       if (document.hidden) return siTarda(); // con la ventana oculta, el navegador ni empieza a cargar: no es culpa de YouTube
       $("frame").insertAdjacentHTML("beforeend", `<div id="lento" role="status"><span>El vídeo está tardando en llegar (YouTube o tu red). Sigo intentándolo.</span> <button class="pill" id="reintenta">Reintentar</button></div>`);
-      $("reintenta").onclick = () => native(vEl.currentTime || from, afterEmbed, sd);
+      $("reintenta").onclick = () => native(vEl.currentTime || from, afterEmbed, sd, "&r=" + Date.now());
     }, 10000);
     siTarda();
     if (from) vEl.addEventListener("loadedmetadata", () => vEl.currentTime = from, {once: true});
