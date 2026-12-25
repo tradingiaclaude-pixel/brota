@@ -23,3 +23,4 @@ jobs:
       - run: pip install --require-hashes --no-deps -r requirements-ytdlp.txt
       - run: python .claude/skills/verify/comprobar.py
       - run: python .claude/skills/verify/servidor_falso.py --comprobar
+      - run: python herramientas/prueba_datos.py

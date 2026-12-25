@@ -229,15 +229,26 @@ MAGIC = {b"\xff\xd8\xff": "jpg", b"\x89PNG": "png", b"RIFF": "webp", b"\x1aE\xdf
 
 
 def jload(name, default):
+    """El archivo, o `default` si no existe. Si existe y no se puede leer, error: dar por vacío lo que no se ha leído haría
+    que el guardado siguiente lo borrara. Uno roto deja además una copia aparte (como `Datos::leer` en el núcleo de Rust)."""
+    ruta = os.path.join(HOME, name)
     for intento in range(20):
         try:
-            with open(os.path.join(HOME, name), encoding="utf-8") as f:
+            with open(ruta, encoding="utf-8") as f:
                 return json.load(f)
-        except PermissionError:  # Windows: otro está sustituyendo el archivo justo ahora; darlo por vacío perdería datos
+        except FileNotFoundError:
+            return default
+        except PermissionError:  # Windows: otro está sustituyendo el archivo justo ahora, u otro programa lo tiene cogido
+            if intento == 19:
+                raise
             time.sleep(0.05)
-        except (OSError, ValueError):
-            break
-    return default
+        except ValueError:
+            copia = f"{ruta}.roto-{time.strftime('%Y-%m-%d')}"
+            if not os.path.exists(copia):
+                shutil.copyfile(ruta, copia)
+            if name == "config.json" or name.startswith("canales/"):  # los ajustes a mano y lo que se puede volver a analizar
+                return default
+            raise
 
 
 def jsave(name, data):
