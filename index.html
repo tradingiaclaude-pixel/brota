@@ -1272,7 +1272,8 @@ const pages = {
     });
     const rel = await related(v0);
     if (!$("w") || WATCHING !== id) return;
-    const r = rel.length ? rel : (await dP, await related(VIDS[id]));
+    const r = rel.length ? rel : (await dP, await related(VIDS[id] || v0));
+    if (!$("w") || WATCHING !== id) return; // con la segunda búsqueda se puede haber cambiado de vídeo
     const qi = QUEUE ? QUEUE.ids.indexOf(id) : -1;
     window.NEXT = qi >= 0 ? QUEUE.ids[qi + 1] : (S.genes.eligePorMi && !trial() && feedSig(id)) || r.find(x => x.id !== id)?.id; // con «Brota elige por mí», el siguiente lo elige tu algoritmo
     if (window.NEXT) prefetch(window.NEXT); // el siguiente de la reproducción automática ya tendrá sus detalles al empezar
