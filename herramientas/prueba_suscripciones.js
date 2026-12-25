@@ -76,6 +76,19 @@ const fallos = [], prueba = async (nombre, f) => { try { await f(); console.log(
     assert(tarjetas()[0] === c1, "ha rehecho la tarjeta que cambia de puesto");
     assert.strictEqual(c1.style.animation, "none", "una tarjeta ya animada que se mueve se volvería a animar");
   });
+  await prueba("con cientos de canales no se repinta cada ocho", async () => {
+    const carga = new Function("vista", "VISTA", "subs", "location", "pintaCuerpo", "api", "ponAvatar", "aqui",
+      trozo("async function enTandas", "\n}\n") + trozo("const fallo =", "\n") + "const CANAL_A_LA_VEZ = 8, VIDEOS_POR_CANAL = 8;"
+      + "return (async () => {" + trozo("let llegados = 0;", "const mal = lists") + "; return lists; })();");
+    for (const [n, maximo] of [[20, 5], [200, 20], [1000, 20]]) {
+      const vista = {lists: []}, pintadas = [];
+      const lists = await carga(vista, vista, [...Array(n).keys()].map(i => ({id: "c" + i})), {hash: "#/subs"},
+        () => pintadas.push(vista.lists.filter(Boolean).length), async () => ({videos: [{id: "v"}]}), () => {}, "#/subs");
+      assert.strictEqual(lists.filter(l => l.length).length, n, "faltan canales");
+      assert(pintadas[0] >= 1 && pintadas[0] <= 8, "lo primero que llega tiene que verse enseguida: " + pintadas[0]);
+      assert(pintadas.length <= maximo, `${n} canales: ${pintadas.length} repintados durante la carga`);
+    }
+  });
   assert(html.includes("if (d?.avatar) ponAvatar(c.id, d.avatar)") || fallos.length, "la carga de Suscripciones no usa ponAvatar");
   process.exit(fallos.length ? 1 : 0);
 })();

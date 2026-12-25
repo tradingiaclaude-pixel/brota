@@ -1199,7 +1199,7 @@ const pages = {
     let llegados = 0;
     const pinta = lists => { vista.lists = lists; if (location.hash === aqui && VISTA === vista) pintaCuerpo(); }; // sale por tandas: lo que ya llegó se ve enseguida
     const lists = await enTandas(subs, CANAL_A_LA_VEZ, c => location.hash === aqui ? api(`/api/channel?id=${encodeURIComponent(c.id)}&n=${VIDEOS_POR_CANAL}`).then(d => { if (d?.avatar) ponAvatar(c.id, d.avatar); return fallo(d); }) : [],
-      l => (++llegados === 1 || llegados % 8 === 0) && pinta(l));
+      l => (++llegados === 1 || llegados % Math.max(8, subs.length >> 4) === 0) && pinta(l)); // repintar cuesta más cuantos más canales: con cientos, unas 16 veces y no cada 8
     const mal = lists.filter(l => l?.failed).length;
     const aviso = avisoCarga(mal);
     if (!lists.some(l => l?.length)) vista.vacio = mal === subs.length ? "No pude mirar tus canales ahora. Vuelve a intentarlo luego." : mal ? aviso : "Nada por aquí todavía.";
