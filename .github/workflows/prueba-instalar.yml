@@ -81,7 +81,7 @@ jobs:
           Comprobar (-not (Test-Path $datos)) "máquina limpia: no hay datos de Brota"
           Instalar $candidata $nueva "Instalación nueva"
           Desinstalar
-          if (Test-Path $datos) { Move-Item $datos "$env:RUNNER_TEMP\datos-instalacion-nueva" }
+          if (Test-Path $datos) { try { Move-Item $datos "$env:RUNNER_TEMP\datos-instalacion-nueva" } catch { Get-CimInstance Win32_Process | Where-Object { $_.Name -match "Brota|brota|webview|python" } | ForEach-Object { Write-Host "DIAG $($_.ProcessId) $($_.ExecutablePath) $($_.CommandLine)" }; Get-ChildItem $datos -Recurse -Force | Select-Object -First 60 | ForEach-Object { Write-Host "DIAG $($_.Attributes) $($_.FullName)" }; throw } }
 
           New-Item -ItemType Directory $datos | Out-Null
           $prueba = [ordered]@{
