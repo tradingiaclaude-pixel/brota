@@ -2,6 +2,10 @@
 
 Brota es una app de vídeo con un servidor en Python (`server.py`) y una interfaz de una sola página (`index.html`), sin dependencias nuevas. Aquí va lo mínimo para compilar, probar y trabajar.
 
+## Antes de tocar nada
+- Principios de producto, diseño y modelo de amenazas: `PRINCIPIOS.md`.
+- Para comprobar un cambio usando Brota de verdad e intentando romperlo: `.claude/skills/verify/SKILL.md`.
+
 ## Cómo probar (todo contra 127.0.0.1, nunca contra los datos de Noé)
 - Servidor de desarrollo con datos temporales: `BROTA_HOME=<carpeta temporal> python server.py 8091`.
 - Pruebas de Python: `python -X utf8 herramientas/prueba_robustez.py`, `herramientas/prueba_cuentas.py`, `herramientas/prueba_comunidades_canales.py`, `herramientas/prueba_actualizar.py`, `herramientas/prueba_conservar_claves.py`, `herramientas/prueba_temas.py` y `herramientas/prueba_importar_subs.py` (todas deben acabar sin fallos).
@@ -27,4 +31,4 @@ Brota es una app de vídeo con un servidor en Python (`server.py`) y una interfa
 - Estilo Apple, mínimo código, español de España; `index.html` y `server.py` en un solo archivo cada uno; solo Windows, Linux y Android.
 - Nunca secretos en el repositorio ni en los mensajes.
 - Deshacer: `git revert` del commit de fusión; para una release, publicar la siguiente versión.
-- EGM: toda función o hito nuevo lleva un documento en `docs/designs/` (borrador Elephant y revisión Goldfish, método EGM de la skill del equipo) aprobado antes de programar; `egm-drift-report` antes de cada release. Va ANTES de PR, CI y Gate del CPO.
+- EGM: toda función o hito nuevo lleva un documento en `diseno/` (fuera de `docs/`, que se publica como web) (borrador Elephant y revisión Goldfish, método EGM de la skill del equipo) aprobado antes de programar; `egm-drift-report` antes de cada release. Va ANTES de PR, CI y Gate del CPO.

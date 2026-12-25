@@ -1,0 +1,25 @@
+# La skill «verify» sigue funcionando: todas las pruebas y el Brota de prueba, en Windows y Linux.
+name: Verificar Brota
+on:
+  pull_request:
+    paths: ["server.py", "index.html", "herramientas/**", ".claude/skills/verify/**", ".github/workflows/verificar.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verificar:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --require-hashes --no-deps -r requirements-ytdlp.txt
+      - run: python .claude/skills/verify/comprobar.py
+      - run: python .claude/skills/verify/servidor_falso.py --comprobar

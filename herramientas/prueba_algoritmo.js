@@ -1,4 +1,4 @@
-// Algoritmo nuevo a prueba (docs/designs/algoritmo-3.8.2.md). Uso: node herramientas/prueba_algoritmo.js
+// Algoritmo nuevo a prueba (diseno/algoritmo-3.8.2.md). Uso: node herramientas/prueba_algoritmo.js
 // Saca las funciones de index.html y las prueba con parejas inventadas: no abre la app ni toca datos de nadie.
 // Comprueba el medidor y el crecimiento; no demuestra que recomiende mejor a una persona real.
 const fs = require("fs"), path = require("path"), assert = require("assert"), vm = require("vm");

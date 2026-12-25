@@ -5,6 +5,13 @@
 !/LICENSE
 !/DESIGN.md
 !/AGENTS.md
+!/PRINCIPIOS.md
+!/diseno/
+!/.claude/
+/.claude/*
+!/.claude/skills/
+/.claude/skills/*
+!/.claude/skills/verify/
 !/CONTRIBUTING.md
 !/README.md
 !/README.es.md
