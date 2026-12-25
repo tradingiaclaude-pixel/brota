@@ -121,12 +121,12 @@ def cerrar():  # sin ventana, cerrar la pestaña no apaga Brota: esto sí
         pass
 
 
-def abrir():
+def abrir(ruta=""):  # ruta: la página en la que abrir («#/watch/…»), si lo pide la terminal
     import server
     port = server.PORT
     if LINUX and server.FROZEN:
         if ya_abierto(port, server.VERSION):  # abrirlo otra vez solo enseña el que hay: no deja otro programa esperando
-            webbrowser.open(f"http://localhost:{port}/")
+            webbrowser.open(f"http://localhost:{port}/{ruta}")
             return
         signal.signal(signal.SIGTERM, lambda *_: server.salir())  # al cerrarlo (o la sesión) acaba de guardar antes de salir
     listo = threading.Event()
@@ -158,7 +158,7 @@ def abrir():
     server.fase("servidor_listo")
     # portátiles con Intel y NVIDIA: que la ventana (vídeo y animaciones) vaya por la NVIDIA, no por la gráfica integrada
     os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = ("--force_high_performance_gpu " + os.environ.get("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "")).strip()
-    url = f"http://localhost:{port}/"
+    url = f"http://localhost:{port}/{ruta}"
     try:
         import webview
         webview.settings["ALLOW_DOWNLOADS"] = True  # «Descargar tus datos» y la copia de la clave de cifrado se guardan como archivos
@@ -176,6 +176,12 @@ def abrir():
 
 
 if __name__ == "__main__":
+    ruta = sys.argv[sys.argv.index("--ir") + 1] if "--ir" in sys.argv[1:-1] else ""
+    ruta = ruta if ruta.startswith("#/") else ""
+    if sys.argv[1:2] and sys.argv[1] not in ("--desinstalar", "--cerrar", "--ir"):
+        import terminal
+        if sys.argv[1] in terminal.ORDENES:  # «brota buscar …», «brota mcp»
+            sys.exit(terminal.main(sys.argv[1:]))
     if WINDOWS and "--desinstalar" in sys.argv:
         desinstalar()
     elif LINUX and "--cerrar" in sys.argv:
@@ -183,4 +189,4 @@ if __name__ == "__main__":
     elif WINDOWS and getattr(sys, "frozen", False) and os.path.normcase(sys.executable) != os.path.normcase(EXE_DESTINO) and not os.environ.get("BROTA_SIN_INSTALAR") and not os.environ.get("BROTA_HOME"):
         instalar()  # primer arranque desde Descargas o desde dist: se instala y abre la copia instalada
     else:
-        abrir()
+        abrir(ruta)
