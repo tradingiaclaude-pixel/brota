@@ -17,10 +17,7 @@ use std::collections::HashMap;
 use std::fmt;
 use std::io::{self, Write};
 use std::net::IpAddr;
-use std::sync::Mutex;
 
-/// Para la auditoria (como `AUD_LOCK`); los JSON de cuentas van con `Datos::candado`.
-static CERROJO_AUD: Mutex<()> = Mutex::new(());
 
 pub const AUD_DIAS: i64 = 90;
 const AUD_EVENTOS: [&str; 5] = ["sesion_inicio", "sesion_fin", "login_fallido", "admin", "entrega_legal"];
@@ -192,7 +189,7 @@ pub fn auditar_en(d: &Datos, evento: &str, usuario: Option<&str>, ip: Option<&st
     if !AUD_EVENTOS.contains(&evento) {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, format!("evento de auditoria desconocido: {evento}")));
     }
-    let _c = CERROJO_AUD.lock().unwrap_or_else(|e| e.into_inner());
+    let _c = d.candado()?; // tambien entre programas, como `server.py`: dos a la vez romperian la cadena
     let k = clave(d)?;
     let ruta = archivo_aud(d, &ahora.format("%Y-%m-%d").to_string());
     std::fs::create_dir_all(ruta.parent().unwrap())?;

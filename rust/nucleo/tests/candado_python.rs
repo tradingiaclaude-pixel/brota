@@ -73,3 +73,36 @@ fn python_y_rust_a_la_vez_no_pierden_nada() {
     println!("confirmados {}, perdidos {}, rev {}", confirmados.len(), perdidos.len(), s["rev"]);
     assert!(perdidos.is_empty(), "{} de {} confirmados y perdidos: {perdidos:?}", perdidos.len(), confirmados.len());
 }
+
+#[test]
+fn la_auditoria_de_python_y_la_de_rust_a_la_vez_no_rompen_la_cadena() {
+    let casa = tempfile::tempdir().unwrap();
+    let d = Datos::en(casa.path()).unwrap();
+    let raiz = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let python = if cfg!(windows) { "python" } else { "python3" };
+    let guion = "import sys; sys.path.insert(0, sys.argv[1]); import server\nprint('listo', flush=True)\nfor i in range(300): server.auditar('admin', accion='python', n=i)";
+    let mut hijo = Python(Command::new(python).args(["-X", "utf8", "-c", guion]).arg(&raiz).env("BROTA_HOME", casa.path()).stdout(Stdio::piped()).spawn().expect("hace falta Python"));
+    let mut listo = String::new();
+    std::io::BufRead::read_line(&mut std::io::BufReader::new(hijo.0.stdout.take().unwrap()), &mut listo).unwrap();
+    assert_eq!(listo.trim(), "listo");
+    let mut de_rust = 0;
+    let fin = loop {
+        if let Some(fin) = hijo.0.try_wait().unwrap() {
+            break fin;
+        }
+        nucleo::cuentas::auditar(&d, "admin", None, None, json!({"accion": "rust", "n": de_rust})).unwrap();
+        de_rust += 1;
+        std::thread::sleep(Duration::from_millis(3)); // deja hueco al otro, que reintenta cada 10 ms
+    };
+    assert!(fin.success(), "python falló: {fin}");
+    let dias: Vec<_> = std::fs::read_dir(casa.path().join("auditoria")).unwrap().map(|x| x.unwrap().file_name().into_string().unwrap()).collect();
+    let mut lineas = 0;
+    for n in &dias {
+        let dia = n.trim_start_matches("auditoria-").trim_end_matches(".jsonl");
+        assert_eq!(nucleo::cuentas::verificar_auditoria(&d, dia).unwrap(), None, "cadena rota en {n}");
+        lineas += std::fs::read_to_string(casa.path().join("auditoria").join(n)).unwrap().lines().count();
+    }
+    println!("de python 300, de rust {de_rust}");
+    assert!(de_rust > 5, "no se han cruzado");
+    assert_eq!(lineas, 300 + de_rust);
+}
