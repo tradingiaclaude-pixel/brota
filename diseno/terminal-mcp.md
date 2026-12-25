@@ -1,6 +1,6 @@
 # Brota desde la terminal y como servidor MCP (T95)
 
-Noé, 24/12/2026: «tener brota en terminal y conectarlo a agentes de nativos antigravity y claude code y opencode y codex».
+Objetivo: usar Brota desde la terminal y conectarla a Claude Code, Codex, OpenCode y Antigravity.
 
 ## Qué es
 - `terminal.py`: la orden `brota` (texto o `--json`) y `brota mcp` (stdio). Las dos usan las mismas funciones.
@@ -18,6 +18,11 @@ con la orden (sin mantenimiento, sin descargas y sin abrirse a la red).
 - Textos de terceros marcados como datos, sin caracteres de control.
 - Por MCP no hay `quitar` ni `dejar`; en la terminal piden confirmación (`--si`). No se borran listas ni historial.
 - Con PIN de bienestar puesto, esos ajustes no se cambian desde fuera.
+
+## Varios programas a la vez
+Con Brota cerrada, cada `brota mcp` y cada orden tienen su propio servidor sobre los mismos archivos. Todo guardado del servidor
+pasa por un candado del sistema (`datos.lock`, con `msvcrt` o `fcntl`) que cubre leer, comparar `rev`, copiar y guardar; el archivo
+temporal es propio de cada programa. Si en 20 s no se consigue, se contesta con un error, nunca con «Guardado».
 
 ## Dónde escribe `brota agentes --escribir` (documentación oficial, 25/12/2026)
 | Agente | Archivo | Entrada | Fuente |

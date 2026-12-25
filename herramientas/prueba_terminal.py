@@ -225,6 +225,76 @@ def con_brota_abierto():
         httpd.server_close()
 
 
+def varios_a_la_vez(cuantos=4, cada=25):
+    """Varios agentes a la vez con Brota cerrada: lo que contesta «Guardado» está guardado, sin errores y sin JSON a medias."""
+    vids = [f"a{a}v{i:02d}xxxxxx"[:11] for a in range(cuantos) for i in range(cada)]
+    s = {**SEMILLA, "history": [{"id": v, "title": "Vídeo " + v, "channel": "Canal A", "channel_id": CANAL_A} for v in vids]}
+    escribir(os.path.join(datos, "datos.json"), json.dumps(s))
+    agentes_ = [Mcp([*ORDEN, "mcp"]) for _ in range(cuantos)]
+    guardados, errores, rotos, fin = [], [], [], threading.Event()
+    salida = threading.Barrier(cuantos)
+
+    def lector():  # mientras guardan, el archivo se puede leer siempre
+        while not fin.is_set():
+            try:
+                guardado()
+            except PermissionError:
+                pass  # Windows: justo se está sustituyendo
+            except (OSError, ValueError) as e:
+                rotos.append(repr(e))
+            fin.wait(.005)
+
+    def agente(n, m):
+        try:
+            m.pide("initialize", protocolVersion="2025-06-18", capabilities={}, clientInfo={"name": "prueba", "version": "1"})
+            salida.wait(60)
+            for v in vids[n * cada:(n + 1) * cada]:
+                r = m.llama("anadir_a_lista", lista="ver-mas-tarde", video=v)["result"]
+                if r["isError"] or "Guardado" not in r["content"][0]["text"]:
+                    errores.append(r["content"][0]["text"])
+                else:
+                    guardados.append(v)
+        except Exception as e:
+            errores.append(repr(e))
+
+    mira = threading.Thread(target=lector)
+    mira.start()
+    hilos = [threading.Thread(target=agente, args=x) for x in enumerate(agentes_)]
+    for h in hilos:
+        h.start()
+    for h in hilos:
+        h.join()
+    fin.set()
+    mira.join()
+    for m in agentes_:
+        m.cierra()
+    g = guardado()
+    perdidos = set(guardados) - {v["id"] for v in g.get("later", [])}
+    exige(f"{cuantos} agentes a la vez: ningún error", not errores, f"{len(errores)}: {errores[:3]}")
+    exige(f"{cuantos} agentes a la vez: se confirman los {len(vids)}", len(guardados) == len(vids), len(guardados))
+    exige(f"{cuantos} agentes a la vez: no se pierde nada de lo confirmado", not perdidos, f"{len(perdidos)} perdidos")
+    exige("el archivo se lee siempre entero", not rotos, f"{len(rotos)}: {rotos[:3]}")
+    exige("y lo demás sigue igual", all(g.get(k) == s[k] for k in ("history", "subs", "lists", "claveDeOtraVersion")))
+
+
+def candado_ocupado():
+    """Si otro programa no suelta los datos, se dice que no se ha guardado."""
+    antes = guardado()
+    fd = os.open(os.path.join(datos, "datos.lock"), os.O_RDWR | os.O_CREAT)
+    try:
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        out = brota("anadir", "me-gusta", antes["history"][-1]["id"], codigo=1)
+        exige("con los datos ocupados no dice «Guardado»", "Guardado" not in out and guardado() == antes, out)
+    finally:
+        os.close(fd)
+    brota("anadir", "me-gusta", antes["history"][-1]["id"])
+
+
 def pin_y_web():
     s = guardado()
     s["wb"] = {"pin": "4321", "limit": 60}
@@ -284,6 +354,8 @@ try:
         con_youtube_falso()
         con_brota_abierto()
     agentes()
+    varios_a_la_vez()
+    candado_ocupado()
     pin_y_web()
     visto = [p for p in PROHIBIDO if any(p in s for s in salidas)]
     exige("ninguna salida enseña claves ni datos de otra persona", not visto, visto)

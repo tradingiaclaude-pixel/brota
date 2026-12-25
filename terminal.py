@@ -2,9 +2,9 @@
 
 Todo pasa por la API local de Brota, en 127.0.0.1. Con Brota cerrada se levanta un servidor propio, en un puerto libre,
 que se va con la orden. Nunca se manda ninguna cookie ni se llama a /api/perfil: solo se ven los datos de este equipo
-(datos.json), nunca los de un perfil o una cuenta. Diseño: docs/designs/terminal-mcp.md
+(datos.json), nunca los de un perfil o una cuenta. Diseño: diseno/terminal-mcp.md
 """
-import json, os, re, sys, threading, urllib.error, urllib.request, webbrowser
+import json, os, random, re, socket, sys, threading, time, urllib.error, urllib.request, webbrowser
 from functools import partial
 from http.server import ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, urlencode, urlparse
@@ -40,6 +40,7 @@ def abierta():
         return ""
     base = f"http://127.0.0.1:{server.PORT}"
     try:
+        socket.create_connection(("127.0.0.1", server.PORT), timeout=0.2).close()  # en Windows, un puerto cerrado tarda 2 s en decirlo
         d = pedir(base, "/api/config", espera=3)
         return base if isinstance(d, dict) and "version" in d and "guest" in d else ""
     except (OSError, ValueError):
@@ -83,8 +84,9 @@ def estado():
 
 
 def cambiar(hacer):
-    """Lee, cambia y guarda. Si una ventana de Brota guardó entre medias, se repite sobre lo nuevo."""
-    for _ in range(4):
+    """Lee, cambia y guarda. Si otro (una ventana u otro agente) guardó entre medias, se repite sobre lo nuevo."""
+    fin = time.monotonic() + 30
+    while True:
         s = estado()
         resultado = hacer(s)
         if resultado.get("cambiado") is False:
@@ -92,8 +94,9 @@ def cambiar(hacer):
         r = api("/api/state", s)
         if r.get("ok"):
             return resultado
-        if not r.get("stale"):
+        if not r.get("stale") or time.monotonic() > fin:
             break
+        time.sleep(random.uniform(.02, .2))  # al azar, para no volver a chocar a la vez
     raise Fallo("No se ha podido guardar. Prueba otra vez.")
 
 
@@ -246,6 +249,7 @@ def _corto(s, vid):
 
 def anadir(lista_, video_, crear=False):
     vid = id_video(video_)
+    visto = []  # el vídeo se pide una vez aunque haya que repetir el guardado
 
     def hacer(s):
         especial, propia = _cual(s, lista_)
@@ -264,7 +268,8 @@ def anadir(lista_, video_, crear=False):
             items, nombre = propia.setdefault("items", []), texto(propia.get("name"), 60)
         if any(v.get("id") == vid for v in items):
             return {"cambiado": False, "mensaje": f"Ya estaba en «{nombre}»."}
-        v = _corto(s, vid)
+        visto[:] = visto or [_corto(s, vid)]
+        v = visto[0]
         items.append(v)
         return {"cambiado": True, "mensaje": f"Guardado en «{nombre}»: {texto(v.get('title'))}"}
 

@@ -32,7 +32,7 @@ def _casa(*partes):
 
 
 def agentes():
-    """id: (nombre, archivo, dónde va la entrada, entrada). La documentación de cada uno, en docs/designs/terminal-mcp.md."""
+    """id: (nombre, archivo, dónde va la entrada, entrada). La documentación de cada uno, en diseno/terminal-mcp.md."""
     exe, args = orden()
     claude = os.environ.get("CLAUDE_CONFIG_DIR")
     opencode = os.path.join(os.environ.get("XDG_CONFIG_HOME") or _casa(".config"), "opencode")
