@@ -16,10 +16,8 @@ use crate::web::{self, consulta, elegir, es_vid, recortar, verdad};
 use chrono::{Local, NaiveDateTime, TimeZone, Utc};
 use serde_json::{json, Map, Value};
 use std::fs;
-use std::sync::Mutex;
 
 /// Como `DB_LOCK` de Python para estos tres archivos.
-static CANDADO: Mutex<()> = Mutex::new(());
 static NULO: Value = Value::Null;
 
 const REACCIONES: [&str; 6] = ["\u{1F44D}", "\u{2764}\u{FE0F}", "\u{1F602}", "\u{1F62E}", "\u{1F622}", "\u{1F64F}"];
@@ -255,7 +253,7 @@ pub(crate) fn chat_get(e: &Estado, p: &Peticion, ahora_ms: i64) -> Result<Respue
         l.sort_by_key(|x| texto0(x.get("name")).to_lowercase());
         return Ok(json_con(200, &Value::Array(l), None));
     }
-    let _g = CANDADO.lock().unwrap_or_else(|x| x.into_inner());
+    let _g = e.datos.candado()?;
     let mut db = cuentas::objeto(e.datos.leer("chat.json", json!({}))?, "chat.json")?;
     if let Some(cid) = q.get("c") {
         let Some(c) = db.get(cid.as_str()).cloned() else { return Ok(vacio(404)) };
@@ -381,7 +379,7 @@ pub(crate) fn chat_post(e: &Estado, p: &Peticion, s: &Value, ahora_ms: i64) -> R
 }
 
 fn chat_dentro(e: &Estado, s: &Value, me: &str, img: Option<&str>, aud: Option<&str>, cifr: Option<Value>, ahora_ms: i64) -> Result<Respuesta, Error> {
-    let _g = CANDADO.lock().unwrap_or_else(|x| x.into_inner());
+    let _g = e.datos.candado()?;
     let mut db = cuentas::objeto(e.datos.leer("chat.json", json!({}))?, "chat.json")?;
     let users = cuentas::objeto(e.datos.leer("usuarios.json", json!({}))?, "usuarios.json")?;
     let ahora = json!(ahora_ms);
@@ -506,7 +504,7 @@ fn nombre_limpio(v: Option<&Value>) -> String {
 pub(crate) fn comunidad(e: &Estado, p: &Peticion, s: Option<&Value>, cid: Option<&str>, ahora_ms: i64) -> Result<Respuesta, Error> {
     let Some(u) = yo(e, p, ahora_ms)? else { return Ok(vacio(401)) };
     let yo_ = texto0(u.get("sub")).to_string();
-    let _g = CANDADO.lock().unwrap_or_else(|x| x.into_inner());
+    let _g = e.datos.candado()?;
     let mut db = cuentas::objeto(e.datos.leer("comunidades.json", json!({}))?, "comunidades.json")?;
     let mut chats = cuentas::objeto(e.datos.leer("chat.json", json!({}))?, "chat.json")?;
     let users = cuentas::objeto(e.datos.leer("usuarios.json", json!({}))?, "usuarios.json")?;
@@ -712,7 +710,7 @@ pub(crate) fn muro(e: &Estado, p: &Peticion, s: Option<&Value>, ahora_ms: i64) -
 }
 
 fn muro_dentro(e: &Estado, s: Option<&Value>, me: &str, img: Option<&str>, ahora_ms: i64) -> Result<Respuesta, Error> {
-    let _g = CANDADO.lock().unwrap_or_else(|x| x.into_inner());
+    let _g = e.datos.candado()?;
     let mut db = match e.datos.leer("muro.json", json!([]))? {
         Value::Array(a) => a,
         _ => return Err(error_de("muro.json no es una lista".to_string())),

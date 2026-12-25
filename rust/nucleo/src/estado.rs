@@ -3,7 +3,6 @@
 use crate::datos::Datos;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
-use std::sync::Mutex;
 
 fn sha256_hex(b: &[u8]) -> String {
     Sha256::digest(b).iter().map(|x| format!("{x:02x}")).collect()
@@ -46,8 +45,6 @@ pub fn cargar(d: &Datos, sub: Option<&str>, nota_existe: bool) -> std::io::Resul
     Ok(base)
 }
 
-static CANDADO: Mutex<()> = Mutex::new(());
-
 /// La `rev` de un valor guardado, como `int(x or 0)` de Python.
 fn rev_de(v: Option<&Value>) -> i64 {
     match v {
@@ -62,7 +59,7 @@ fn rev_de(v: Option<&Value>) -> i64 {
 /// despues) devolviendo `Ok(None)`; si no, sube `rev`, deja la copia del dia y guarda. Devuelve la nueva `rev`.
 /// Si lo guardado no se puede leer, devuelve error y NO escribe nada encima.
 pub fn guardar_estado(d: &Datos, nombre: &str, s: &mut Map<String, Value>) -> std::io::Result<Option<i64>> {
-    let _g = CANDADO.lock().unwrap_or_else(|e| e.into_inner());
+    let _g = d.candado()?;
     let previo = d.leer(nombre, json!({}))?;
     escribir(d, nombre, &previo, s)
 }
@@ -71,7 +68,7 @@ pub fn guardar_estado(d: &Datos, nombre: &str, s: &mut Map<String, Value>) -> st
 /// lo que no viene se queda como estaba en disco, y desbloquear un canal quita tambien su id. `despues` (la nota)
 /// se llama dentro del mismo candado y solo si se ha guardado.
 pub fn guardar_de_pagina(d: &Datos, nombre: &str, mut s: Map<String, Value>, trae_blocked: bool, despues: impl FnOnce(&Map<String, Value>) -> std::io::Result<()>) -> std::io::Result<Option<i64>> {
-    let _g = CANDADO.lock().unwrap_or_else(|e| e.into_inner());
+    let _g = d.candado()?;
     let previo = d.leer(nombre, json!({}))?;
     if let Value::Object(p) = &previo {
         let mut todo: Map<String, Value> = p.iter().filter(|(k, _)| !s.contains_key(*k)).map(|(k, v)| (k.clone(), v.clone())).collect();

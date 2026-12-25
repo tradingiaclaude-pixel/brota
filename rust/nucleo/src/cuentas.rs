@@ -19,11 +19,8 @@ use std::io::{self, Write};
 use std::net::IpAddr;
 use std::sync::Mutex;
 
-/// Un candado para los JSON de cuentas (como `DB_LOCK`) y otro para la auditoria (como `AUD_LOCK`).
-static CERROJO: Mutex<()> = Mutex::new(());
+/// Para la auditoria (como `AUD_LOCK`); los JSON de cuentas van con `Datos::candado`.
 static CERROJO_AUD: Mutex<()> = Mutex::new(());
-/// Un candado para crear la clave de firma: dos peticiones a la vez no inventan dos claves.
-static CERROJO_CLAVE: Mutex<()> = Mutex::new(());
 
 pub const AUD_DIAS: i64 = 90;
 const AUD_EVENTOS: [&str; 5] = ["sesion_inicio", "sesion_fin", "login_fallido", "admin", "entrega_legal"];
@@ -132,7 +129,7 @@ pub(crate) fn hmac_hex(clave: &str, texto: &str) -> String {
 
 /// La clave secreta de este Brota (`clave.json`). Si ya existe no se toca; si falta, se crea.
 pub fn clave(d: &Datos) -> io::Result<String> {
-    let _g = CERROJO_CLAVE.lock().unwrap_or_else(|x| x.into_inner()); // leer, crear y guardar, de una vez
+    let _g = d.candado()?; // leer, crear y guardar, de una vez
     let v = d.leer("clave.json", json!({}))?;
     if let Some(k) = v.get("k").and_then(|k| k.as_str()).filter(|k| !k.is_empty()) {
         return Ok(k.to_string());
@@ -280,7 +277,7 @@ pub fn quien(d: &Datos, token: Option<&str>) -> io::Result<Option<Value>> {
 pub fn iniciar_sesion(d: &Datos, sub: &str, ip: &str, https: bool) -> io::Result<String> {
     let tok = token_urlsafe(32);
     {
-        let _c = CERROJO.lock().unwrap_or_else(|e| e.into_inner());
+        let _c = d.candado()?;
         let mut ss = objeto(d.leer("sesiones.json", json!({}))?, "sesiones.json")?;
         ss[sha256_hex(&tok)] = Value::String(sub.to_string());
         d.guardar("sesiones.json", &ss)?;
@@ -297,7 +294,7 @@ pub fn iniciar_sesion(d: &Datos, sub: &str, ip: &str, https: bool) -> io::Result
 pub fn cerrar_sesion(d: &Datos, token: Option<&str>, ip: &str) -> io::Result<String> {
     let u = quien(d, token)?;
     {
-        let _c = CERROJO.lock().unwrap_or_else(|e| e.into_inner());
+        let _c = d.candado()?;
         let mut ss = objeto(d.leer("sesiones.json", json!({}))?, "sesiones.json")?;
         ss.as_object_mut().unwrap().remove(&sha256_hex(token.unwrap_or("")));
         d.guardar("sesiones.json", &ss)?;
@@ -344,7 +341,7 @@ pub fn guardar_perfil(d: &Datos, token: Option<&str>, nombre: &str, ip: &str, ah
     let sub;
     let usuario;
     {
-        let _c = CERROJO.lock().unwrap_or_else(|e| e.into_inner());
+        let _c = d.candado()?;
         let mut us = objeto(d.leer("usuarios.json", json!({}))?, "usuarios.json")?;
         sub = match &u {
             Some(u) => {
@@ -372,7 +369,7 @@ pub fn guardar_perfil(d: &Datos, token: Option<&str>, nombre: &str, ip: &str, ah
 pub(crate) fn cambiar_usuario(d: &Datos, token: Option<&str>, f: impl FnOnce(&mut Value)) -> Result<Value, Error> {
     let Some(u) = quien(d, token)? else { return Err(Error::Aviso("Elige antes tu nombre".into())) };
     let sub = u["sub"].as_str().unwrap_or("").to_string();
-    let _c = CERROJO.lock().unwrap_or_else(|e| e.into_inner());
+    let _c = d.candado()?;
     let mut us = objeto(d.leer("usuarios.json", json!({}))?, "usuarios.json")?;
     if us.get(&sub).is_none() {
         return Err(Error::Aviso("No encuentro tu perfil".into()));
@@ -385,7 +382,7 @@ pub(crate) fn cambiar_usuario(d: &Datos, token: Option<&str>, f: impl FnOnce(&mu
 /// `/api/login`, parte del perfil: `users[sub] = {**users.get(sub, {"desde": ahora}), **u, "t": ahora}`.
 pub(crate) fn guardar_cuenta_google(d: &Datos, u: &Value, ahora_ms: i64) -> io::Result<()> {
     let sub = u["sub"].as_str().unwrap_or("").to_string();
-    let _c = CERROJO.lock().unwrap_or_else(|e| e.into_inner());
+    let _c = d.candado()?;
     let mut us = objeto(d.leer("usuarios.json", json!({}))?, "usuarios.json")?;
     let mut fila = match us.get(&sub) {
         Some(f) if f.is_object() => f.clone(),
