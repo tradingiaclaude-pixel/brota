@@ -18,12 +18,10 @@ Les grandes plateformes décident de ce que vous regardez avec un algorithme que
 - « ¿Por qué veo esto? » (pourquoi je vois ceci ?) montre les vrais chiffres derrière chaque recommandation.
 - Vous pouvez écrire des règles comme « Cette semaine, plus de cuisine » ou « Pas de football après 22 h ». Elles sont interprétées sur votre ordinateur, sans IA, et le texte n'en sort jamais. Pour l'instant, les règles doivent être écrites en espagnol.
 - L'algorithme s'améliore tout seul (auto-amélioration récursive) : il apprend de chaque vidéo, de la part que vous en regardez et de votre Bibliothèque, et il affine aussi sa façon d'apprendre. Il n'applique que des poids qui prédisent mieux sur des données mises de côté, revient en arrière tout seul s'ils font moins bien ensuite, garde chaque version pour que vous puissiez y revenir et diffère sur chaque ordinateur ou téléphone. Vous pouvez désactiver l'algorithme, l'apprentissage ou l'amélioration automatique à tout moment dans Réglages.
-- Un petit réseau de neurones (8 caractéristiques → jusqu'à 16 neurones → un score) apprend les combinaisons que les poids seuls ne voient pas ; il n'intervient que s'il prédit mieux et ajuste lui-même sa taille et sa vitesse d'apprentissage. Réglages montre comment votre algorithme grandit (sa courbe de justesse) et dessine le réseau avec chaque connexion. Avec votre permission, Brota peut aussi choisir les vidéos pour vous : un appui et il continue avec ce que votre algorithme juge le mieux.
+- Réglages montre comment votre algorithme grandit (sa courbe de justesse) et vos poids. Avec votre permission, Brota peut aussi choisir les vidéos pour vous : un appui et il continue avec ce que votre algorithme juge le mieux.
 - Vous pouvez fixer une limite quotidienne (« Por hoy, suficiente »), des pauses conscientes, un mode concentration et un profil enfant avec code PIN. Pas de séries ni d'astuces pour vous faire regarder plus.
 
-<p align="center"><img src="docs/img/por-que.jpg" width="41%" alt="Pourquoi vous voyez cette vidéo : les vrais chiffres d'une recommandation"> <img src="docs/img/tu-algoritmo.jpg" width="58%" alt="Votre algorithme : interrupteurs de l'algorithme personnel, de l'apprentissage, de l'amélioration automatique, du réseau de neurones et du choix par Brota"></p>
-
-<p align="center"><img src="docs/img/algoritmo.jpg" width="80%" alt="Comment votre algorithme grandit : la courbe de justesse et le réseau de neurones avec chaque connexion"><br><em>Comment votre algorithme grandit (données d'exemple).</em></p>
+<p align="center"><img src="docs/img/por-que.jpg" width="41%" alt="Pourquoi vous voyez cette vidéo : les vrais chiffres d'une recommandation"></p>
 
 ## YouTube est facultatif
 
