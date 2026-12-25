@@ -20,12 +20,10 @@ Big platforms decide what you watch with an algorithm you can't see, and they ge
 - "Why am I seeing this?" shows the real numbers behind each recommendation.
 - You can write rules like "This week, more cooking" or "No football after 22:00". They are parsed locally, with no AI, and the text never leaves your computer. For now the rules have to be written in Spanish.
 - The algorithm improves itself (recursive self-improvement): it learns from every video, how much of it you watch, and your Library, and it also tunes the way it learns. It only applies weights that predict better on data it held back, rolls back on its own if they then do worse, keeps every version so you can go back, and is different on each computer or phone. You can turn off the algorithm, the learning or the automatic improvement at any time in Settings.
-- A small neural network (8 features → up to 16 neurons → a score) learns combinations the individual weights can't see; it only kicks in if it predicts better, and it tunes its own size and learning speed. Settings shows how your algorithm grows (its accuracy curve) and draws the network with every connection. With your permission, Brota can also choose the videos for you: one tap and it keeps playing what your algorithm thinks fits best.
+- Settings shows how your algorithm grows (its accuracy curve) and your weights. With your permission, Brota can also choose the videos for you: one tap and it keeps playing what your algorithm thinks fits best.
 - You can set a daily limit ("That's enough for today"), mindful pauses, a focus mode and a kids' profile with a PIN. There are no streaks or tricks to keep you watching.
 
-<p align="center"><img src="docs/img/por-que.jpg" width="41%" alt="Why you're seeing this video: the real numbers behind a recommendation"> <img src="docs/img/tu-algoritmo.jpg" width="58%" alt="Your algorithm: switches for the personal algorithm, learning, automatic improvement, the neural network and letting Brota choose"></p>
-
-<p align="center"><img src="docs/img/algoritmo.jpg" width="80%" alt="How your algorithm grows: the accuracy curve and the neural network with every connection"><br><em>How your algorithm grows (example data).</em></p>
+<p align="center"><img src="docs/img/por-que.jpg" width="41%" alt="Why you're seeing this video: the real numbers behind a recommendation"></p>
 
 ## YouTube is optional
 

@@ -18,12 +18,10 @@ Las grandes plataformas deciden qué ves con un algoritmo que no puedes ver, y g
 - «¿Por qué veo esto?» enseña los números reales de cada recomendación.
 - Puedes escribir reglas como «Esta semana, más cocina» o «Nada de fútbol después de las 22:00». Se entienden en tu equipo, sin IA, y la frase no sale de él.
 - El algoritmo se mejora solo (automejora recursiva): aprende de cada vídeo, de cuánto lo ves y de tu Biblioteca, y afina también su forma de aprender. Solo aplica pesos que aciertan más con datos que ha apartado, vuelve atrás solo si después aciertan menos, guarda cada versión para que puedas volver y es distinto en cada ordenador o móvil. Puedes apagar el algoritmo, el aprendizaje o la mejora automática cuando quieras en Ajustes.
-- Una red neuronal pequeña (8 rasgos → hasta 16 neuronas → una puntuación) aprende las combinaciones que los pesos sueltos no ven; solo entra si acierta más, y ajusta sola su tamaño y su velocidad de aprender. En Ajustes ves cómo crece tu algoritmo (su curva de acierto) y el dibujo de la red con cada conexión. Con tu permiso, Brota también puede elegir los vídeos por ti: un toque y sigue poniendo lo que mejor cree tu algoritmo.
+- En Ajustes ves cómo crece tu algoritmo (su curva de acierto) y tus pesos. Con tu permiso, Brota también puede elegir los vídeos por ti: un toque y sigue poniendo lo que mejor cree tu algoritmo.
 - Puedes poner un límite diario («Por hoy, suficiente»), pausas conscientes, modo concentración y perfil infantil con PIN. Sin rachas ni trucos para que veas más.
 
-<p align="center"><img src="docs/img/por-que.jpg" width="41%" alt="Por qué ves este vídeo: los números reales de una recomendación"> <img src="docs/img/tu-algoritmo.jpg" width="58%" alt="Tu algoritmo: interruptores del algoritmo personal, aprender, mejora automática, red neuronal y que Brota elija por ti"></p>
-
-<p align="center"><img src="docs/img/algoritmo.jpg" width="80%" alt="Cómo crece tu algoritmo: la curva de acierto y la red neuronal con cada conexión"><br><em>Cómo crece tu algoritmo (datos de ejemplo).</em></p>
+<p align="center"><img src="docs/img/por-que.jpg" width="41%" alt="Por qué ves este vídeo: los números reales de una recomendación"></p>
 
 ## YouTube es opcional
 

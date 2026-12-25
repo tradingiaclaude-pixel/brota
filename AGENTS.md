@@ -14,7 +14,7 @@ Brota es una app de vídeo con un servidor en Python (`server.py`) y una interfa
 - Rutas: `herramientas/prueba_rutas.py` falla si Brota escribe fuera de la carpeta temporal. En desarrollo o con `BROTA_HOME` la nota de Obsidian nunca va a la ruta real.
 - Temas de las suscripciones y feed: `node herramientas/prueba_temas.js` (sin navegador ni internet).
 - Un canal que llega tarde no tapa otra vista: `node herramientas/prueba_canal.js` (sin navegador ni internet).
-- Algoritmo a prueba y su medida: `node herramientas/prueba_algoritmo.js` (sin dependencias; parejas inventadas).
+- Algoritmo (aprende, recomienda y abre datos de antes): `node herramientas/prueba_algoritmo.js` (sin dependencias; datos inventados).
 - Algoritmo sano: `herramientas/prueba_sano.js` (el modo de uso está en su cabecera).
 - Interfaz: probar a mano en el servidor de desarrollo; no instalar Playwright.
 - Tras cambiar `index.html`, pasar el linter de diseño que use el equipo: ningún FAIL nuevo respecto a `main` (hoy `main` ya tiene 82 en sloplint; `layout/check.mjs` falla por dentro y no da resultado).
