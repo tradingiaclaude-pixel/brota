@@ -34,6 +34,10 @@ r = call("/api/importar-subs", {"csv": EN + "\n" + fila(4) + "\n" + fila(4, "Otr
 ok(r["importados"] == 1 and len(r["subs"]) == 4, "repetidos dentro del mismo archivo cuentan una vez (se comparan por id, no por nombre)")
 r = call("/api/importar-subs", {"csv": EN + "\nUCcorto,x,Falso\n" + "UC" + "!" * 22 + ",x,Falso\n@alguien,x,Falso\n" + fila(5)})
 ok(r["importados"] == 1 and r["malas"] == 3 and len(r["subs"]) == 5, "ids falsos (cortos, con símbolos, @handle) se ignoran; el bueno entra")
+raro = {n: f"'{t}" for n, t in ((6, "=SUMA(A1)"), (7, "+34 cocina"), (8, "-menos"), (9, "@arroba"))}
+r = call("/api/importar-subs", {"csv": ES + "\n" + "\n".join(fila(n, t) for n, t in {**raro, 10: "'comillas'"}.items())})
+ok([c["name"] for c in r["subs"][-5:]] == ["=SUMA(A1)", "+34 cocina", "-menos", "@arroba", "'comillas'"], "el apóstrofo que pone «Exportar CSV» contra las fórmulas se quita; los demás se quedan")
+estado = call("/api/state"); estado["subs"] = estado["subs"][:5]; call("/api/state", estado)
 for malo, que in [("", "vacío"), (EN + "\n", "solo cabecera"), ("hola\nmundo\n", "texto cualquiera"), (EN + "\nUCcorto,x,y\n", "solo ids falsos")]:
     r = call("/api/importar-subs", {"csv": malo})
     ok(r.get("http") == 400 and "no es el subscriptions.csv" in r["error"], f"CSV {que}: «no es el subscriptions.csv»")

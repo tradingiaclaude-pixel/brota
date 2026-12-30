@@ -308,7 +308,8 @@ def leer_subs_csv(texto):
         if cid in vistos:
             continue
         vistos.add(cid)
-        nombre = re.sub(r"[\x00-\x1f\x7f]", " ", f[2] if len(f) > 2 else "").strip()[:100]
+        nombre = re.sub(r"^'(?=[=+\-@\t\r])", "", f[2] if len(f) > 2 else "")  # el apóstrofo que «Exportar CSV» pone contra las fórmulas
+        nombre = re.sub(r"[\x00-\x1f\x7f]", " ", nombre).strip()[:100]
         canales.append({"id": cid, "name": nombre or cid})
     if not canales:
         raise ValueError(MSG_CSV_NO)
@@ -1733,9 +1734,9 @@ class Handler(SimpleHTTPRequestHandler):
                 u = self.me()
                 u = u if u and not u.get("anon") else None  # un perfil de solo nombre es para los mensajes: tus gustos siguen donde estaban
                 return self.json(load_state(u) if u or not self.guest() else dict(EMPTY))
-            if url.path == "/api/config":  # qué necesita saber la página: el botón de Google, quién eres, si administras y si eres invitado
             if url.path == "/api/copias":
                 return self.copias()
+            if url.path == "/api/config":  # qué necesita saber la página: el botón de Google, quién eres, si administras y si eres invitado
                 u = self.me()
                 return self.json({"google": cfg().get("google_client_id", ""), "me": u, "admin": es_admin(u),
                                   "guest": self.guest(), "ffmpeg": bool(FFMPEG), "version": VERSION, "registro": not self.guest(), "ytdlp": None if self.guest() else ytd_info(), "nota": None if self.guest() else {"ruta": NOTA, "carpeta": os.path.isdir(os.path.dirname(NOTA))}, "red": "" if self.guest() else (f"http://{lan_ip()}:{RED_PORT}/" if "httpd" in LAN else "")})
@@ -1953,9 +1954,9 @@ class Handler(SimpleHTTPRequestHandler):
                     return self.send_error(400)
                 fase("reproduccion", ms=ms, nota=" (ventana oculta)" if s.get("oculta") is True else "")
                 return self.json({"ok": True})
-            if path == "/api/registro/borrar":
             if path == "/api/copias":
                 return self.copias(s)
+            if path == "/api/registro/borrar":
                 if self.guest() or not self.same_site():
                     return self.send_error(403)
                 with _LOG_CANDADO:
@@ -2133,7 +2134,6 @@ class Handler(SimpleHTTPRequestHandler):
             registrar("guardar estado")
             return self.json({"error": "No he podido guardar. Prueba otra vez."}, 500)
 
-    def importar_subs(self, s):
     def copias(self, s=None):
         """Si el archivo de tus datos está dañado: qué copias diarias hay (s None), volver a una ({"dia"}) o empezar de cero ({"cero": true}).
         El dañado se queda aparte. Un archivo que se lee bien no se cambia nunca desde aquí."""
@@ -2166,6 +2166,7 @@ class Handler(SimpleHTTPRequestHandler):
                 os.replace(ruta, aparte)
         self.json({"ok": True})
 
+    def importar_subs(self, s):
         if not isinstance(s.get("csv"), str):
             raise ValueError(MSG_CSV_NO)
         nuevos, malas = leer_subs_csv(s["csv"])

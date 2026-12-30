@@ -1064,7 +1064,7 @@ const pages = {
   },
   async subs(m) {
     title("Suscripciones"); setTimeout(brotaEnSubs);
-    const head = `<div class="row"><h2 class="grow">Suscripciones</h2>${CFG.me ? `<a class="pill" href="#/bcanales">${ic("cine")}<span>Canales de Brota</span></a>` : ""}${CFG.guest ? "" : `<button class="pill" onclick="${ANDROID ? "$('subsPega').hidden = !$('subsPega').hidden" : "$('subsFile').click()"}" title="Tu archivo subscriptions.csv de Google Takeout (takeout.google.com → YouTube)">${ic("plus")}<span>Importar de YouTube</span></button><input type="file" id="subsFile" accept=".csv,text/csv" hidden onchange="importSubs(this.files[0]); this.value = ''">`}</div>${CFG.guest || !ANDROID ? "" : `<div id="subsPega" hidden><div style="display:grid;gap:12px;margin:0 0 16px"><textarea class="field" id="subsTexto" rows="5" placeholder="Pega aquí el contenido de tu subscriptions.csv"></textarea><button class="pill" style="justify-self:start" onclick="importSubs(null, $('subsTexto').value)"><span>Importar</span></button></div></div>`}<div id="bro"></div>`;
+    const head = `<div class="row"><h2 class="grow">Suscripciones</h2>${CFG.me ? `<a class="pill" href="#/bcanales">${ic("cine")}<span>Canales de Brota</span></a>` : ""}${CFG.guest ? "" : `<button class="pill" onclick="${ANDROID ? "$('subsPega').hidden = !$('subsPega').hidden" : "$('subsFile').click()"}" title="Tu archivo subscriptions.csv de Google Takeout (takeout.google.com → YouTube)">${ic("plus")}<span>Importar de YouTube</span></button><input type="file" id="subsFile" accept=".csv,text/csv" hidden onchange="importSubs(this.files[0]); this.value = ''">${S.subs.length ? `<button class="pill" onclick="exportSubs()" title="Tus canales, en el mismo formato que Google Takeout">${ic("save")}<span>Exportar CSV</span></button>` : ""}`}</div>${CFG.guest || !ANDROID ? "" : `<div id="subsPega" hidden><div style="display:grid;gap:12px;margin:0 0 16px"><textarea class="field" id="subsTexto" rows="5" placeholder="Pega aquí el contenido de tu subscriptions.csv"></textarea><button class="pill" style="justify-self:start" onclick="importSubs(null, $('subsTexto').value)"><span>Importar</span></button></div></div>`}<div id="bro"></div>`;
     if (!fOn("yt")) return m.innerHTML = head + loading("Tus suscripciones son canales de YouTube, y lo tienes apagado en Ajustes → De dónde salen los vídeos. Arriba tienes los canales de Brota.");
     if (!S.subs.length) return m.innerHTML = head + loading("Aún no tienes suscripciones. Entra en un canal y pulsa «Suscribirse», o trae las tuyas de YouTube: en takeout.google.com elige solo YouTube y, dentro, «suscripciones»; luego importa el archivo subscriptions.csv.");
     ponOrden();
@@ -1909,8 +1909,7 @@ async function copiaClave() { // la clave de este dispositivo, cifrada con tu co
   if (pass.length < 8) return toast("Pon una contraseña de 8 caracteres o más");
   const yo = await miClave(), sal = azar(16), iv = azar(12);
   const ct = await CS.encrypt({name: "AES-GCM", iv}, await claveDePaso(pass, sal), TE.encode(JSON.stringify({id: yo.id, jwk: yo.jwk})));
-  const a = Object.assign(document.createElement("a"), {href: URL.createObjectURL(new Blob([JSON.stringify({brota: "clave", v: 1, sal: b64(sal), iv: b64(iv), ct: b64(ct)})], {type: "application/json"})), download: "brota-clave.json"});
-  a.click(); URL.revokeObjectURL(a.href); $("kpass").value = "";
+  bajar("brota-clave.json", "application/json", JSON.stringify({brota: "clave", v: 1, sal: b64(sal), iv: b64(iv), ct: b64(ct)})); $("kpass").value = "";
   toast("Copia guardada. Sin la contraseña no se puede abrir: apúntala en un sitio seguro");
 }
 async function recuperarClave(f) {
@@ -2092,12 +2091,7 @@ Object.assign(pages, {
       </div>`;
   },
 });
-function exportWait() {
-  const celda = c => { c = String(c); if (/^[=+\-@\t\r]/.test(c)) c = "'" + c; return `"${c.replace(/"/g, '""')}"`; }; // un nombre como «=HYPERLINK(…)» no se ejecuta como fórmula en Excel
-  const csv = "nombre,correo,plus,fecha\n" + WAIT.map(x => [x.name, x.email, x.plus ? "sí" : "no", new Date(x.t).toISOString()].map(celda).join(",")).join("\n");
-  const a = Object.assign(document.createElement("a"), {href: URL.createObjectURL(new Blob(["﻿" + csv], {type: "text/csv"})), download: "brota-lista-de-espera.csv"});
-  a.click(); URL.revokeObjectURL(a.href);
-}
+const exportWait = () => bajar("brota-lista-de-espera.csv", "text/csv", "﻿nombre,correo,plus,fecha\n" + WAIT.map(x => [x.name, x.email, x.plus ? "sí" : "no", new Date(x.t).toISOString()].map(celda).join(",")).join("\n"));
 // --- Brota 3.2: comunidades (como en WhatsApp) y canales de Brota (como en YouTube) ---
 async function comAccion(body, ir) { const r = await post("/api/comunidad", body); if (!r.ok) return toast(r.error || "No he podido hacerlo"); ir ? go(ir) : route(); }
 async function elegirGente(m, titulo, atras, extra, boton, fn, fuera = []) { // personas con casillas, para crear una comunidad o añadir gente
@@ -2426,10 +2420,25 @@ function setInsights(patch) {
   S.insights = patch.on === false ? {on: false} : {...INS(), ...patch};
   save(); toast(patch.on === true ? "Gracias: compartirás solo tendencias anónimas" : patch.on === false ? "Hecho: ya no se comparte nada" : "Guardado"); route();
 }
-function exportData() {
-  const data = {...S, progreso: getProg(), tiempo_visto: getWT(), busquedas: searches(), exportado: new Date().toISOString()};
-  const a = Object.assign(document.createElement("a"), {href: URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], {type: "application/json"})), download: "brota-mis-datos.json"});
-  a.click(); URL.revokeObjectURL(a.href);
+function bajar(nombre, tipo, texto) { // un archivo hecho aquí mismo, sin pasar por ningún servidor
+  if (!ANDROID) {
+    const a = Object.assign(document.createElement("a"), {href: URL.createObjectURL(new Blob([texto], {type: tipo})), download: nombre});
+    a.click(); return void setTimeout(() => URL.revokeObjectURL(a.href), 60e3); // soltarlo enseguida corta la descarga en algunos navegadores
+  }
+  $("copiable")?.remove(); // el visor de Android no descarga archivos: el texto, para copiarlo
+  document.body.insertAdjacentHTML("beforeend", `<dialog class="hoja" id="copiable" aria-labelledby="copiableT"><div class="newsbox"><h2 id="copiableT">Copia este texto</h2><p class="meta">Aquí no se pueden descargar archivos. Pégalo en una nota o mándatelo por correo, con este nombre:<br><b translate="no">${esc(nombre)}</b></p>
+    <textarea class="field" rows="6" readonly aria-labelledby="copiableT"></textarea><button class="sub">Copiar</button><button class="pill" style="margin-top:10px">Cerrar</button></div></dialog>`);
+  const d = $("copiable"), t = d.querySelector("textarea"), [copia, cierra] = d.querySelectorAll("button");
+  t.value = texto; d.onclose = () => d.remove(); cierra.onclick = () => d.close();
+  copia.onclick = () => { t.select(); Promise.resolve(navigator.clipboard?.writeText(texto) ?? Promise.reject()).catch(() => { if (!document.execCommand("copy")) throw 0; }).then(() => toast("Copiado"), () => toast("No he podido copiarlo. Mantén pulsado el texto y elige «Copiar».", true)); };
+  d.showModal();
+}
+const celda = c => { c = String(c); if (/^[=+\-@\t\r]/.test(c)) c = "'" + c; return `"${c.replace(/"/g, '""')}"`; }; // un nombre como «=HYPERLINK(…)» no se ejecuta como fórmula en Excel
+const exportData = () => bajar("brota-mis-datos.json", "application/json", JSON.stringify({...S, progreso: getProg(), tiempo_visto: getWT(), busquedas: searches(), exportado: new Date().toISOString()}, null, 2));
+function exportSubs() { // el mismo formato que el subscriptions.csv de Google Takeout: Brota lo vuelve a importar
+  const l = S.subs.filter(c => /^UC[\w-]{22}$/.test(c.id)), fuera = S.subs.length - l.length;
+  bajar("subscriptions.csv", "text/csv", "ID del canal,URL del canal,Título del canal\n" + l.map(c => `${c.id},http://www.youtube.com/channel/${c.id},${celda(c.name || c.id)}`).join("\n") + "\n");
+  if (fuera) toast(fuera === 1 ? "Un canal se queda fuera: le falta el identificador de YouTube." : `${fuera} canales se quedan fuera: les falta el identificador de YouTube.`, true, 6000);
 }
 async function borrarRegistro() {
   const ok = await fetch("/api/registro/borrar", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"}).then(r => r.ok).catch(() => false);
