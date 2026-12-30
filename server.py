@@ -260,15 +260,24 @@ def _jsave(name, data):
     path = os.path.join(HOME, name)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = f"{path}.{os.getpid()}.tmp"  # cada programa, el suyo
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False)
-    for intento in range(20):  # nunca un archivo a medio escribir; en Windows falla si otro hilo lo está leyendo justo entonces
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+            f.flush()
+            os.fsync(f.fileno())  # en el disco antes de cambiarlo: si no, un apagón puede dejar el archivo nuevo vacío
+        for intento in range(20):  # nunca un archivo a medio escribir; en Windows falla si otro hilo lo está leyendo justo entonces
+            try:
+                return os.replace(tmp, path)
+            except PermissionError:
+                if intento == 19:
+                    raise
+                time.sleep(0.05)
+    except BaseException:  # sin sitio en el disco: que el temporal no ocupe el que queda
         try:
-            return os.replace(tmp, path)
-        except PermissionError:
-            if intento == 19:
-                raise
-            time.sleep(0.05)
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def salir():
@@ -358,9 +367,27 @@ def backup(name, keep=7):  # la primera vez que se guarda cada día, una copia d
         return
     os.makedirs(folder, exist_ok=True)
     shutil.copyfile(src, dst)
-    old = sorted(f for f in os.listdir(folder) if re.fullmatch(re.escape(base) + r"-\d{4}-\d\d-\d\d\.json", f))
-    for f in old[:-keep]:
-        os.remove(os.path.join(folder, f))
+    for dia in dias_copia(name)[keep:]:
+        os.remove(ruta_copia(name, dia))
+
+
+def ruta_copia(name, dia):
+    return os.path.join(HOME, "copias", f"{os.path.basename(name)[:-5]}-{dia}.json")
+
+
+def dias_copia(name):  # de qué días hay copia, el más nuevo primero
+    base, folder = os.path.basename(name)[:-5], os.path.join(HOME, "copias")
+    hay = [re.fullmatch(re.escape(base) + r"-(\d{4}-\d\d-\d\d)\.json", f) for f in (os.listdir(folder) if os.path.isdir(folder) else [])]
+    return sorted((m[1] for m in hay if m), reverse=True)
+
+
+def leer_copia(name, dia):  # None si no se puede leer o no son tus datos
+    try:
+        with open(ruta_copia(name, dia), encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else None
+    except (OSError, ValueError):
+        return None
 
 
 _PAGINA = {}
@@ -1707,6 +1734,8 @@ class Handler(SimpleHTTPRequestHandler):
                 u = u if u and not u.get("anon") else None  # un perfil de solo nombre es para los mensajes: tus gustos siguen donde estaban
                 return self.json(load_state(u) if u or not self.guest() else dict(EMPTY))
             if url.path == "/api/config":  # qué necesita saber la página: el botón de Google, quién eres, si administras y si eres invitado
+            if url.path == "/api/copias":
+                return self.copias()
                 u = self.me()
                 return self.json({"google": cfg().get("google_client_id", ""), "me": u, "admin": es_admin(u),
                                   "guest": self.guest(), "ffmpeg": bool(FFMPEG), "version": VERSION, "registro": not self.guest(), "ytdlp": None if self.guest() else ytd_info(), "nota": None if self.guest() else {"ruta": NOTA, "carpeta": os.path.isdir(os.path.dirname(NOTA))}, "red": "" if self.guest() else (f"http://{lan_ip()}:{RED_PORT}/" if "httpd" in LAN else "")})
@@ -1925,6 +1954,8 @@ class Handler(SimpleHTTPRequestHandler):
                 fase("reproduccion", ms=ms, nota=" (ventana oculta)" if s.get("oculta") is True else "")
                 return self.json({"ok": True})
             if path == "/api/registro/borrar":
+            if path == "/api/copias":
+                return self.copias(s)
                 if self.guest() or not self.same_site():
                     return self.send_error(403)
                 with _LOG_CANDADO:
@@ -2103,6 +2134,38 @@ class Handler(SimpleHTTPRequestHandler):
             return self.json({"error": "No he podido guardar. Prueba otra vez."}, 500)
 
     def importar_subs(self, s):
+    def copias(self, s=None):
+        """Si el archivo de tus datos está dañado: qué copias diarias hay (s None), volver a una ({"dia"}) o empezar de cero ({"cero": true}).
+        El dañado se queda aparte. Un archivo que se lee bien no se cambia nunca desde aquí."""
+        if self.guest() or not self.same_site():
+            return self.send_error(403)
+        u = self.me()
+        name = user_file(u) if u and not u.get("anon") else "datos.json"
+        with DB_LOCK:
+            try:
+                roto = not isinstance(jload(name, {}), dict)
+            except ValueError:
+                roto = True
+            except OSError:  # ocupado o sin permiso: puede estar bien
+                roto = False
+            if s is None:
+                leidas = [(dia, leer_copia(name, dia)) for dia in dias_copia(name)] if roto else []
+                return self.json({"roto": roto, "copias": [{"dia": dia, "subs": len(d.get("subs") or []), "historial": len(d.get("history") or [])} for dia, d in leidas if d]})
+            if not roto:
+                raise ValueError("Tus datos se leen bien: no hace falta recuperar nada.")
+            dia = s.get("dia")
+            datos = leer_copia(name, dia) if dia in dias_copia(name) else None
+            if not datos and s.get("cero") is not True:
+                raise ValueError("Esa copia no se puede leer. Prueba con otra.")
+            ruta = os.path.join(HOME, name)
+            aparte = f"{ruta}.roto-{time.strftime('%Y-%m-%d-%H%M%S')}"
+            if datos:  # si no se puede guardar (disco lleno), todo sigue como estaba
+                shutil.copyfile(ruta, aparte)
+                jsave(name, datos)
+            else:
+                os.replace(ruta, aparte)
+        self.json({"ok": True})
+
         if not isinstance(s.get("csv"), str):
             raise ValueError(MSG_CSV_NO)
         nuevos, malas = leer_subs_csv(s["csv"])

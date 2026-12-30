@@ -17,7 +17,7 @@ Estado: escrito antes de programar. Pendiente del visto bueno del responsable en
 
 ### Unir en vez de tirar
 - La página recuerda cómo estaban tus datos la última vez que coincidían con los guardados. Si otro guardó después, compara las tres versiones: lo que solo has cambiado tú se queda, lo que solo ha cambiado el otro entra, y en las listas (historial, me gusta, tus listas…) se unen por su identificador. Si los dos habéis cambiado el mismo valor suelto, vale el tuyo, que es el último.
-- Después se vuelve a guardar. Como mucho, tres intentos.
+- Después se vuelve a guardar. Como mucho, diez intentos.
 
 ### Escribir hasta el disco
 - Antes de cambiar el archivo se pide al sistema que lo escriba de verdad (`fsync`). Si falla, no queda el temporal ocupando sitio.
