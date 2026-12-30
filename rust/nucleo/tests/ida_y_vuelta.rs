@@ -105,6 +105,21 @@ fn guardar_estado_rechaza_rev_mas_vieja_y_sube_rev() {
 }
 
 #[test]
+fn guardar_estado_conserva_claves_de_la_v1() {
+    let d = tempfile::tempdir().unwrap();
+    let datos = Datos::en(d.path()).unwrap();
+    let previo = json!({"rev": 3, "blockedIds": {"Canal": "UC123"}, "noShorts": true, "subsSeen": {"UC123": 1700000000}});
+    datos.guardar("datos.json", &previo).unwrap();
+    let mut s = estado::cargar(&datos, None, false).unwrap();
+    s.insert("interests".into(), json!("nuevo")); // otro cambio cualquiera
+    assert_eq!(estado::guardar_estado(&datos, "datos.json", &mut s).unwrap(), Some(4));
+    let guardado = datos.leer("datos.json", json!({})).unwrap();
+    for clave in ["blockedIds", "noShorts", "subsSeen"] {
+        assert_eq!(guardado[clave], previo[clave], "{clave}");
+    }
+}
+
+#[test]
 fn archivo_con_nan_no_se_pierde() {
     let d = tempfile::tempdir().unwrap();
     let datos = Datos::en(d.path()).unwrap();
