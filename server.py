@@ -413,7 +413,7 @@ def firma(alg):
     return hmac.new(clave().encode(), json.dumps(alg, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode(), hashlib.sha256).hexdigest()
 
 
-VERSION = "3.8.4"
+VERSION = "3.8.5"
 
 
 # --- Canales de Brota (como en YouTube): cada persona sube sus vídeos; los ven todos los de este Brota ---

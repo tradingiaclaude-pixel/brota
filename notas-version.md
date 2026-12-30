@@ -1,19 +1,16 @@
 ## Qué trae la @VERSION@
 
-Suscripciones se ordena mejor, y varios arreglos para no perder cosas.
+Brota cuida mejor tus datos, funciona bien en Linux Mint y se puede usar desde la terminal.
 
-- **Un círculo por canal en Suscripciones**, con aro si hay vídeo nuevo y una etiqueta: vídeos nuevos, al día, sin publicar hace tiempo o sin poder comprobarlo. Lo que ves desde un círculo no cuenta en tu historial ni en tu algoritmo.
-- **Temas:** agrupa tus canales a mano (crear, cambiar el nombre y borrar, con deshacer) y filtra por tema o por estado.
-- **Suscripciones va más suave con muchos canales** y ya no se rehace entera mientras carga.
-- **El vídeo ya no desaparece** si un canal carga tarde.
-- **Ya no se quedan canales fantasma** con un «?» y el aviso de «No he podido cargar».
-- **Lo visto se guarda también con muchos canales**, y en los cursos ya no se borra lo aprendido cuando ocupa mucho.
-- **El límite diario cuenta y pausa los vídeos de PeerTube** y los de Internet Archive que tienen un solo vídeo, que ahora se ven en el reproductor de Brota. Al salir de ellos ya no se abre el mini reproductor.
-- **Chat:** si la conexión se corta justo al enviar, la foto o la nota de voz ya guardada no se borra.
-- **Japonés y chino:** más títulos en su idioma original.
-- **Windows:** al cerrar la ventana Brota se cierra del todo, y tras actualizar ya no debería quedarse la ventana en blanco.
-- **Invitados con muchos canales:** los avisos ya no les dejan sin poder buscar ni abrir vídeos.
+- **Tus datos, a salvo:** si Brota no puede leer o guardar tus datos, te avisa y no escribe encima. Dos Brotas abiertas a la vez ya no se pisan.
+- **Linux Mint 27:** probada instalándola, usándola y cerrándola, en X11 y en Wayland. Ya se puede volver a abrir nada más cerrarla (antes tardaba hasta un minuto). «Cerrar Brota» está en el menú y puedes traerte tus datos de Windows.
+- **Desde la terminal y para agentes:** `brota` busca, enseña tus listas y suscripciones y guarda vídeos. `brota mcp` lo conecta con Claude Code, Codex y otros.
+- **Si un vídeo tarda**, sale un aviso y «Reintentar» lo pide de nuevo de verdad.
+- **Suscripciones con cientos de canales** se cargan con menos tirones.
+- **Sin red neuronal:** Brota recomienda solo con tus pesos, los que ves y cambias en «Tu algoritmo». Tus datos no cambian.
+- **Perfiles:** escribir el mismo nombre ya no entra en un perfil que existe sin preguntarte.
+- **Los relacionados de un vídeo ya no aparecen en otro**, y los avisos se leen bien en el móvil.
 
 **Android:** si usas Brota en Android desde antes de la 3.8.0, sigue el aviso de reinstalar que te sale: antes de desinstalar, guarda tus datos con «Descargar todos mis datos».
 
-*Subscriptions now show one circle per channel with its state, you can group channels into topics and filter them, the daily limit also covers PeerTube and single-video Internet Archive items, a slow channel no longer hides the video you opened, and several fixes so chat media, course progress and watched marks are not lost.*
+*Brota now warns you and never overwrites when it cannot read or save your data, is tested on Linux Mint 27, works from the terminal and as an MCP server (`brota mcp`), offers a real retry when a video is slow, loads large subscription lists more smoothly, and recommends only with the weights you can see and change.*
