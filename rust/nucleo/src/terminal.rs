@@ -908,7 +908,7 @@ fn analizar(args: &[String]) -> Result<Pedido, Fuera> {
         match ORDENES.iter().find(|o| o.0 == a) {
             Some(o) => break o,
             None => {
-                let hay = ORDENES.map(|o| format!("'{}'", o.0)).join(", ");
+                let hay = ORDENES.map(|o| o.0).join(", ");
                 return Err(mal("", format!("argument orden: invalid choice: '{a}' (choose from {hay})")));
             }
         }
@@ -978,7 +978,7 @@ fn analizar(args: &[String]) -> Result<Pedido, Fuera> {
         } else if ["videos", "shorts", "streams"].contains(&valor.as_str()) {
             p.tipo = Some(valor);
         } else {
-            return Err(mal(nombre, format!("argument --tipo: invalid choice: '{valor}' (choose from 'videos', 'shorts', 'streams')")));
+            return Err(mal(nombre, format!("argument --tipo: invalid choice: '{valor}' (choose from videos, shorts, streams)")));
         }
     }
     let faltan: Vec<&str> = args_orden[van..].iter().filter(|a| matches!(a.1, Uno | UnoOMas)).map(|a| a.0).collect();

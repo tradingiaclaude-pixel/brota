@@ -183,6 +183,7 @@ class Lado:
         for l in json.loads(self.guardado(False))["lists"]:
             if l["id"] not in DE_SEMILLA:
                 t = t.replace(l["id"], "AL AZAR")
+        t = re.sub(r"\(choose from .*?\)", lambda m: m[0].replace("'", ""), t)  # las comillas dependen de la versión de Python
         return re.sub(r'("version": ")[^"]*', r"\1", re.sub(r"antes-brota-\d{8}-\d{6}(-\d+)?", "antes-brota", t))
 
     def guardado(self, igualar=True):
