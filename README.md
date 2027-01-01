@@ -47,6 +47,10 @@ Your algorithm works the same on all of them: the home feed mixes them and each 
 - Messages and groups with photos and voice notes for anyone on your local network. You only need a name: no account and no phone number. End-to-end encrypted.
 - Communities, like WhatsApp: several groups under one name, with an Announcements group where only admins write.
 - Your own channel, like YouTube: upload MP4, MOV, M4V, WebM, MKV or OGV as they are, and AVI, WMV, FLV, MPEG, 3GP or TS converted to MP4 with FFmpeg (if it's installed). People on your Brota subscribe and watch, with no ads.
+- "I have a while": say 15, 30 or 60 minutes and Brota prepares a list that fits. After the last video, it stops.
+- Modes: save your algorithm under a name, switch with one tap, undo, and export or import it as a file.
+- Search your own history, lists and subscriptions. The search runs on the page and is not sent anywhere.
+- Your week: time by topic and source, and what Brota thinks you like, with buttons to correct it.
 - Try someone else's algorithm for a week. It is shared as a signed card with weights, sliders, topics and rules, never your history.
 - Turn a channel into a course: Brota orders a channel's videos from basic to advanced and quizzes you after each one.
 - Optional "Sign in with Google" if you add your own Google client ID to `config.json`.
