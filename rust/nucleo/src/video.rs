@@ -109,7 +109,12 @@ pub(crate) fn extraer(e: &Estado, vid: &str, h: &str, ahora_ms: i64) -> Value {
     let clave = json!(["x", vid, h]).to_string();
     let candado = Arc::clone(e.extrayendo.lock().unwrap_or_else(|x| x.into_inner()).entry(clave.clone()).or_default());
     let _uno = candado.lock().unwrap_or_else(|x| x.into_inner());
-    con_cache(e, &clave, ahora_ms, || leer_ficha(&(e.ytdlp)(&[txt("-J"), txt("--socket-timeout"), txt("10"), txt("-f"), fmt, format!("https://www.youtube.com/watch?v={vid}")])))
+    con_cache(e, &clave, ahora_ms, || {
+        let t = std::time::Instant::now();
+        let d = leer_ficha(&(e.ytdlp)(&[txt("-J"), txt("--socket-timeout"), txt("10"), txt("-f"), fmt, format!("https://www.youtube.com/watch?v={vid}")]));
+        crate::registro::fase(&e.datos.raiz, "datos_video", t.elapsed().as_millis(), if verdad(Some(&d)) { "" } else { " (sin datos)" });
+        d
+    })
 }
 
 /// La ficha de un video de YouTube, sin comentarios.

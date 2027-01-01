@@ -158,7 +158,9 @@ fn anunciar(puerto: u16, largo: &str) -> String {
 /// Todo lo que un guardado puede tocar: nombre y bytes.
 fn disco(raiz: &Path) -> std::collections::BTreeMap<String, Vec<u8>> {
     let mut sal = std::collections::BTreeMap::new();
-    let mut falta: Vec<_> = ["datos.json", "datos.json.tmp", "usuarios", "copias", "nota"].iter().map(|n| raiz.join(n)).collect();
+    let mut falta: Vec<_> = ["datos.json", "usuarios", "copias", "nota"].iter().map(|n| raiz.join(n)).collect();
+    // ni un temporal olvidado, se llame como se llame
+    falta.extend(std::fs::read_dir(raiz).unwrap().map(|e| e.unwrap().path()).filter(|r| r.extension().is_some_and(|x| x == "tmp")));
     while let Some(r) = falta.pop() {
         let nombre = r.strip_prefix(raiz).unwrap().to_string_lossy().replace('\\', "/");
         if r.is_dir() {
@@ -285,8 +287,8 @@ fn guardar_falla_igual_que_python() {
 
     // falla a mitad de escritura: no se puede crear el `.tmp` y lo anterior queda intacto
     let antes = std::fs::read(p.b.path().join("datos.json")).unwrap();
-    // server.py pone su pid en el nombre del `.tmp` (varios programas a la vez)
-    let tmps = ["datos.json.tmp".to_string(), format!("datos.json.{}.tmp", p._python.0.id())];
+    // los dos ponen su pid en el nombre del `.tmp` (varios programas a la vez)
+    let tmps = [std::process::id(), p._python.0.id()].map(|pid| format!("datos.json.{pid}.tmp"));
     for r in [p.a.path(), p.b.path()] {
         tmps.iter().for_each(|t| std::fs::create_dir(r.join(t)).unwrap());
     }

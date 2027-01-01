@@ -75,6 +75,8 @@ impl Red {
 }
 
 pub struct Arranque {
+    /// El programa instalado, que «Buscar actualizaciones» cambia por el nuevo. `None`: abierto desde el codigo.
+    pub programa: Option<PathBuf>,
     pub rutas: Rutas,
     /// Carpeta de `index.html`.
     pub web: PathBuf,
@@ -87,6 +89,7 @@ pub struct Arranque {
 /// `make_server`: prepara la carpeta de datos, escucha solo en este ordenador, reabre la red de casa si se quedo
 /// encendida y deja en segundo plano el mantenimiento y la descarga de yt-dlp.
 pub fn arrancar(a: Arranque) -> std::io::Result<(Servidor, Arc<Estado>)> {
+    let t = std::time::Instant::now();
     let d = Datos::en(&a.rutas.datos)?;
     if let Some(viejo) = a.rutas.viejo.as_deref() {
         let nuevo = d.ruta("datos.json");
@@ -96,6 +99,7 @@ pub fn arrancar(a: Arranque) -> std::io::Result<(Servidor, Arc<Estado>)> {
     }
     let mut estado = Estado::nuevo(d, &a.version).con_web(a.web).con_red();
     estado.nota = a.rutas.nota;
+    estado.act.programa = a.programa;
     let red = Arc::new(Red { direccion: a.red.0, puerto: a.red.1, abierta: Mutex::new(None) });
     let puerta = red.clone();
     estado.direccion_red = Box::new(move || puerta.direccion());
@@ -109,6 +113,7 @@ pub fn arrancar(a: Arranque) -> std::io::Result<(Servidor, Arc<Estado>)> {
         let _ = (estado.poner_red)(true); // otro Brota ya tiene la red abierta: se sigue sin ella
     }
     mantener(estado.clone());
+    crate::registro::fase(&estado.datos.raiz, "servidor_listo", t.elapsed().as_millis(), "");
     Ok((servidor, estado))
 }
 
@@ -116,6 +121,7 @@ pub fn arrancar(a: Arranque) -> std::io::Result<(Servidor, Arc<Estado>)> {
 fn mantener(estado: Arc<Estado>) {
     let d = estado.datos.clone();
     std::thread::spawn(move || {
+        crate::actualizar::limpiar(&std::env::temp_dir(), std::time::SystemTime::now());
         let mut hoy = String::new();
         loop {
             if hoy != datos::hoy() {

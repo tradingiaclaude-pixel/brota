@@ -140,46 +140,73 @@ impl Datos {
             fs::create_dir_all(p)?;
         }
         let mut tmp = ruta.clone().into_os_string();
-        tmp.push(".tmp");
+        tmp.push(format!(".{}.tmp", std::process::id())); // cada programa, el suyo
         let tmp = PathBuf::from(tmp);
-        {
-            let mut f = fs::File::create(&tmp)?;
-            f.write_all(jsonpy::a_texto(valor).as_bytes())?;
+        let hecho = escribir_y_cambiar(&tmp, &ruta, jsonpy::a_texto(valor).as_bytes());
+        if hecho.is_err() {
+            let _ = fs::remove_file(&tmp); // sin sitio en el disco: que el temporal no ocupe el que queda
         }
-        for intento in 0..20 {
-            // En Windows falla si otro hilo lo esta leyendo justo entonces: se reintenta.
-            match fs::rename(&tmp, &ruta) {
-                Ok(()) => return Ok(()),
-                Err(e) if intento == 19 => return Err(e),
-                Err(_) => sleep(Duration::from_millis(50)),
-            }
-        }
-        Ok(())
+        hecho
+    }
+
+    /// `ruta_copia`: la copia de ese dia.
+    fn ruta_copia(&self, nombre: &str, dia: &str) -> PathBuf {
+        self.raiz.join("copias").join(format!("{}-{dia}.json", base_de(nombre)))
+    }
+
+    /// `dias_copia`: de que dias hay copia, el mas nuevo primero.
+    pub fn dias_copia(&self, nombre: &str) -> Vec<String> {
+        let base = base_de(nombre);
+        let mut dias: Vec<String> = fs::read_dir(self.raiz.join("copias")).into_iter().flatten()
+            .filter_map(|e| e.ok()?.file_name().into_string().ok())
+            .filter(|f| es_copia_de(f, base))
+            .map(|f| f[base.len() + 1..f.len() - 5].to_string())
+            .collect();
+        dias.sort_by(|a, b| b.cmp(a));
+        dias
+    }
+
+    /// `leer_copia`: `None` si no se puede leer o no son tus datos.
+    pub fn leer_copia(&self, nombre: &str, dia: &str) -> Option<Value> {
+        serde_json::from_slice(&fs::read(self.ruta_copia(nombre, dia)).ok()?).ok().filter(Value::is_object)
     }
 
     /// Como `backup`: la primera vez que se guarda cada dia, una copia en `copias/`; se quedan las `conservar` ultimas.
     pub fn copia_del_dia(&self, nombre: &str, conservar: usize, hoy: &str) -> std::io::Result<()> {
         let origen = self.ruta(nombre);
-        let base = Path::new(nombre).file_name().and_then(|b| b.to_str()).unwrap_or(nombre);
-        let base = base.strip_suffix(".json").unwrap_or(base);
-        let carpeta = self.raiz.join("copias");
-        let destino = carpeta.join(format!("{base}-{hoy}.json"));
+        let destino = self.ruta_copia(nombre, hoy);
         if !origen.exists() || destino.exists() {
             return Ok(());
         }
-        fs::create_dir_all(&carpeta)?;
+        fs::create_dir_all(self.raiz.join("copias"))?;
         fs::copy(&origen, &destino)?;
-        let mut viejas: Vec<String> = fs::read_dir(&carpeta)?
-            .filter_map(|e| e.ok()?.file_name().into_string().ok())
-            .filter(|f| es_copia_de(f, base))
-            .collect();
-        viejas.sort();
-        let sobran = viejas.len().saturating_sub(conservar);
-        for f in &viejas[..sobran] {
-            fs::remove_file(carpeta.join(f))?;
+        for dia in self.dias_copia(nombre).iter().skip(conservar) {
+            fs::remove_file(self.ruta_copia(nombre, dia))?;
         }
         Ok(())
     }
+}
+
+/// `datos` de `datos.json`, `<hash>` de `usuarios/<hash>.json`.
+fn base_de(nombre: &str) -> &str {
+    let base = Path::new(nombre).file_name().and_then(|b| b.to_str()).unwrap_or(nombre);
+    base.strip_suffix(".json").unwrap_or(base)
+}
+
+/// Escribe en `tmp`, lo lleva al disco (si no, un apagon puede dejar el archivo nuevo vacio) y lo cambia por `ruta`.
+fn escribir_y_cambiar(tmp: &Path, ruta: &Path, datos: &[u8]) -> std::io::Result<()> {
+    let mut f = fs::File::create(tmp)?;
+    f.write_all(datos)?;
+    f.sync_all()?;
+    drop(f);
+    for _ in 0..19 {
+        // en Windows falla si otro hilo lo esta leyendo justo entonces: se reintenta
+        match fs::rename(tmp, ruta) {
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => sleep(Duration::from_millis(50)),
+            otro => return otro,
+        }
+    }
+    fs::rename(tmp, ruta)
 }
 
 /// `base-AAAA-MM-DD.json`

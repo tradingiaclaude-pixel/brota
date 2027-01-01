@@ -17,8 +17,17 @@ use std::time::Duration;
 
 const TROZO: u64 = 2 << 20;
 
+/// Por que no ha llegado un trozo.
+#[derive(Debug)]
+pub enum FalloTrozo {
+    /// YouTube ha contestado que no, o ha mandado otra cosa: repetir no lo arregla.
+    Negado(String),
+    /// Ni contesta ni acaba: se prueba otra vez.
+    SinRespuesta(String),
+}
+
 /// Pide un trozo con las direcciones que `permitida` acepte (en la app, las de internet; las pruebas, las de este equipo).
-pub fn bajar_trozo(url: &str, permitida: fn(IpAddr) -> bool) -> Result<Vec<u8>, String> {
+pub fn bajar_trozo(url: &str, permitida: fn(IpAddr) -> bool) -> Result<Vec<u8>, FalloTrozo> {
     let agente = ureq::AgentBuilder::new()
         .resolver(move |destino: &str| -> std::io::Result<Vec<SocketAddr>> {
             let l: Vec<SocketAddr> = destino.to_socket_addrs()?.collect();
@@ -29,24 +38,24 @@ pub fn bajar_trozo(url: &str, permitida: fn(IpAddr) -> bool) -> Result<Vec<u8>, 
             }
         })
         .redirects(10)
-        .timeout_connect(Duration::from_secs(30))
-        .timeout_read(Duration::from_secs(30))
+        .timeout_connect(Duration::from_secs(10))
+        .timeout_read(Duration::from_secs(10))
         .build();
     let r = match agente.get(url).set("User-Agent", "Mozilla/5.0").set("Accept-Encoding", "identity").call() {
         Ok(r) => r,
         // como lo dice Python; nunca la direccion, que lleva la firma del enlace
-        Err(ureq::Error::Status(c, r)) => return Err(format!("HTTP Error {c}: {}", r.status_text())),
-        Err(ureq::Error::Transport(t)) => return Err(format!("YouTube no contesta ({})", t.kind())),
+        Err(ureq::Error::Status(c, r)) => return Err(FalloTrozo::Negado(format!("HTTP Error {c}: {}", r.status_text()))),
+        Err(ureq::Error::Transport(t)) => return Err(FalloTrozo::SinRespuesta(format!("YouTube no contesta ({})", t.kind()))),
     };
     let mut datos = Vec::new();
-    r.into_reader().take(TROZO + 1).read_to_end(&mut datos).map_err(|e| format!("Se ha cortado la descarga ({})", e.kind()))?;
+    r.into_reader().take(TROZO + 1).read_to_end(&mut datos).map_err(|e| FalloTrozo::SinRespuesta(format!("Se ha cortado la descarga ({})", e.kind())))?;
     if datos.len() as u64 > TROZO {
-        return Err("YouTube ha mandado mas de lo pedido".into());
+        return Err(FalloTrozo::Negado("YouTube ha mandado mas de lo pedido".into()));
     }
     Ok(datos)
 }
 
-pub fn trozo_real(url: &str) -> Result<Vec<u8>, String> {
+pub fn trozo_real(url: &str) -> Result<Vec<u8>, FalloTrozo> {
     bajar_trozo(url, es_global)
 }
 
@@ -74,7 +83,18 @@ fn trozo(e: &Estado, p: &Peticion, origen: &str, tipo: &'static str) -> Result<R
         return Ok(vacio(416));
     }
     let b = hasta.unwrap_or(total - 1).min(a.saturating_add(TROZO - 1)).min(total - 1);
-    let datos = (e.trozo)(&format!("{origen}&range={a}-{b}")).map_err(error_de)?;
+    let url = format!("{origen}&range={a}-{b}");
+    let datos = match (e.trozo)(&url) {
+        // un trozo que no llega en 10 s se pide otra vez, en vez de dejar el video parado 30 s
+        Err(FalloTrozo::SinRespuesta(m)) => {
+            crate::registro::registrar(&e.datos.raiz, "trozo de video, se reintenta", "URLError", &m);
+            (e.trozo)(&url)
+        }
+        otro => otro,
+    }
+    .map_err(|f| match f {
+        FalloTrozo::Negado(m) | FalloTrozo::SinRespuesta(m) => error_de(m),
+    })?;
     let fin = i128::from(a) + datos.len() as i128 - 1;
     let extra = vec![("Accept-Ranges", "bytes".to_string()), ("Content-Range", format!("bytes {a}-{fin}/{total}"))];
     Ok(Respuesta { codigo: 206, tipo, extra, cuerpo: datos, ..vacio(206) })
@@ -102,6 +122,7 @@ fn redirigir(destino: &str) -> Result<Respuesta, Error> {
 }
 
 pub(crate) fn r_stream(e: &Estado, p: &Peticion, ahora_ms: i64) -> Result<Respuesta, Error> {
+    let t = std::time::Instant::now();
     let c = consulta(&p.ruta);
     let vid = c.get("id").map_or("", String::as_str);
     if !es_vid(vid) {
@@ -126,10 +147,14 @@ pub(crate) fn r_stream(e: &Estado, p: &Peticion, ahora_ms: i64) -> Result<Respue
             return Ok(vacio(404)); // el reproductor pasa solo a la calidad normal
         }
         esperar(formatos.iter(), ahora_ms);
-        return match parte {
-            "v" => trozo(e, p, origen[0], "video/mp4"),
-            _ => trozo(e, p, origen[1], "audio/mp4"),
-        };
+        if parte == "a" {
+            return trozo(e, p, origen[1], "audio/mp4");
+        }
+        let r = trozo(e, p, origen[0], "video/mp4")?;
+        if p.cab("range").filter(|c| !c.is_empty()).unwrap_or("bytes=0-").starts_with("bytes=0-") {
+            crate::registro::fase(&e.datos.raiz, "primer_byte", t.elapsed().as_millis(), "");
+        }
+        return Ok(r);
     }
     // el reproductor llega aqui tras fallar la alta calidad: la extraccion ya esta hecha
     if pedida.is_some() {

@@ -414,10 +414,11 @@ fn buscar(e: &Estado) -> Value {
 fn actualizar_hay_version_nueva() {
     let (_t, mut e) = nuevo();
     e.sistema = "windows";
+    e.act.programa = Some("Brota".into());
     let r = release("v3.9.0", json!([asset("Brota.exe"), asset("Brota-Linux.tar.gz")]));
     let vistas = con_obtener(&mut e, move |_| Ok(r.clone()));
     let v = buscar(&e);
-    assert_eq!(v, json!({"actual": "3.8.1", "ultima": "3.9.0", "hay": true, "enlace": "https://github.com/tradingiaclaude-pixel/brota/releases/latest", "tipo": "manual", "reinstalar": false}));
+    assert_eq!(v, json!({"actual": "3.8.1", "ultima": "3.9.0", "hay": true, "enlace": "https://github.com/tradingiaclaude-pixel/brota/releases/latest", "tipo": "exe", "reinstalar": false}));
     buscar(&e);
     assert_eq!(vistas.lock().unwrap().len(), 1); // en un minuto no vuelve a preguntar
     assert!(vistas.lock().unwrap()[0].starts_with("https://api.github.com/repos/tradingiaclaude-pixel/brota/"));
@@ -427,6 +428,7 @@ fn actualizar_hay_version_nueva() {
 fn actualizar_no_ofrece_bajar_de_version() {
     let (_t, mut e) = nuevo();
     e.sistema = "linux";
+    e.act.programa = Some("Brota".into());
     let r = release("v3.8.0", json!([asset("Brota-Linux.tar.gz")]));
     con_obtener(&mut e, move |_| Ok(r.clone()));
     let v = buscar(&e);
@@ -437,6 +439,7 @@ fn actualizar_no_ofrece_bajar_de_version() {
 fn actualizar_serie_nueva_sin_archivo_es_manual() {
     let (_t, mut e) = nuevo();
     e.sistema = "windows";
+    e.act.programa = Some("Brota".into());
     let r = release("v1.0.0", json!([asset("Brota-Android.apk")]));
     con_obtener(&mut e, move |_| Ok(r.clone()));
     let v = buscar(&e);
@@ -447,6 +450,7 @@ fn actualizar_serie_nueva_sin_archivo_es_manual() {
 fn actualizar_sin_huella_es_error_de_red() {
     let (_t, mut e) = nuevo();
     e.sistema = "windows";
+    e.act.programa = Some("Brota".into());
     let r = release("v3.9.0", json!([{"name": "Brota.exe", "size": 1000}]));
     con_obtener(&mut e, move |_| Ok(r.clone()));
     assert_eq!(buscar(&e), json!({"error": "red"}));
@@ -490,4 +494,25 @@ fn rutas_que_no_existen_siguen_en_404() {
     let (_t, e) = nuevo();
     assert_eq!(ir(&e, &get("/api/nada")).codigo, 404);
     assert_eq!(ir(&e, &post("/api/nada", "{}")).codigo, 404);
+}
+
+// ---------- cuanto tarda un video ----------
+
+#[test]
+fn fase_apunta_solo_milisegundos_y_solo_del_dueno() {
+    let (t, e) = nuevo();
+    let pide = |c: &str| ir(&e, &post("/api/fase", c)).codigo;
+    for malo in ["{}", r#"{"ms": -1}"#, r#"{"ms": 600001}"#, r#"{"ms": 1.5}"#, r#"{"ms": true}"#, r#"{"ms": "9"}"#] {
+        assert_eq!(pide(malo), 400, "{malo}");
+    }
+    assert_eq!(ir(&e, &de_fuera(post("/api/fase", r#"{"ms": 5}"#))).codigo, 403);
+    let mut otra_web = post("/api/fase", r#"{"ms": 5}"#);
+    otra_web.cabeceras.push(("Sec-Fetch-Site".into(), "cross-site".into()));
+    assert_eq!(ir(&e, &otra_web).codigo, 403);
+    assert!(!t.path().join("brota.log").exists());
+    assert_eq!(pide(r#"{"ms": 1234, "titulo": "secreto"}"#), 200);
+    assert_eq!(pide(r#"{"ms": 0, "oculta": true}"#), 200);
+    let log = std::fs::read_to_string(t.path().join("brota.log")).unwrap();
+    let lineas: Vec<&str> = log.lines().map(|l| &l[l.find("fase").unwrap()..]).collect();
+    assert_eq!(lineas, ["fase reproduccion: 1234 ms", "fase reproduccion: 0 ms (ventana oculta)"]);
 }
