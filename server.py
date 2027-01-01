@@ -218,6 +218,7 @@ class Candado:
 
 
 DB_LOCK = Candado()  # ponytail: un candado para todos los archivos JSON; basta mientras sean cientos de usuarios, no miles
+MODOS_MAX = 12  # modos del algoritmo por persona
 CURSOS_MAX = 1_000_000  # lo aprendido en los canales-curso: unas 10.000 lecciones
 VISTO_MAX = 2_000_000  # lo visto en «Suscripciones»: caben SUBS_MAX canales con los 40 vídeos que guarda la página (1,9 MB)
 SEEN, TYPING, NUEVOS = {}, {}, {}  # NUEVOS: perfiles creados por IP en la última hora. En memoria: cuándo se vio a cada persona («en línea») y quién escribe en cada conversación
@@ -345,6 +346,27 @@ def limpiar_temas(s):
                                  if len(c) <= 100 and isinstance(v, dict) and isinstance(v.get("tema"), str)][:SUBS_MAX])
     if isinstance(s.get("temasIgnorados"), list):
         out["temasIgnorados"] = [t[:60] for t in s["temasIgnorados"] if isinstance(t, str)][-200:]
+    return out
+
+
+def limpiar_modos(s):
+    """Los modos del algoritmo (diseno/modos-algoritmo.md) que vengan en lo guardado, con sus topes; lo que no venga, ni se toca."""
+    num = lambda x, hi: round(min(hi, max(0, float(x))), 3) if isinstance(x, (int, float)) else 0
+
+    def foto(m):
+        k = m.get("knobs") if isinstance(m.get("knobs"), dict) else {}
+        reglas = m.get("reglas") if isinstance(m.get("reglas"), list) else []
+        return {"w": [num(x, 3) for x in m["w"][:8]], "knobs": {"explore": num(k.get("explore", .3), 1), "fresh": num(k.get("fresh", .4), 1)}, "temas": str(m.get("temas", ""))[:300],
+                "reglas": [{"src": str(r.get("src", ""))[:120], "t": r["t"] if isinstance(r.get("t"), int) else 0} for r in reglas[:30] if isinstance(r, dict)]}
+    vale = lambda m: isinstance(m, dict) and isinstance(m.get("w"), list) and len(m["w"]) >= 8
+    texto = lambda x, n: x[:n] if isinstance(x, str) and x else None
+    out = {}
+    if isinstance(s.get("modos"), list):
+        out["modos"] = [{"id": m["id"][:40], "name": m["name"][:40], **foto(m)} for m in s["modos"] if vale(m) and texto(m.get("id"), 40) and texto(m.get("name"), 40)][:MODOS_MAX]
+    if "modo" in s:
+        out["modo"] = texto(s["modo"], 40)
+    if "modoAntes" in s:
+        out["modoAntes"] = {**foto(s["modoAntes"]), "modo": texto(s["modoAntes"].get("modo"), 40)} if vale(s["modoAntes"]) else None
     return out
 
 
@@ -2207,6 +2229,7 @@ class Handler(SimpleHTTPRequestHandler):
         if isinstance(crudo.get("subsSeen"), dict) and len(json.dumps(crudo["subsSeen"])) < VISTO_MAX:  # lo visto en «Suscripciones»: la web lo guarda aquí para coincidir con la app
             s["subsSeen"] = crudo["subsSeen"]
         s.update(limpiar_temas(crudo))  # temas de tus suscripciones: solo los que vengan, así una página antigua no los borra
+        s.update(limpiar_modos(crudo))
         u = self.me()
         u = u if u and not u.get("anon") else None  # cada cuenta de Google, con sus gustos aparte; la nota de Obsidian es solo la del dueño del equipo
         if not u and self.guest():
