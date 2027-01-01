@@ -35,6 +35,7 @@ pub mod sugerencias;
 pub mod suscripciones;
 pub mod terminal;
 pub mod titulos;
+pub mod traspaso;
 pub mod utiles;
 pub mod video;
 pub mod web;

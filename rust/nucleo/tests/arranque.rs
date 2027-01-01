@@ -205,7 +205,7 @@ fn la_red_de_casa_se_reabre_se_cierra_y_no_comparte_puerto() {
         std::fs::write(t.path().join("config.json"), r#"{"ytdlp_ok": false, "red": true}"#).unwrap();
         let red = puerto_libre();
         let rutas = Rutas { datos: t.path().into(), nota: t.path().join("nota/nota.md"), viejo: None };
-        let (principal, estado) = arranque::arrancar(Arranque { programa: None, rutas, web: codigo(), version: "0".into(), puerto: 0, red: (direccion.into(), red) }).unwrap();
+        let (principal, estado) = arranque::arrancar(Arranque { programa: None, rutas, web: codigo(), incluidos: None, version: "0".into(), puerto: 0, red: (direccion.into(), red) }).unwrap();
         assert!(abierto("127.0.0.1", red), "{direccion}: estaba encendida y no se reabre");
         assert_eq!(pedir_red(principal.puerto, false), Ok(json!({"red": ""})));
         esperar("el puerto de la red sigue abierto", || !abierto("127.0.0.1", red));
@@ -236,7 +236,7 @@ fn el_instalado_se_lleva_los_datos_de_desarrollo_una_sola_vez() {
     std::fs::write(datos.join("config.json"), r#"{"ytdlp_ok": false}"#).unwrap();
     let abrir = || {
         let rutas = Rutas { datos: datos.clone(), nota: datos.join("nota.md"), viejo: Some(viejo.clone()) };
-        arranque::arrancar(Arranque { programa: None, rutas, web: codigo(), version: "0".into(), puerto: 0, red: ("127.0.0.1".into(), 0) }).unwrap().0.cerrar();
+        arranque::arrancar(Arranque { programa: None, rutas, web: codigo(), incluidos: None, version: "0".into(), puerto: 0, red: ("127.0.0.1".into(), 0) }).unwrap().0.cerrar();
     };
     abrir();
     assert_eq!(std::fs::read(datos.join("datos.json")).unwrap(), b"{\"rev\": 4}");

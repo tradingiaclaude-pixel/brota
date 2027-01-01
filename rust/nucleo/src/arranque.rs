@@ -80,6 +80,8 @@ pub struct Arranque {
     pub rutas: Rutas,
     /// Carpeta de `index.html`.
     pub web: PathBuf,
+    /// Los archivos de la pagina dentro del programa: entonces `web` no se usa.
+    pub incluidos: Option<fn(&str) -> Option<&'static [u8]>>,
     pub version: String,
     pub puerto: u16,
     /// Donde se abre la red de casa si esta encendida: fuera de las pruebas, `("0.0.0.0", PUERTO_RED)`.
@@ -99,6 +101,7 @@ pub fn arrancar(a: Arranque) -> std::io::Result<(Servidor, Arc<Estado>)> {
     }
     let mut estado = Estado::nuevo(d, &a.version).con_web(a.web).con_red();
     estado.nota = a.rutas.nota;
+    estado.incluidos = a.incluidos;
     estado.act.programa = a.programa;
     let red = Arc::new(Red { direccion: a.red.0, puerto: a.red.1, abierta: Mutex::new(None) });
     let puerta = red.clone();
