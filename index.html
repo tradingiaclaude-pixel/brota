@@ -2434,7 +2434,7 @@ function bajar(nombre, tipo, texto) { // un archivo hecho aquí mismo, sin pasar
   d.showModal();
 }
 const celda = c => { c = String(c); if (/^[=+\-@\t\r]/.test(c)) c = "'" + c; return `"${c.replace(/"/g, '""')}"`; }; // un nombre como «=HYPERLINK(…)» no se ejecuta como fórmula en Excel
-const exportData = () => bajar("brota-mis-datos.json", "application/json", JSON.stringify({...S, progreso: getProg(), tiempo_visto: getWT(), busquedas: searches(), exportado: new Date().toISOString()}, null, 2));
+function exportData() { bajar("brota-mis-datos.json", "application/json", JSON.stringify({...S, progreso: getProg(), tiempo_visto: getWT(), busquedas: searches(), exportado: new Date().toISOString()}, null, 2)); }
 function exportSubs() { // el mismo formato que el subscriptions.csv de Google Takeout: Brota lo vuelve a importar
   const l = S.subs.filter(c => /^UC[\w-]{22}$/.test(c.id)), fuera = S.subs.length - l.length;
   bajar("subscriptions.csv", "text/csv", "ID del canal,URL del canal,Título del canal\n" + l.map(c => `${c.id},http://www.youtube.com/channel/${c.id},${celda(c.name || c.id)}`).join("\n") + "\n");
