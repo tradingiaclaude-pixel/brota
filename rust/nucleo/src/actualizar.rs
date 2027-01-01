@@ -147,7 +147,7 @@ fn abrir_real(url: &str) -> Result<Box<dyn Read>, &'static str> {
     Err("red")
 }
 
-fn lanzar_real(programa: &Path, args: &[&str], carpeta: Option<&Path>) -> std::io::Result<()> {
+pub(crate) fn lanzar_real(programa: &Path, args: &[&str], carpeta: Option<&Path>) -> std::io::Result<()> {
     let mut c = Command::new(programa);
     c.args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     if let Some(d) = carpeta {

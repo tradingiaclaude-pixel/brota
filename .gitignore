@@ -100,4 +100,5 @@ __pycache__/
 !/herramientas/prueba_terminal.py
 !/herramientas/prueba_relacionados.js
 !/herramientas/contra_rust.py
+!/herramientas/comparar_terminal.py
 !/diseno/

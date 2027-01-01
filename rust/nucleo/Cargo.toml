@@ -31,6 +31,8 @@ libloading = "0.8"
 sevenz-rust2 = { version = "0.28", default-features = false }
 # Imagenes (I1): miniaturas, avatar y banner; solo JPEG y PNG (lo que sirve YouTube sin pedir otra cosa)
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+# `brota agentes`: leer el config.toml de Codex para no tocar lo que no es de Brota. Ya venia con Slint: no entra ningun paquete nuevo
+toml = { version = "1", default-features = false, features = ["std", "parse", "serde"] }
 
 [dev-dependencies]
 tempfile = "3"

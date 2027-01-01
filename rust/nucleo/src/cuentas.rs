@@ -387,7 +387,7 @@ pub fn guardar_perfil(d: &Datos, token: Option<&str>, nombre: &str, mio: Option<
 }
 
 /// `casefold()` de Python para comparar nombres (con la «ß», que se abre en «ss»).
-fn sin_mayusculas(t: &str) -> String {
+pub(crate) fn sin_mayusculas(t: &str) -> String {
     t.to_lowercase().replace('ß', "ss").replace('ς', "σ")
 }
 
