@@ -86,9 +86,12 @@ Noé ha pedido pasar todo el código de Brota a Rust. Eso contesta la pregunta 3
 Una PR por bloque. Un bloque se deja entero o no se deja.
 
 ## Cómo se comprueba
-- `herramientas/contra_rust.py` pasa las pruebas HTTP de siempre contra el servidor de Rust, sin cambiarles una línea. Algún paso de esas pruebas llama a una función de Python sin pasar por HTTP (por ejemplo, las siete copias): eso sigue probando Python, y en Rust lo cubre `rust/nucleo/tests`.
+- `herramientas/contra_rust.py` (lo lanza `rust/nucleo/tests/contra_python.rs`) pasa las pruebas HTTP de siempre contra el servidor de Rust, sin cambiarles una línea. Algún paso de esas pruebas llama a una función de Python sin pasar por HTTP (por ejemplo, las siete copias): eso sigue probando Python, y en Rust lo cubre `rust/nucleo/tests`.
 - `herramientas/prueba_terminal.py --orden <programa>` pasa la prueba de la terminal contra el de Rust.
 - `cargo nextest run` compara con Python y con Node, sin internet y con datos inventados.
+
+## Diferencias a propósito
+- Una petición con `Content-Length: -1` recibe un 400 y no un 413. La rechaza antes la biblioteca `tiny_http`, desde la versión que corrige dos avisos públicos de seguridad.
 
 ## Cómo se deshace
 `git revert` de la PR. No hay cambio de formato que deshacer.
