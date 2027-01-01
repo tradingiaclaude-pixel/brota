@@ -1,17 +1,16 @@
 ## Qué trae la @VERSION@
 
-Brota cuida mejor tus datos, funciona bien en Linux Mint y se puede usar desde la terminal.
+Brota se ajusta a tu tiempo y te deja mandar más en lo que te recomienda.
 
-- **Tus datos, a salvo:** si Brota no puede leer o guardar tus datos, te avisa y no escribe encima. Si el archivo se estropea, te ofrece volver a la copia de otro día y guarda el estropeado aparte. Y si dos ventanas, la terminal o un agente guardan a la vez, se queda lo de todos.
-- **Linux Mint 27:** probada instalándola, usándola y cerrándola, en X11 y en Wayland. Ya se puede volver a abrir nada más cerrarla (antes tardaba hasta un minuto). «Cerrar Brota» está en el menú y puedes traerte tus datos de Windows.
-- **Desde la terminal y para agentes:** `brota` busca, enseña tus listas y suscripciones y guarda vídeos. `brota mcp` lo conecta con Claude Code, Codex y otros.
-- **Exportar tus suscripciones:** «Exportar CSV», en Suscripciones, guarda un archivo como el de Google Takeout. En Android sale el texto para copiarlo, y «Descargar todos mis datos» ya funciona también allí.
-- **Si un vídeo tarda**, sale un aviso y «Reintentar» lo pide de nuevo de verdad.
-- **Suscripciones con cientos de canales** se cargan con menos tirones.
-- **Sin red neuronal:** Brota recomienda solo con tus pesos, los que ves y cambias en «Tu algoritmo». Tus datos no cambian.
-- **Perfiles:** escribir el mismo nombre ya no entra en un perfil que existe sin preguntarte.
-- **Los relacionados de un vídeo ya no aparecen en otro**, y los avisos se leen bien en el móvil.
+- **Tengo un rato:** di si tienes 15, 30 o 60 minutos y Brota prepara una lista que cabe, con lo que dejaste a medias, lo que guardaste y tu Inicio. La ves antes de empezar y puedes cambiar cualquier vídeo. Al acabar el último, se para.
+- **Modos:** guarda tu algoritmo con un nombre, como «Aprender» o «Relax», y cambia con un toque desde Inicio. Se puede deshacer, y exportar e importar como archivo. El archivo lleva tus intereses y tus reglas, nada de tu historial.
+- **Busca en lo tuyo:** en Biblioteca, encuentra un vídeo en tu historial, Me gusta, Ver más tarde, tus listas o tus suscripciones. Da igual poner tildes. Lo que escribes ahí no se envía a ningún sitio.
+- **Tu semana, más clara:** en Bienestar ves en qué temas y fuentes se fue el tiempo y qué cree Brota que te gusta. Si se equivoca, pulsa «Más» o «Menos». Sin rachas, metas ni comparaciones.
+
+Si vienes de la 3.8.4, también te llega lo de la 3.8.5: volver a la copia de otro día si tus datos se estropean, exportar tus suscripciones, Linux Mint 27, la orden `brota` en la terminal y «Reintentar» cuando un vídeo tarda.
+
+Tus datos no cambian. Si vuelves a una versión anterior, tus modos se quedan guardados, aunque allí no se vean.
 
 **Android:** si usas Brota en Android desde antes de la 3.8.0, sigue el aviso de reinstalar que te sale: antes de desinstalar, guarda tus datos con «Descargar todos mis datos».
 
-*Brota now warns you and never overwrites when it cannot read or save your data, lets you go back to a daily copy if the file is damaged, merges what two windows or agents save at the same time, exports your subscriptions to CSV, is tested on Linux Mint 27, works from the terminal and as an MCP server (`brota mcp`), offers a real retry when a video is slow, loads large subscription lists more smoothly, and recommends only with the weights you can see and change.*
+*Brota can now prepare a list that fits the time you have and stops when it ends, save your algorithm as named modes you can switch, undo, export and import, search your own history, lists and subscriptions on the page, and show your week by topic and source with buttons to correct what it thinks you like.*
