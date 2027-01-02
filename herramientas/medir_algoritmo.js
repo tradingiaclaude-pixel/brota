@@ -17,7 +17,7 @@ function algoritmo(html, mundo) {
     trozo("// --- Algoritmo «Para ti»", "let LASTCAND"), "let LASTCAND = [];\n", trozo("function parseRule(", "async function shareAlgo"),
     trozo("const dot = ", "// --- El cálculo pesado"), trozo("const noAprende = ", "async function aprenderAhora"), trozo("async function evolve()", "// --- Brota 3.3: el algoritmo es"),
     trozo("const algoHist = ", "const propuesta = ")].join("\n");
-  const M = {...mundo, fOn: () => true, save() {}, route() {}, toast() {}, frenoTiempo: () => false, mediaMin: () => 0, aparte: async (f, ...a) => f(...a)};
+  const M = {fOn: () => true, enTandas: (l, n, f) => Promise.all(l.map(f)), CANAL_A_LA_VEZ: 4, fallo: d => d.videos, exploreList: async () => [], save() {}, route() {}, toast() {}, frenoTiempo: () => false, mediaMin: () => 0, aparte: async (f, ...a) => f(...a), ...mundo};
   return new Function(...Object.keys(M), codigo + "\nreturn {buildFeed, evolve, profile, feedPairs, GENES0, genes, rasgos, dot, pickFeed};")(...Object.values(M));
 }
 
@@ -134,7 +134,7 @@ async function medir(archivos, {final = false, semillas = 8, dias = 30, hilos = 
   return out;
 }
 const media = (l, k) => l.reduce((s, x) => s + x[k], 0) / l.length;
-module.exports = {medir, media, PERFILES, FINAL};
+module.exports = {medir, media, algoritmo, PAGINA, PERFILES, FINAL};
 
 if (process.argv.includes("--obrero")) {
   const html = {}; process.on("message", t => vida(html[t.a] ||= fs.readFileSync(t.a, "utf8").replace(/\r/g, ""), t.p, t.semilla, t.dias).then(r => process.send({t, r}), e => process.send({t, e: e.stack})));

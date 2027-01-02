@@ -540,7 +540,8 @@ function profile() {
     new Set(ws.slice(1).map((x, i) => ws[i] !== x && ws[i] + " " + x).filter(Boolean)).forEach(b => { bi[b] = (bi[b] || 0) + w; biDocs[b] = (biDocs[b] || 0) + (strong ? 2 : 1); });
   };
   S.history.slice(-300).forEach(v => add(v, Math.pow(.5, (now - (v.t || now)) / (14 * 864e5)) * (sano() ? Math.max(.15, v.vis ?? .6) : 1))); // sano: pesa lo que ves, no lo que arrancas // lo reciente pesa más: vida media de 14 días
-  S.liked.forEach(v => add(v, 3, true)); S.subs.forEach(c => ch[c.name] = (ch[c.name] || 0) + 4);
+  S.liked.forEach((v, i) => add(v, 3 * Math.max(.3, Math.pow(.5, (S.liked.length - 1 - i) / 10)), true)); // un «me gusta» antiguo pesa menos que uno reciente, pero nunca se olvida
+  S.subs.forEach(c => ch[c.name] = (ch[c.name] || 0) + 4);
   words(S.interests).forEach(k => { kw[k] = (kw[k] || 0) + 4; docs[k] = 9; });
   S.hidden.forEach(v => { words(v.title).forEach(k => kw[k] = (kw[k] || 0) - 1.5); if (sano() && v.channel) ch[v.channel] = (ch[v.channel] || 0) - 1; }); // «no me interesa» resta (y, en sano, también al canal)
   S.skips.forEach(v => { words(v.title).forEach(k => kw[k] = (kw[k] || 0) - .7); if (v.channel) ch[v.channel] = (ch[v.channel] || 0) - (sano() ? 1 : .5); }); // cerrado antes de 20 s: resta un poco
@@ -550,8 +551,7 @@ function profile() {
     .forEach(([b]) => { const ws = b.split(" "); if (pairs.length < 6 && !ws.some(x => inPair.has(x))) { pairs.push(b); ws.forEach(x => inPair.add(x)); } });
   const singles = Object.entries(kw).filter(([k, w]) => w > 0 && docs[k] >= 2 && !inPair.has(k)).sort((a, b) => b[1] - a[1]).map(x => x[0]);
   const topKw = [...pairs.map(b => [b, bi[b]]), ...singles.map(k => [k, kw[k]])].sort((a, b) => b[1] - a[1]).slice(0, 8).map(x => x[0]);
-  const topCh = Object.entries(ch).filter(([, w]) => w > 0).sort((a, b) => b[1] - a[1]).slice(0, 4).map(x => x[0]);
-  return {ch, kw, bi, topCh, topKw, rsi: rsiTopics(now)};
+  return {ch, kw, bi, topKw, rsi: rsiTopics(now)};
 }
 // --- Impulso: RSI adaptativa de cada gusto (como en bolsa, pero con lo que ves) ---
 // El «precio» de un tema o de un canal es su nivel de interés: sube los días que lo ves y se enfría los que no. Su RSI dice si va en alza
@@ -611,15 +611,36 @@ async function feedNeutral() { // con el algoritmo apagado: lo último de tus su
   const out = []; for (let i = 0; i < 30; i++) lists.forEach(l => i < 6 && l[i] && !hidden.has(l[i].id) && out.push(l[i])); // lo más nuevo de cada canal primero
   return out.map(v => ({...v, why: subs.length && fOn("yt") ? "Algoritmo apagado: lo último de tus suscripciones" : "Algoritmo apagado: tendencias"}));
 }
+const alPeso = (l, r = Math.random) => l.map(([x, w]) => [r() ** (1 / w), x]).sort((a, b) => b[0] - a[0]).map(x => x[1]); // baraja: lo que más pesa suele salir antes
+function azarDeHoy(tirada = 0) { // el mismo todo el día: abrir Brota diez veces no son diez tandas de búsquedas
+  let s = Math.floor(Date.now() / 864e5) * 2 + tirada;
+  return () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+// Qué buscar hoy con tus palabras (diseno/algoritmo-3.8.5.md): cada día unas pocas de tus 16 con más peso, y cada una con otra que suele ir con ella
+// en los títulos que ves. Antes eran siempre las mismas, juntadas por orden de peso: «pan» con «guitarra»
+function busquedasDeHoy(P, n) {
+  if (n < 1) return [];
+  const veces = {}, juntas = {}, r = azarDeHoy(), dadas = new Set();
+  [[S.history.slice(-300), 1], [S.liked, 2]].forEach(([l, k]) => l.forEach(v => { const ws = [...new Set(words(v.title))]; ws.forEach(a => { veces[a] = (veces[a] || 0) + k; ws.forEach(b => { if (a !== b) (juntas[a] ||= {})[b] = (juntas[a][b] || 0) + k; }); }); }));
+  const mias = Object.entries(P.kw).filter(([k, w]) => w > 0 && veces[k] >= 2).sort((a, b) => b[1] - a[1]).slice(0, 16), out = [];
+  for (const t of alPeso(mias, r)) {
+    if (out.length >= n) break;
+    if (dadas.has(t)) continue;
+    const par = alPeso(Object.entries(juntas[t] || {}).filter(([b, c]) => P.kw[b] > 0 && c >= 2 && !dadas.has(b) && b !== t).map(([b, c]) => [b, c * c]), r)[0];
+    dadas.add(t).add(par); out.push([t, par]);
+  }
+  return out;
+}
 async function buildFeed() {
   if (S.genes.apagado && !trial()) return feedNeutral(); // el algoritmo personal, apagado
   if (noche() && !trial()) return feedNoche(); // de 23:00 a 7:00: un Inicio tranquilo
   const T = trial(), P = profile(), K = {...KNOBS, ...(T ? T.knobs : S.knobs)}, seen = new Set(S.history.map(v => v.id)), hidden = new Set(S.hidden.map(v => v.id));
   const recent = K.fresh > .5 ? "date" : "", qs = [];
-  if (!fxOn() && !T) P.topCh.slice(0, Math.round(4 - 2 * K.explore)).forEach(c => qs.push([c, "Porque ves " + c, recent]));
+  const fuertes = Object.entries(P.ch).filter(([, w]) => w > 0).sort((a, b) => b[1] - a[1]).slice(0, 10), vistos = new Set(S.history.map(v => v.channel)); // cada día, otros de tus 10 canales con más peso
+  if (!fxOn() && !T) alPeso(fuertes, azarDeHoy(1)).slice(0, Math.round(4 - 2 * K.explore)).forEach(c => qs.push([c, vistos.has(c) ? "Porque ves " + c : "De tus suscripciones", recent]));
   const lone = [];
   if (!fxOn() && !T) P.topKw.forEach(t => t.includes(" ") ? qs.push([t, `Porque te gusta «${t}»`, K.fresh > .7 ? "date" : ""]) : lone.push(t));
-  for (let i = 0; i < lone.length - 1 && qs.length < 9; i += 2) qs.push([lone[i] + " " + lone[i + 1], `Porque te gusta «${lone[i]}»`, K.fresh > .7 ? "date" : ""]);
+  busquedasDeHoy(P, Math.min(9 - qs.length, lone.length >> 1)).forEach(([t, par]) => qs.push([par ? t + " " + par : t, `Porque te gusta «${t}»`, K.fresh > .7 ? "date" : ""]));
   (T ? T.temas : S.interests).split(",").map(s => s.trim()).filter(Boolean).forEach(s => qs.push([s, T ? `Tema de ${T.de}: ${s}` : "Tu interés: " + s, recent]));
   if (fxOn() && !qs.length && !T) P.topKw.slice(0, 4).forEach(t => qs.push([t, `Porque te gusta «${t}»`, ""])); // concentración: solo tus intereses
   const RL = (T ? (T.reglas || []).map(src => ({...parseRule(src), t: T.desde})) : rules()).filter(r => ruleOn(r)); // tus reglas escritas con frases: mandan sobre todo lo demás
@@ -637,7 +658,7 @@ async function buildFeed() {
   if (sano() && !T) { // lo que eliges tú (listas, Ver más tarde y suscripciones) tiene sitio asegurado en el Inicio
     [...S.later, ...S.lists.flatMap(l => l.items || [])].forEach(v => { if (v.id && v.title && !cand.has(v.id) && !seen.has(v.id) && !hidden.has(v.id) && !S.blocked.includes(v.channel)) cand.set(v.id, {...v, why: "De tus listas"}); });
     if (S.subs.length && fOn("yt") && !fxOn()) {
-      const subs = [...S.subs].sort(() => Math.random() - .5).slice(0, 3);
+      const subs = alPeso(S.subs.map(c => [c, 1 + Math.sqrt(Math.max(0, (P.ch[c.name] || 0) - 3))])).slice(0, 3); // salen todas, pero más a menudo las que de verdad ves
       (await Promise.all(subs.map(c => api(`/api/channel?id=${encodeURIComponent(c.id)}&n=${VIDEOS_POR_CANAL}`).then(d => (d?.videos || []).slice(0, 5))))).flat().forEach(v => { if (v.id && !cand.has(v.id) && !seen.has(v.id) && !hidden.has(v.id) && !S.blocked.includes(v.channel)) cand.set(v.id, {...v, why: "De tus suscripciones"}); });
     }
   }
