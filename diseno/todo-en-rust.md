@@ -67,8 +67,19 @@ Se queda en la página. Las mejoras de la 3.8.5 ya van en la que enseña la vent
 | Función | ¿En Rust? |
 |---|---|
 | Datos de prueba, comparar JSON, capturas, firma del APK | Sí (`cargo xtask`) |
-| Pruebas del servidor, la terminal y el algoritmo | Comparadas con las de Python y JavaScript |
+| Textos de la app y de la web en todos los idiomas, y una sola versión | Sí (`cargo xtask idiomas-app`, `idiomas-web` y `version`), comparadas con sus guiones de Python |
 | Android y el `.deb` | No: hoy salen de la versión de Python |
+
+Lo que sigue en Python o JavaScript, y por qué:
+
+| Qué | Por qué |
+|---|---|
+| `server.py`, `app.py`, `terminal.py`, `agentes.py` | Son la versión publicada, y el modelo con el que se compara la de Rust |
+| `prueba_*.py`, `contra_rust.py`, `comparar_terminal.py` | Prueban esa versión, y las mismas pruebas se pasan al programa de Rust |
+| `prueba_*.js`, `medir_algoritmo.js` | Prueban el JavaScript de `index.html`, que se queda |
+| `medir.py` | Mide `server.py` por dentro |
+| `canal.py` | La página enseña esa orden en «Analizar canal», y la página no cambia |
+| `comprobar-*-idiomas.py`, `prueba_version.py`, `firma_apk.py` | Ya están en Rust, pero los usa la CI. Se borran cuando la CI llame a `cargo xtask` |
 
 ## Orden de trabajo
 1. **Servidor.** Lo que falta de la tabla 1, y las pruebas HTTP de `herramientas/` contra `brota-servidor`.

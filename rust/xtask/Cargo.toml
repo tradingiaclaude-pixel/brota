@@ -11,3 +11,6 @@ serde_json = { version = "1", features = ["preserve_order", "arbitrary_precision
 sha2 = "0.10"
 flate2 = "1"
 nucleo = { path = "../nucleo" }
+
+[dev-dependencies]
+tempfile = "3"
