@@ -81,6 +81,7 @@ pub struct Arranque {
     /// Carpeta de `index.html`.
     pub web: PathBuf,
     /// Los archivos de la pagina dentro del programa: entonces `web` no se usa.
+    #[allow(clippy::type_complexity)]
     pub incluidos: Option<fn(&str) -> Option<&'static [u8]>>,
     pub version: String,
     /// 127.0.0.1 o ::1: los dos son solo este ordenador.
