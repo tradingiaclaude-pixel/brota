@@ -1,0 +1,46 @@
+# PENDIENTE: este archivo va en .github/workflows/rust-ventana.yml. Hace falta una sesión de GitHub con permiso «workflow» para subirlo ahí.
+# El programa de Rust se abre de verdad en Linux y en Windows. Falla si la ventana no aparece. Datos inventados, sin YouTube.
+name: Ventana en Rust
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["rust/**", "index.html", "server.py", "herramientas/prueba_ventana.py", "herramientas/navegador_falso.py", "herramientas/prueba_abrir.py", "herramientas/abrir_contra_rust.py", ".github/workflows/rust-ventana.yml"]
+permissions:
+  contents: read
+jobs:
+  ventana:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Lo que necesita la ventana en Linux (WebKitGTK), y una pantalla de mentira
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -q && SUDO_ASKPASS="$__hermes_sudo_dir/a" sudo "${__hermes_sudo_o[@]}" apt-get install -yq libwebkit2gtk-4.1-0 xvfb
+      - name: Compilar y mirar el código
+        working-directory: rust
+        run: |
+          cargo clippy -p app --all-targets --no-deps -- -D warnings
+          cargo test -p app
+          cargo build -p app
+      - name: Abrir la ventana (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a -s "-screen 0 1600x1000x24" python herramientas/prueba_ventana.py rust/target/debug/brota-app "$RUNNER_TEMP/ventana.ppm"
+      - name: Abrir la ventana (Windows)
+        if: runner.os == 'Windows'
+        run: python herramientas/prueba_ventana.py rust/target/debug/brota-app.exe "$RUNNER_TEMP/ventana.ppm"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ventana-${{ matrix.os }}
+          path: ${{ runner.temp }}/ventana.ppm
+          if-no-files-found: ignore

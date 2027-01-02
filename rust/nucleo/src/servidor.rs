@@ -82,6 +82,10 @@ pub struct Estado {
     pub consultar: ConsultaGoogle,
     /// Carpeta con `index.html`, `hoja.png`, `logo.svg`, `manifest.json` e `inter.woff2` (lo unico que se sirve como archivo).
     pub carpeta_web: Option<PathBuf>,
+    /// Los mismos archivos, dentro del programa (`brota-app`). Si esta, manda sobre la carpeta.
+    pub incluidos: Option<fn(&str) -> Option<&'static [u8]>>,
+    /// Alguien espera lo que la pagina guardo en el navegador (`traspaso`). Casi siempre, nadie.
+    pub traspaso: Mutex<Option<crate::traspaso::Espera>>,
     /// La nota de Obsidian (`NOTA` de `server.py`). De fabrica, dentro de la carpeta de datos, como en desarrollo:
     /// quien arranque Brota instalado tiene que poner la real.
     pub nota: PathBuf,
@@ -180,6 +184,8 @@ impl Estado {
         Estado {
             nota, datos, version: version.to_string(), lan_ip: None, limite: Mutex::new(LimiteNuevos::default()), consultar: Box::new(consultar_google_real),
             carpeta_web: None,
+            incluidos: None,
+            traspaso: Mutex::new(None),
             obtener: Box::new(web::obtener_real),
             obtener_publico: Box::new(video::obtener_publico),
             resolver: Box::new(video::resolver_real),
@@ -255,10 +261,11 @@ impl Estado {
     /// `index.html` con su ETag y comprimida en gzip, releida solo si el archivo cambia.
     fn pagina(&self) -> Option<(Arc<Vec<u8>>, Arc<Vec<u8>>, String)> {
         let ruta = self.carpeta_web.as_ref()?.join("index.html");
-        let cambio = std::fs::metadata(&ruta).ok()?.modified().ok()?;
+        let dentro = self.incluidos.and_then(|f| f("index.html"));
+        let cambio = if dentro.is_some() { std::time::SystemTime::UNIX_EPOCH } else { std::fs::metadata(&ruta).ok()?.modified().ok()? };
         let mut c = self.pagina.lock().unwrap_or_else(|x| x.into_inner());
         if c.as_ref().map_or(true, |p| p.cambio != cambio) {
-            let crudo = std::fs::read(&ruta).ok()?;
+            let crudo = dentro.map_or_else(|| std::fs::read(&ruta), |b| Ok(b.to_vec())).ok()?;
             let mut z = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::new(6));
             z.write_all(&crudo).ok()?;
             let gz = z.finish().ok()?;
@@ -360,6 +367,7 @@ pub fn responder(e: &Estado, p: &Peticion, ahora_ms: i64) -> Respuesta {
         return vacio(403);
     }
     match (p.metodo.as_str(), ruta) {
+        ("GET" | "POST", "/api/traspaso") => crate::traspaso::responder(e, p),
         ("GET", "/api/config") => config(e, p),
         ("GET", "/api/feed") => feed::r_feed(e, p, ahora_ms),
         ("GET", "/api/titulos") => titulos::r_titulos(e, p),
@@ -424,7 +432,7 @@ fn estatico(e: &Estado, p: &Peticion, nombre: &str, tipo: &'static str) -> Respu
         return Respuesta { codigo: 200, tipo, cuerpo, cookie: None, extra, archivo: None };
     }
     let Some(carpeta) = e.carpeta_web.as_ref() else { return vacio(404) };
-    match std::fs::read(carpeta.join(nombre)) {
+    match e.incluidos.and_then(|f| f(nombre)).map_or_else(|| std::fs::read(carpeta.join(nombre)), |b| Ok(b.to_vec())) {
         Ok(b) => Respuesta { codigo: 200, tipo, cuerpo: if cabeza { Vec::new() } else { b }, cookie: None, extra: Vec::new(), archivo: None },
         Err(_) => vacio(404),
     }

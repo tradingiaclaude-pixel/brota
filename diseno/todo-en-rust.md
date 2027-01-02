@@ -6,10 +6,10 @@ Estado: escrito antes de programar (1/1/2027) y puesto al día con cada bloque. 
 Noé ha pedido pasar todo el código de Brota a Rust. Eso contesta la pregunta 3 de `PRINCIPIOS.md`: la versión en Rust **sustituirá** a la de Python. Cuándo, y cuándo se publica, lo decide él.
 
 El mismo día Noé concretó: la interfaz que quiere es **la de la 3.8.4**. Por eso:
-- El programa de Rust abre una ventana con esa misma página, el `index.html` de la etiqueta `v3.8.4`, sin filas, botones ni textos nuevos.
+- El programa de Rust abre una ventana con esa misma página, el `index.html` de la 3.8, sin filas, botones ni textos nuevos.
 - La pantalla hecha con Slint (`rust/brota`) se queda como está. No se sigue con ella.
 - Lo que la 3.8.5 cambia para proteger los datos sí se pasa. Lo que la 3.8.6 añade en pantalla («Tengo un rato», modos, buscar en lo tuyo, «Tu semana»), no.
-- El algoritmo se lleva al núcleo con los mismos resultados y después se mejora por dentro, con números que lo demuestren.
+- El algoritmo vive en `index.html`, una sola vez, y se mejora allí. No se copia al núcleo: dos copias acabarían distintas. La red neuronal de la 3.8.4 no vuelve.
 
 ## Reglas del cambio
 - **Lo mismo que hoy.** Mismas órdenes, mismos textos, mismos archivos. Una diferencia a propósito se escribe aquí.
@@ -38,7 +38,7 @@ El mismo día Noé concretó: la interfaz que quiere es **la de la 3.8.4**. Por 
 | Mensajes, comunidades, publicaciones, otros Brota | Sí | `tests/rutas2.rs` |
 | Canales de Brota, subir vídeos, analizar canal, curso | Sí | `tests/rutas3.rs` |
 | Registro de fallos | Sí | `tests/registro.rs` |
-| Instalar la versión nueva desde Ajustes (`accion: instalar`) | El servidor, sí. Falta que la ventana le diga qué programa es | pruebas de `actualizar`, con un GitHub y un sistema de mentira |
+| Instalar la versión nueva desde Ajustes (`accion: instalar`) | Sí. La ventana ya le dice qué programa es | pruebas de `actualizar`, con un GitHub y un sistema de mentira |
 | Las pruebas de `herramientas/` que hablan por HTTP | Sí, 7 | `herramientas/contra_rust.py` |
 
 ### 2. Terminal, MCP y agentes (`terminal.py`, `agentes.py` → `rust/nucleo`)
@@ -49,21 +49,19 @@ El mismo día Noé concretó: la interfaz que quiere es **la de la 3.8.4**. Por 
 | `brota agentes` | Sí | las mismas, pruebas de `agentes` |
 | Poner la orden «brota» en el PATH, el enlace de Linux y `--cerrar` (`app.py`) | Sí, en el núcleo | pruebas de `instalar`. Con el programa instalado de verdad, en el bloque de la ventana |
 
-### 3. Algoritmo (`index.html` → `rust/nucleo`)
+### 3. Algoritmo (`index.html`)
+Se queda en la página. Las mejoras de la 3.8.5 ya van en la que enseña la ventana de Rust. Lo prueba `herramientas/prueba_algoritmo.js`.
+
+### 4. Ventana (`app.py` → `rust/app`)
 | Función | ¿En Rust? | Prueba |
 |---|---|---|
-| Perfil, puntuación, variedad y reglas | No | |
-| Algoritmo sano, modo noche y algoritmo apagado | No | |
-| Aprender de lo que eliges, versiones y propuestas | No | |
-
-### 4. Ventana (`app.py` → `rust/`)
-| Función | ¿En Rust? |
-|---|---|
-| Ventana con la página de la 3.8.4, servida por el servidor de Rust | No |
-| Abrirse a la primera, y otra vez nada más cerrarla | No |
-| Traer al frente la que ya está abierta | No |
-| Decir con palabras qué falta si no se puede abrir | No |
-| Instalarse, desinstalarse y actualizarse en Windows | En el núcleo. Falta el programa que lo use |
+| Ventana con la página de siempre, servida por Rust | Linux, sí. Windows compila, sin probar | `prueba_ventana.py` |
+| Abrirse a la primera, y otra vez nada más cerrarla | Igual | `prueba_ventana.py` |
+| Traer al frente la que ya está abierta | Igual | `prueba_ventana.py` |
+| Abrir siempre, tenga quien tenga el puerto (3.8.5) | Sí | `prueba_abrir.py`, con `abrir_contra_rust.py` |
+| Decir qué falta si no se puede abrir la ventana | Linux, sí. Windows compila, sin probar | `prueba_ventana.py` |
+| Traer lo que la página guardó en el navegador (Linux) | Sí | `prueba_ventana.py`, pruebas de `traspaso` |
+| Instalarse, desinstalarse y actualizarse en Windows | Escrito, sin probar con este programa | pruebas de `instalar` |
 
 ### 5. Pruebas y herramientas
 | Función | ¿En Rust? |
@@ -75,9 +73,8 @@ El mismo día Noé concretó: la interfaz que quiere es **la de la 3.8.4**. Por 
 ## Orden de trabajo
 1. **Servidor.** Lo que falta de la tabla 1, y las pruebas HTTP de `herramientas/` contra `brota-servidor`.
 2. **Terminal, MCP y agentes.** `herramientas/prueba_terminal.py --orden` tiene que pasar con el programa de Rust.
-3. **Ventana.** Con la página de la 3.8.4, probada en Linux (xvfb) y en Windows.
-4. **Algoritmo.** Al núcleo, comparado con el de la 3.8.4: mismos datos, mismos números. Las mejoras, después y aparte.
-5. **Pruebas y herramientas** que queden en Python o JavaScript.
+3. **Ventana.** Con la página de siempre (`diseno/ventana-rust.md`).
+4. **Pruebas y herramientas** que queden en Python o JavaScript.
 
 Una PR por bloque. Un bloque se deja entero o no se deja.
 

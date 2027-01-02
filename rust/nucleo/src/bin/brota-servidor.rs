@@ -23,7 +23,7 @@ fn main() {
     let codigo = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2).expect("la carpeta del código").to_path_buf();
     let rutas = arranque::rutas(nucleo::datos::sistema(), false, &codigo, |k| std::env::var_os(k));
     println!("Brota en http://localhost:{puerto}");
-    match arranque::arrancar(Arranque { programa: None, rutas, web: codigo, version: version().into(), puerto, red: ("0.0.0.0".into(), arranque::PUERTO_RED) }) {
+    match arranque::arrancar(Arranque { programa: None, rutas, web: codigo, incluidos: None, version: version().into(), ip: std::net::Ipv4Addr::LOCALHOST.into(), puerto, red: ("0.0.0.0".into(), arranque::PUERTO_RED) }) {
         Ok(_en_marcha) => loop {
             std::thread::park();
         },

@@ -106,5 +106,6 @@ __pycache__/
 !/herramientas/contra_rust.py
 !/herramientas/prueba_ventana.py
 !/herramientas/navegador_falso.py
+!/herramientas/abrir_contra_rust.py
 !/herramientas/comparar_terminal.py
 !/diseno/

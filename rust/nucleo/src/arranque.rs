@@ -12,7 +12,7 @@ use std::time::Duration;
 pub const PUERTO: u16 = 8090;
 pub const PUERTO_RED: u16 = 8093;
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Rutas {
     /// `HOME`: donde van los datos.
     pub datos: PathBuf,
@@ -80,7 +80,12 @@ pub struct Arranque {
     pub rutas: Rutas,
     /// Carpeta de `index.html`.
     pub web: PathBuf,
+    /// Los archivos de la pagina dentro del programa: entonces `web` no se usa.
+    #[allow(clippy::type_complexity)]
+    pub incluidos: Option<fn(&str) -> Option<&'static [u8]>>,
     pub version: String,
+    /// 127.0.0.1 o ::1: los dos son solo este ordenador.
+    pub ip: std::net::IpAddr,
     pub puerto: u16,
     /// Donde se abre la red de casa si esta encendida: fuera de las pruebas, `("0.0.0.0", PUERTO_RED)`.
     pub red: (String, u16),
@@ -99,6 +104,7 @@ pub fn arrancar(a: Arranque) -> std::io::Result<(Servidor, Arc<Estado>)> {
     }
     let mut estado = Estado::nuevo(d, &a.version).con_web(a.web).con_red();
     estado.nota = a.rutas.nota;
+    estado.incluidos = a.incluidos;
     estado.act.programa = a.programa;
     let red = Arc::new(Red { direccion: a.red.0, puerto: a.red.1, abierta: Mutex::new(None) });
     let puerta = red.clone();
@@ -108,7 +114,7 @@ pub fn arrancar(a: Arranque) -> std::io::Result<(Servidor, Arc<Estado>)> {
         estado.poner_red = Box::new(move |on| debil.upgrade().map_or_else(|| Ok(String::new()), |e| red.poner(&e, on)));
         estado
     });
-    let servidor = escuchar(estado.clone(), &format!("127.0.0.1:{}", a.puerto))?;
+    let servidor = escuchar(estado.clone(), &std::net::SocketAddr::new(a.ip, a.puerto).to_string())?;
     if web::verdad(estado.cfg().get("red")) {
         let _ = (estado.poner_red)(true); // otro Brota ya tiene la red abierta: se sigue sin ella
     }

@@ -3,8 +3,8 @@
 import glob, os, shutil, subprocess, sys
 
 RAIZ = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
-# estas piden navegador (sano), un Brota instalado (linux), datos de otro sistema (traslado) o el binario de Rust (v1)
-FUERA = {"prueba_sano.js", "prueba_linux.py", "prueba_traslado.py", "prueba_v1_extremo.py"}
+# estas piden navegador (sano), un Brota instalado (linux), datos de otro sistema (traslado) o el binario de Rust (v1 y ventana)
+FUERA = {"prueba_sano.js", "prueba_linux.py", "prueba_traslado.py", "prueba_v1_extremo.py", "prueba_ventana.py"}
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")

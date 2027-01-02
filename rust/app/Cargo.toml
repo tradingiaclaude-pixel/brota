@@ -1,0 +1,31 @@
+[package]
+name = "app"
+version = "0.1.0"
+edition = "2021"
+description = "Brota: la ventana de siempre, con la pagina index.html, sobre el servidor en Rust"
+license = "MIT"
+build = "build.rs"
+
+[[bin]]
+name = "brota-app"
+path = "src/main.rs"
+
+[dependencies]
+nucleo = { path = "../nucleo" }
+ureq = "2"
+serde_json = { version = "1", features = ["preserve_order", "arbitrary_precision"] }
+
+# Linux: GTK y WebKitGTK del sistema se cargan al abrir; sin ellos Brota sigue en el navegador. No hay que tenerlos para compilar
+[target.'cfg(target_os = "linux")'.dependencies]
+libloading = "0.8"
+
+# Windows: WebView2, el visor que ya trae Windows y que usa tambien la version de Python (con pywebview)
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_Com", "Win32_System_DataExchange", "Win32_System_LibraryLoader", "Win32_UI_HiDpi", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
