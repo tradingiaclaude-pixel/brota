@@ -7,7 +7,7 @@ En la terminal queda la orden «brota» (terminal.py): en Windows, una copia de 
 En macOS y Linux no hay instalador: se abre en su ventana (pywebview) o, si no la hay, en el navegador.
 En Linux, «brota --cerrar» (o «Cerrar Brota» en el menú) apaga el que esté abierto.
 """
-import json, os, shutil, signal, subprocess, sys, threading, time, urllib.request, webbrowser
+import http.client, json, os, shutil, signal, subprocess, sys, threading, time, webbrowser
 
 WINDOWS = os.name == "nt"
 LINUX = sys.platform.startswith("linux")
@@ -178,12 +178,59 @@ def desinstalar():
     subprocess.Popen(f'cmd /c timeout /t 2 /nobreak >nul & rmdir /s /q "{DESTINO}"', creationflags=subprocess.CREATE_NO_WINDOW)
 
 
-def ya_abierto(port, version):  # ¿contesta en ese puerto un Brota de esta misma versión? Uno más viejo se está actualizando
+RELEVO = 15  # segundos en los que un Brota que se está actualizando puede tardar en cerrarse
+
+
+def quien(port, espera=1.5, host="127.0.0.1"):
+    """Quién contesta en ese puerto: la versión de un Brota, «otro» (no es Brota), «mudo» (no contesta) o "" (nadie, o se está cerrando)."""
+    c = http.client.HTTPConnection(host, port, timeout=espera)  # directo: ni proxy ni seguir a donde mande otro programa
     try:
-        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f"http://127.0.0.1:{port}/api/config", timeout=3) as r:
-            return json.load(r).get("version") == version
-    except (OSError, ValueError, AttributeError):
-        return False
+        c.request("GET", "/api/config")
+        d = json.loads(c.getresponse().read(1 << 20))
+        return d["version"] if "guest" in d and isinstance(d["version"], str) else "otro"
+    except TimeoutError:
+        return "mudo"
+    except OSError:
+        return ""
+    except (http.client.HTTPException, ValueError, TypeError, KeyError):
+        return "otro"
+    finally:
+        c.close()
+
+
+def buscar_sitio(port, version):
+    """(servidor nuevo, puerto), o (None, puerto) si ahí ya hay un Brota que se puede usar. Nunca espera más de unos 5 s (diseno/abrir-siempre.md)."""
+    import server
+    veces = {}
+    while True:
+        try:
+            return server.make_server(port), port
+        except OSError:
+            q = quien(port)
+        if q == version:
+            return None, port
+        veces[q] = veces.get(q, 0) + 1
+        if q == "" and veces[q] >= 3 and LINUX:  # nadie contesta y no deja cogerlo: la 3.8.4, al cerrarse, lo deja así un minuto
+            try:
+                return server.make_server(port, "::1"), port  # localhost también es ::1: misma dirección, y la página encuentra lo que guardó
+            except OSError:
+                if quien(port, 0.5, "::1") == version:
+                    return None, port
+        if q not in ("", "mudo", "otro"):
+            if veces[q] >= 12:  # otra versión: 3 s por si se está actualizando y se cierra. Si no, se usa esa: los datos son los mismos
+                return None, port
+        elif veces[q] >= {"": 20, "mudo": 2, "otro": 4}[q]:
+            break
+        time.sleep(0.25)
+    lejos = port + 10000 if port < 55000 else port - 10000  # siempre los mismos, para que la página encuentre lo que guardó en ellos
+    for otro in range(lejos, lejos + 5):
+        try:
+            return server.make_server(otro), otro
+        except OSError:
+            if quien(otro, 0.5) == version:
+                return None, otro
+    httpd = server.make_server(0)
+    return httpd, httpd.server_address[1]
 
 
 def cerrar():  # sin ventana, cerrar la pestaña no apaga Brota: esto sí
@@ -204,45 +251,39 @@ def cerrar():  # sin ventana, cerrar la pestaña no apaga Brota: esto sí
 
 def abrir(ruta=""):  # ruta: la página en la que abrir («#/watch/…»), si lo pide la terminal
     import server
-    port = server.PORT
     if LINUX and server.FROZEN:
         if not os.environ.get("BROTA_HOME"):
             enlazar_orden()
-        if ya_abierto(port, server.VERSION):  # abrirlo otra vez solo enseña el que hay: no deja otro programa esperando
-            webbrowser.open(f"http://localhost:{port}/{ruta}")
-            return
         signal.signal(signal.SIGTERM, lambda *_: server.salir())  # al cerrarlo (o la sesión) acaba de guardar antes de salir
-    listo = threading.Event()
 
-    def coger_puerto():  # mientras la ventana viva: si otro Brota tiene el puerto, se coge en cuanto lo suelte
-        intento = 0
-        try:
-            while True:
-                try:
-                    httpd = server.make_server(port)
-                except OSError:
-                    intento += 1
-                    if intento == 40:  # 10 s ocupado: la ventana se abre usando ese y aquí se sigue intentando
-                        listo.set()
-                    time.sleep(0.25 if intento < 40 else 1)
-                    continue
-                threading.Thread(target=httpd.serve_forever, daemon=True).start()
-                if LINUX:
-                    with open(os.path.join(server.HOME, "brota.pid"), "w") as f:
-                        f.write(str(os.getpid()))
-                return
-        finally:
-            listo.set()
+    def servir(httpd):
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        if LINUX:
+            with open(os.path.join(server.HOME, "brota.pid"), "w") as f:
+                f.write(str(os.getpid()))
 
-    # al actualizar, la ventana vieja tarda un momento en soltar el puerto. Rendirse dejaba a la nueva sin servidor y en blanco
-    # en cuanto la vieja se cerraba (21/11/2026, y el 23/12/2026 tras más de 10 s)
-    threading.Thread(target=coger_puerto, daemon=True).start()
-    listo.wait()
+    def relevo(puerto, segundos=float("inf")):  # si el que tiene ese puerto lo suelta, lo coge este: ninguna página se queda sin servidor
+        fin = time.monotonic() + segundos
+        while time.monotonic() < fin:
+            try:
+                servir(server.make_server(puerto))
+                return True
+            except OSError:
+                time.sleep(0.25)
+        return False
+
+    httpd, port = buscar_sitio(server.PORT, server.VERSION)
+    if httpd:
+        servir(httpd)
+        if httpd.server_address[:2] != ("127.0.0.1", server.PORT):  # ahí buscan a Brota la terminal y los demás: se coge también en cuanto quede libre
+            threading.Thread(target=relevo, args=(server.PORT,), daemon=True).start()
     server.fase("servidor_listo")
     # portátiles con Intel y NVIDIA: que la ventana (vídeo y animaciones) vaya por la NVIDIA, no por la gráfica integrada
     os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = ("--force_high_performance_gpu " + os.environ.get("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "")).strip()
     url = f"http://localhost:{port}/{ruta}"
     try:
+        if not httpd and LINUX and server.FROZEN:
+            raise ImportError("ya hay uno abierto: se enseña en el navegador")
         import webview
         webview.settings["ALLOW_DOWNLOADS"] = True  # «Descargar tus datos» y la copia de la clave de cifrado se guardan como archivos
         ventana = webview.create_window(APP, url, width=1440, height=900, min_size=(900, 600), background_color="#000000")
@@ -250,9 +291,19 @@ def abrir(ruta=""):  # ruta: la página en la que abrir («#/watch/…»), si lo
             ventana.events.loaded += lambda: server.fase("ventana_lista")
         except Exception:  # apuntar el tiempo nunca deja sin ventana
             server.registrar("medir la ventana")
+        if not httpd:
+            def esperar():
+                t0 = time.monotonic()
+                if relevo(port) and time.monotonic() - t0 < RELEVO:  # recién abierta: pudo cargar a medias, o con la versión vieja
+                    ventana.load_url(url)
+            threading.Thread(target=esperar, daemon=True).start()
         webview.start(private_mode=False, storage_path=os.path.join(server.HOME, "ventana"))  # guarda ajustes y «Seguir viendo»
     except Exception:  # sin ventana (un Linux sin pywebview o sin GTK/Qt): Brota en el navegador de siempre
         webbrowser.open(url)
+        if not httpd:  # ya hay otro: este solo se queda un momento, por si el otro se estaba cerrando
+            if not relevo(port, 1.5 if server.VERSION in (quien(port), quien(port, host="::1")) else RELEVO):
+                return
+            webbrowser.open(url)
         threading.Event().wait()
     else:
         server.salir()  # ventana cerrada: se sale ya, para soltar el puerto
