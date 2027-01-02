@@ -48,9 +48,12 @@ def abierta():
 
 
 def base():
-    b = abierta()
-    if b:
-        return b
+    # Con Brota cerrada, Windows tarda 0,2 s en decirlo: se mira cada 2 s y no en cada paso, que leer y guardar vayan seguidos.
+    if time.monotonic() > _PROPIO.get("mirar", 0):
+        b = abierta()
+        if b:
+            return b
+        _PROPIO["mirar"] = time.monotonic() + 2
     if "httpd" not in _PROPIO:  # sin make_server: ni mantenimiento, ni descargas, ni abrirse a la red
         _PROPIO["httpd"] = ThreadingHTTPServer(("127.0.0.1", 0), partial(server.Handler, directory=server.BASE))
         threading.Thread(target=_PROPIO["httpd"].serve_forever, daemon=True).start()

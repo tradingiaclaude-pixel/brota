@@ -277,9 +277,10 @@ fn guardar_falla_igual_que_python() {
         assert_eq!(p.igual(que, None, tipo, cuerpo, None), codigo, "{que}");
     }
     assert_eq!(p.igual("Host ajeno", None, "application/json", "{}", Some("malo.example:80")), 403);
-    for largo in ["4194305", "-1"] {
+    // un largo que no es un numero ya lo rechaza tiny_http (desde la 0.12.2, por seguridad) con un 400, sin llegar a Brota
+    for (largo, rust) in [("4194305", "413"), ("-1", "400")] {
         assert_eq!(anunciar(p.pp, largo), "413");
-        assert_eq!(anunciar(p.rust.puerto, largo), "413");
+        assert_eq!(anunciar(p.rust.puerto, largo), rust);
     }
     p.mismos_archivos("tras los rechazos");
 
