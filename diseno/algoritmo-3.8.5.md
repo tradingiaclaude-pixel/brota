@@ -20,19 +20,19 @@ Brota juntaba tus palabras sueltas por orden de peso: «pan» con «guitarra». 
 Las peticiones a YouTube son las mismas: unas 16 por Inicio.
 
 ## Resultado
-De los 12 primeros vídeos del Inicio, cuántos gustan de verdad. Perfiles y semillas que no se usaron para ajustar, 30 por perfil:
+De los 12 primeros vídeos del Inicio, cuántos gustan de verdad. Perfiles y semillas que no se usaron para ajustar, 30 por perfil. La 3.8.4 se mide tal como se publicó, con su red neuronal:
 
 | Perfil | 3.8.4 | 3.8.5 | Gana en |
 |---|---|---|---|
-| Gustos claros | 88,5 % | 91,9 % | 22 de 30 |
-| Gustos mezclados | 87,8 % | 91,3 % | 22 de 30 |
-| Pocos datos | 91,4 % | 92,4 % | 17 de 30 |
-| Gustos que cambian | 65,3 % | 70,3 % | 22 de 30 |
-| Muchas suscripciones | 90,4 % | 95,0 % | 25 de 30 |
+| Gustos claros | 88,5 % | 91,9 % | 25 de 30 |
+| Gustos mezclados | 87,4 % | 91,3 % | 24 de 30 |
+| Pocos datos | 90,8 % | 92,4 % | 20 de 30 |
+| Gustos que cambian | 65,5 % | 70,3 % | 23 de 30 |
+| Muchas suscripciones | 90,6 % | 95,0 % | 27 de 30 |
 
-Los vídeos repetidos bajan entre 4 y 9 puntos.
+Los vídeos repetidos bajan entre 4 y 8 puntos.
 
-**Lo que empeora un poco:** hay entre 0,3 y 0,8 temas menos por Inicio. Con muchas suscripciones, los gustos que aparecen bajan del 71,8 % al 67,9 %. Con pocos datos, la mejora es pequeña.
+**Lo que empeora un poco:** hay entre 0,1 y 0,9 temas menos por Inicio. De los gustos de cada persona, aparecen algunos menos con muchas suscripciones (del 70,1 % al 67,9 %) y con gustos mezclados (del 49,8 % al 48,2 %). Dentro del Inicio, el orden de los vídeos acierta hasta 1,7 puntos menos. Con pocos datos, la mejora es pequeña.
 
 ## Lo que se probó y se dejó fuera
 - Buscar palabras sueltas o repartir por temas: peor con gustos claros o que cambian.

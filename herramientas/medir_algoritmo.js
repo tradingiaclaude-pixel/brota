@@ -2,7 +2,7 @@
 // Un YouTube inventado y personas inventadas de las que se sabe qué les gusta de verdad. Con semilla: mismo código, mismos números. Sin internet.
 //   node herramientas/medir_algoritmo.js                          tabla con los perfiles de ajuste
 //   node herramientas/medir_algoritmo.js --final                  perfiles y semillas que no se usan para ajustar
-//   node herramientas/medir_algoritmo.js --con otro.html          compara index.html con otra versión
+//   node herramientas/medir_algoritmo.js --con otro.html          compara index.html con otra versión, también la 3.8.4 con su red neuronal
 //   opciones: --semillas 8  --dias 30  --json
 const fs = require("fs"), os = require("os"), path = require("path"), {fork} = require("child_process");
 const PAGINA = path.join(__dirname, "..", "index.html"), DIA = 864e5, AHORA0 = Date.UTC(2026, 9, 1, 18);
@@ -15,10 +15,10 @@ function algoritmo(html, mundo) {
   const linea = a => trozo(a, "\n") + "\n";
   const codigo = [linea("const norm = "), linea("const VIDEOS_POR_CANAL = "), linea("const WB = "), linea("const noche = "), linea("const fxOn = "),
     trozo("// --- Algoritmo «Para ti»", "let LASTCAND"), "let LASTCAND = [];\n", trozo("function parseRule(", "async function shareAlgo"),
-    trozo("const dot = ", "// --- El cálculo pesado"), trozo("const noAprende = ", "async function aprenderAhora"), trozo("async function evolve()", "// --- Brota 3.3: el algoritmo es"),
-    trozo("const algoHist = ", "const propuesta = ")].join("\n");
+    trozo("const dot = ", "// --- El cálculo pesado"), trozo("let APRENDIENDO = ", "// --- Brota 3.3: el algoritmo es"),
+    trozo("const algoHist = ", html.includes("const propuesta = ") ? "const propuesta = " : "const algoAccept = ")].join("\n");
   const M = {fOn: () => true, enTandas: (l, n, f) => Promise.all(l.map(f)), CANAL_A_LA_VEZ: 4, fallo: d => d.videos, exploreList: async () => [], save() {}, route() {}, toast() {}, frenoTiempo: () => false, mediaMin: () => 0, aparte: async (f, ...a) => f(...a), ...mundo};
-  return new Function(...Object.keys(M), codigo + "\nreturn {buildFeed, evolve, profile, feedPairs, GENES0, genes, rasgos, dot, pickFeed};")(...Object.values(M));
+  return new Function(...Object.keys(M), codigo + "\nreturn {buildFeed, evolve, aprenderAhora, profile, feedPairs, GENES0, genes, rasgos, dot, pickFeed};")(...Object.values(M));
 }
 
 // --- El mundo: 24 temas con sus palabras, sus parejas de palabras, sus canales y vídeos nuevos cada día ---
@@ -119,7 +119,7 @@ async function vida(html, p, semilla, dias) {
       if (hash(semilla, dia, v.id, "abre") < .75 / (1 + Math.exp(-(pinta - .55) * 9))) { abiertos++; seg += ve(v, ahora + abiertos * 6e5); }
     }
     m.minutos.push(seg / 60);
-    if (dia % 4 === 3) { const t1 = process.hrtime.bigint(); await A.evolve(); m.aprende.push(Number(process.hrtime.bigint() - t1) / 1e6); }
+    if (dia % 4 === 3) { const t1 = process.hrtime.bigint(); await A.aprenderAhora(); m.aprende.push(Number(process.hrtime.bigint() - t1) / 1e6); }
   }
   return Object.fromEntries(Object.entries(m).map(([k, l]) => [k, l.reduce((a, b) => a + b, 0) / (l.length || 1)]));
 }
