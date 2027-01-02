@@ -2,6 +2,7 @@
 // Sin navegador ni internet. Con semilla: los mismos números cada vez.  node herramientas/prueba_algoritmo.js [otro index.html]
 const fs = require("fs"), path = require("path"), {medir, media, algoritmo, PAGINA} = require("./medir_algoritmo.js");
 const F = path.resolve(process.argv[2] || PAGINA), html = fs.readFileSync(F, "utf8").replace(/\r/g, ""), DIA = 864e5;
+const trozo = a => html.slice(html.indexOf(a), html.indexOf("\n", html.indexOf(a)));
 let mal = 0; const ok = (c, q) => { console.log((c ? "ok: " : "FALLA: ") + q); if (!c) mal++; };
 const T0 = new Date(2026, 9, 1, 18).getTime(), v = (id, title, channel, dias = 1, vis = .9) => ({id, title, channel, t: T0 - dias * DIA, vis});
 function casa(datos, ahora = T0) { // la página con un buscador que contesta a todo y apunta qué le piden
@@ -34,6 +35,20 @@ function casa(datos, ahora = T0) { // la página con un buscador que contesta a 
   C = casa({...D, genes: {apagado: true}}); ok((await C.A.buildFeed()).every(x => /^Algoritmo apagado/.test(x.why)), "apagado, no recomienda");
   const viejo = {...D, genes: {w: [1, 1, 1, 1, 1, 1, 1, 1], red: {a: 1}, hist: [{n: 1, w: [1], t: 1, de: "x"}]}, otra: {x: 1}}; C = casa(viejo); await C.A.buildFeed();
   ok(JSON.stringify(C.S.genes) === JSON.stringify(viejo.genes) && C.S.otra.x === 1 && C.S.history.length === 40, "los datos guardados se quedan como estaban, también los de la red neuronal antigua");
+
+  // Quien tenía la red neuronal encendida y entrenada en la 3.8.4: las mismas claves que dejaba, con números inventados
+  const w = [1.2, .8, 1, .9, 1.1, .7, 1, 1], red = {W: [[.1, -.2, .3, 0, .1, .2, 0, .1]], b: [.1], v: [.4]}, num = i => +((i * 7919 % 101) / 50).toFixed(2);
+  const shown = Array.from({length: 40}, (_, i) => ({t: T0 - (40 - i) * 36e5 * 6, v: Array.from({length: 12}, (_, k) => [k === 2 ? "e" + i : `n${i}-${k}`, Array.from({length: 8}, (_, j) => num(i * 96 + k * 8 + j))])}));
+  const genes = {acierto: .7, antes: .43, bib: [], curva: [{t: 1, a: .67, red: true}, {t: 2, a: .7, red: true}], hist: [{n: 1, w: [1, 1, 1, 1, 1, 1, 1, 1], t: 1, de: "De fábrica"}, {n: 2, w, red, t: 2, de: "Automejora con red neuronal"}], meta: {nnLr: .05}, nivel: 2,
+    nuevo: {estado: "reuniendo datos", corte: T0 - DIA, w, base: red, red, lr: .05, olvida: 0, inicios: 0, parejas: 0}, parejas: 597, prueba: 570, red, t: 2, vigila: {w, red, t: T0 - DIA, min: 20, nuevo: true}, w};
+  C = casa({...D, history: [...historial, ...shown.map((s, i) => v("e" + i, "pan horno", "Ana", (40 - i) / 4))], genes, shown, interests: "ajedrez", reglas: [{src: "Más timple", t: T0}]});
+  const medido = new Function("S", trozo("const medido = ") + "\nreturn medido();"), G0 = JSON.stringify(genes); f = await C.A.buildFeed();
+  ok(JSON.stringify(C.S.genes) === G0 && JSON.stringify(C.S.shown.slice(0, 40)) === JSON.stringify(shown), "con la red de la 3.8.4, al abrir no se toca ninguna clave ni ningún Inicio");
+  ok(f.length >= 24 && f[0].why && JSON.stringify(C.A.genes()) === JSON.stringify(w), "recomienda, y con los pesos que ya tenías");
+  ok(medido({genes: {prueba: 9}}) && !medido(C.S), "y no enseña como tuyo el acierto que se midió con la red");
+  await C.A.evolve(); await C.A.evolve();
+  ok(C.S.genes.curva.length > 2 && !C.S.genes.curva.at(-1).red && medido(C.S) && C.S.genes.hist.slice(0, 2).every((h, i) => JSON.stringify(h) === JSON.stringify(genes.hist[i])), "sigue aprendiendo, vuelve a medir y guarda tus versiones");
+  ok(C.S.interests === "ajedrez" && C.S.reglas.length === 1 && C.S.history.length === 80 && (await C.A.buildFeed()).length >= 24, "gustos, reglas e historial, enteros");
 
   // La medida: muy por encima de lo que acertaba la 3.8.4 (81,8 85,1 91,0 66,0 90,4 con 20 semillas). Un margen ancho, para que solo salte si se rompe
   const R = (await medir([F], {semillas: 20}))[F], minimo = {claros: 84.5, mezclados: 87, pocos: 89, cambian: 69, subs: 91};
