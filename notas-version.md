@@ -1,6 +1,6 @@
 ## Qué trae la @VERSION@
 
-Brota se abre siempre, acierta más en tu Inicio y cuida mejor tus datos. Se ve igual que antes.
+Brota se abre siempre, acierta más en tu Inicio y cuida mejor tus datos. Las pantallas de siempre siguen igual.
 
 - **Tus datos, a salvo:** si Brota no puede leer o guardar tus datos, te avisa y no escribe encima. Si el archivo se estropea, te ofrece volver a la copia de otro día y guarda el estropeado aparte. Y si dos ventanas, la terminal o un agente guardan a la vez, se queda lo de todos.
 - **Se abre siempre:** si otro programa usa su sitio, Brota ya no te deja esperando sin enseñar nada.
