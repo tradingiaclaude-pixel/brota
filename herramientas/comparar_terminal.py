@@ -175,11 +175,11 @@ class Lado:
     def igualar(self, t):
         """Lo que por fuerza es distinto: las carpetas, el programa, la hora de las copias y el número de versión."""
         t = t.decode("utf-8", "replace").replace("\r\n", "\n")
-        for a, b in ((self.casa, "CASA"), (self.datos, "DATOS")):
-            t = t.replace(json.dumps(a)[1:-1], b).replace(a, b)
-        for programa in (self.orden[0], RUST):
-            t = t.replace(json.dumps(programa)[1:-1], "PROGRAMA").replace(programa, "PROGRAMA")
-        t = re.sub(r'\\*"' + re.escape(json.dumps(os.path.join(REPO, "terminal.py"))[1:-1]) + r'\\*",(\\n)?\s*', "", t)  # Python lleva el programa y el guion
+        dentro = lambda x: json.dumps(x)[1:-1]
+        for a, b in ((self.casa, "CASA"), (self.datos, "DATOS"), (self.orden[0], "PROGRAMA"), (RUST, "PROGRAMA"), (os.path.join(REPO, "terminal.py"), "GUION")):
+            for forma in (dentro(dentro(a)), dentro(a), a):  # en Windows cada JSON dobla las barras, y «fragmento» es un JSON dentro de otro
+                t = t.replace(forma, b)
+        t = re.sub(r'\\*"GUION\\*",(\\n)?\s*', "", t)  # Python lleva el programa y el guion
         for l in json.loads(self.guardado(False))["lists"]:
             if l["id"] not in DE_SEMILLA:
                 t = t.replace(l["id"], "AL AZAR")

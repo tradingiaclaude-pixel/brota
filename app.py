@@ -181,9 +181,9 @@ def desinstalar():
 RELEVO = 15  # segundos en los que un Brota que se está actualizando puede tardar en cerrarse
 
 
-def quien(port, espera=1.5):
+def quien(port, espera=1.5, host="127.0.0.1"):
     """Quién contesta en ese puerto: la versión de un Brota, «otro» (no es Brota), «mudo» (no contesta) o "" (nadie, o se está cerrando)."""
-    c = http.client.HTTPConnection("127.0.0.1", port, timeout=espera)  # directo: ni proxy ni seguir a donde mande otro programa
+    c = http.client.HTTPConnection(host, port, timeout=espera)  # directo: ni proxy ni seguir a donde mande otro programa
     try:
         c.request("GET", "/api/config")
         d = json.loads(c.getresponse().read(1 << 20))
@@ -210,6 +210,12 @@ def buscar_sitio(port, version):
         if q == version:
             return None, port
         veces[q] = veces.get(q, 0) + 1
+        if q == "" and veces[q] >= 3 and LINUX:  # nadie contesta y no deja cogerlo: la 3.8.4, al cerrarse, lo deja así un minuto
+            try:
+                return server.make_server(port, "::1"), port  # localhost también es ::1: misma dirección, y la página encuentra lo que guardó
+            except OSError:
+                if quien(port, 0.5, "::1") == version:
+                    return None, port
         if q not in ("", "mudo", "otro"):
             if veces[q] >= 12:  # otra versión: 3 s por si se está actualizando y se cierra. Si no, se usa esa: los datos son los mismos
                 return None, port
@@ -269,7 +275,7 @@ def abrir(ruta=""):  # ruta: la página en la que abrir («#/watch/…»), si lo
     httpd, port = buscar_sitio(server.PORT, server.VERSION)
     if httpd:
         servir(httpd)
-        if port != server.PORT:  # ahí buscan a Brota la terminal y los demás: se coge también en cuanto quede libre
+        if httpd.server_address[:2] != ("127.0.0.1", server.PORT):  # ahí buscan a Brota la terminal y los demás: se coge también en cuanto quede libre
             threading.Thread(target=relevo, args=(server.PORT,), daemon=True).start()
     server.fase("servidor_listo")
     # portátiles con Intel y NVIDIA: que la ventana (vídeo y animaciones) vaya por la NVIDIA, no por la gráfica integrada
@@ -295,7 +301,7 @@ def abrir(ruta=""):  # ruta: la página en la que abrir («#/watch/…»), si lo
     except Exception:  # sin ventana (un Linux sin pywebview o sin GTK/Qt): Brota en el navegador de siempre
         webbrowser.open(url)
         if not httpd:  # ya hay otro: este solo se queda un momento, por si el otro se estaba cerrando
-            if not relevo(port, 1.5 if quien(port) == server.VERSION else RELEVO):
+            if not relevo(port, 1.5 if server.VERSION in (quien(port), quien(port, host="::1")) else RELEVO):
                 return
             webbrowser.open(url)
         threading.Event().wait()
