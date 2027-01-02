@@ -98,6 +98,8 @@ __pycache__/
 !/herramientas/prueba_aviso_datos.js
 !/herramientas/prueba_perfil.py
 !/herramientas/prueba_abrir.py
+!/herramientas/medir_algoritmo.js
+!/herramientas/prueba_algoritmo.js
 !/herramientas/prueba_terminal.py
 !/herramientas/prueba_relacionados.js
 !/diseno/
