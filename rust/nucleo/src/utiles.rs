@@ -219,9 +219,7 @@ pub fn leer_subs_csv(texto: &str) -> Result<(Vec<Value>, usize), Error> {
             continue;
         }
         let nombre = f.get(2).map_or("", String::as_str);
-        // el apostrofo que «Exportar CSV» pone contra las formulas
-        let nombre = nombre.strip_prefix('\'').filter(|n| n.starts_with(['=', '+', '-', '@', '\t', '\r'])).unwrap_or(nombre);
-        let crudo: String = Some(nombre).map(|n| n.chars().map(|c| if c < ' ' || c == '\u{7f}' { ' ' } else { c }).collect()).unwrap_or_default();
+        let crudo: String = nombre.chars().map(|c| if c < ' ' || c == '\u{7f}' { ' ' } else { c }).collect();
         let nombre = recortar(crudo.trim(), 100);
         canales.push(json!({"id": cid, "name": if nombre.is_empty() { cid.to_string() } else { nombre }}));
     }
@@ -485,10 +483,10 @@ mod pruebas {
     }
 
     #[test]
-    fn el_csv_que_exporta_brota_vuelve_con_el_mismo_nombre() {
-        // el apostrofo contra las formulas se quita; uno del propio nombre, no
-        for (escrito, nombre) in [("'=SUMA(1)", "=SUMA(1)"), ("'+Ana", "+Ana"), ("'@ana", "@ana"), ("'Ndrangheta", "'Ndrangheta"), ("'", "'"), ("''=x", "''=x")] {
-            let (c, _) = leer_subs_csv(&format!("Channel Id,Channel Url,Channel Title\n{ID1},u,{escrito}\n")).unwrap();
+    fn el_nombre_de_un_csv_se_queda_como_viene() {
+        // como server.py desde que la 3.8.5 no exporta CSV: el apostrofo es del nombre
+        for nombre in ["'=SUMA(1)", "'+Ana", "=x", "'Ndrangheta", "'", "''=x"] {
+            let (c, _) = leer_subs_csv(&format!("Channel Id,Channel Url,Channel Title\n{ID1},u,{nombre}\n")).unwrap();
             assert_eq!(c[0]["name"], nombre);
         }
     }
