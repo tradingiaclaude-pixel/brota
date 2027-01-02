@@ -6,11 +6,13 @@
 //! - `comprobar-escrituras <antes> <despues>`: lo que escribio la app con `BROTA_AUTOPRUEBA`.
 //! - `ppm-a-png <carpeta>`: convierte las capturas `.ppm` (P6) en `.png` y borra el `.ppm`.
 //! - `firma-apk <apk>`: SHA-256 del certificado con el que esta firmado un APK.
+//! - `idiomas-app`, `idiomas-web` y `version` `[repositorio]`: que no falte ningun texto y que la version sea una sola.
 #![forbid(unsafe_code)]
 
 mod apk;
 mod datos;
 mod png;
+mod textos;
 
 use std::process::ExitCode;
 
@@ -23,7 +25,10 @@ fn main() -> ExitCode {
         ["comprobar-escrituras", antes, despues] => datos::comprobar_escrituras(antes, despues),
         ["ppm-a-png", dir] => png::carpeta(dir),
         ["firma-apk", apk] => apk::imprimir(apk),
-        _ => Err(format!("uso: cargo xtask <datos-prueba|comparar-json|comprobar-escrituras|ppm-a-png|firma-apk> ...\n{}", include_str!("uso.txt"))),
+        ["idiomas-app", raiz @ ..] if raiz.len() < 2 => textos::comprobar(textos::idiomas_app, raiz.first().copied()),
+        ["idiomas-web", raiz @ ..] if raiz.len() < 2 => textos::comprobar(textos::idiomas_web, raiz.first().copied()),
+        ["version", raiz @ ..] if raiz.len() < 2 => textos::comprobar(textos::version, raiz.first().copied()),
+        _ => Err(format!("uso: cargo xtask <orden> ...\n{}", include_str!("uso.txt"))),
     };
     match r {
         Ok(()) => ExitCode::SUCCESS,

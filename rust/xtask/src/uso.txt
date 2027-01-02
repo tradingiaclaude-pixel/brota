@@ -3,3 +3,6 @@
   comprobar-escrituras <antes> <despues>
   ppm-a-png <carpeta>
   firma-apk <apk>
+  idiomas-app [repositorio]
+  idiomas-web [repositorio]
+  version [repositorio]
