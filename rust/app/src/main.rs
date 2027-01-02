@@ -2,6 +2,7 @@
 //! (WebView2 en Windows, WebKitGTK en Linux). Sin ventana, en el navegador. Diseno: `diseno/ventana-rust.md`.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 mod instancia;
+mod sitio;
 #[cfg(target_os = "linux")]
 #[path = "linux.rs"]
 mod ventana;
@@ -9,14 +10,12 @@ mod ventana;
 #[path = "windows.rs"]
 mod ventana;
 
-use nucleo::arranque::{self, Arranque, Rutas};
+use nucleo::arranque::{self, Rutas};
 use nucleo::servidor::Estado;
 use nucleo::{instalar, registro, terminal};
-use std::io::ErrorKind;
-use std::net::{SocketAddr, TcpListener, TcpStream};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Stdio};
-use std::sync::mpsc::{channel, Sender};
+use std::sync::mpsc::channel;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -90,16 +89,16 @@ const TRAER: &str = "--traer-del-navegador";
 
 /// Solo Linux: alli la 3.8 se abria en el navegador, asi que lo que guarda la pagina esta en el. En Windows ya esta en la ventana.
 /// La primera vez que hay datos de antes y ninguna ventana, se pide al navegador de la persona; nunca se leen sus archivos.
-fn traspaso(pedido: bool, estado: Option<&Arc<Estado>>, datos: &Path, base: &str) -> Option<ventana::Llega> {
-    if !cfg!(target_os = "linux") {
-        return None;
-    }
+fn toca_traspaso(pedido: bool, datos: &Path) -> bool {
+    let carpeta = datos.join("ventana");
+    cfg!(target_os = "linux") && (pedido || carpeta.join("traspaso-pendiente").exists() || (!carpeta.exists() && datos.join("datos.json").exists()))
+}
+
+/// `estado`: el servidor de este programa, si esta en la direccion de siempre (lo guardado es de esa direccion y de ninguna otra).
+fn traspaso(estado: Option<&Arc<Estado>>, datos: &Path, base: &str) -> Option<ventana::Llega> {
     let (carpeta, pendiente) = (datos.join("ventana"), datos.join("ventana/traspaso-pendiente"));
-    if !(pedido || pendiente.exists() || (!carpeta.exists() && datos.join("datos.json").exists())) {
-        return None;
-    }
     let Some(e) = estado else {
-        // el puerto lo tiene otro Brota, que no sabe hacer esto: queda para la proxima vez
+        // esa direccion la tiene otro programa: queda para la proxima vez
         let _ = std::fs::create_dir_all(&carpeta).and_then(|()| std::fs::write(&pendiente, ""));
         return None;
     };
@@ -135,88 +134,43 @@ fn abrir(rutas: Rutas, puerto: u16, ruta: &str, traer: bool) {
         }
         instancia::al_terminar(datos.clone()); // al cerrarlo (o la sesion) acaba de guardar antes de salir
     }
-    let (tx, rx) = channel();
-    std::thread::spawn(move || coger_puerto(rutas, puerto, tx));
-    let propio = match rx.recv() {
-        Ok(Ok(e)) => e,
-        Ok(Err(e)) => morir(&datos, &e),
-        Err(_) => morir(&datos, "Brota no ha podido arrancar. Vuelve a abrirlo."),
-    };
-    let base = format!("http://localhost:{puerto}/");
-    let falta = match ventana::abrir(&base, ruta, &datos, t, || traspaso(traer, propio.as_ref(), &datos, &base)) {
+    let molde = sitio::Molde { rutas, programa: std::env::current_exe().ok().filter(|_| !cfg!(debug_assertions)), incluidos: incluido, version: version() };
+    let mut sitio = molde.buscar(puerto).unwrap_or_else(|e| morir(&datos, &e));
+    let traer = toca_traspaso(traer, &datos);
+    if traer && sitio.estado.is_none() && sitio.dir.port() == puerto {
+        // el otro Brota (el de Blackwell, por ejemplo) no sabe pedirlo: se hace en ::1, que para el navegador es la misma direccion
+        if let Ok(Some(s)) = molde.en_seis(puerto) {
+            sitio = s;
+        }
+    }
+    let propio = sitio.estado.is_some();
+    let base = format!("http://localhost:{}/", sitio.dir.port());
+    molde.relevar(&sitio, puerto);
+    let falta = match ventana::abrir(&base, ruta, &datos, t, || traer.then(|| traspaso(sitio.estado.as_ref().filter(|_| sitio.dir.port() == puerto), &datos, &base)).flatten()) {
         Ok(()) => salir(&datos), // ventana cerrada: se sale ya, para soltar el puerto
         Err(falta) => falta,
     };
     registro::registrar(&datos, "abrir la ventana", "OSError", &falta);
-    if !navegador(&format!("{base}{ruta}")) {
+    let url = format!("{base}{ruta}");
+    if !navegador(&url) {
         morir(&datos, &format!("{falta} Tampoco he encontrado un navegador para abrir Brota en {base}"));
     }
     avisar(&format!("{falta} Mientras tanto, Brota está abierto en tu navegador: {base}"));
+    if !propio {
+        // ya hay otro: este solo se queda un momento, por si el otro se estaba cerrando
+        let plazo = if sitio::es_version(sitio.dir.port(), version()) { Duration::from_millis(1500) } else { sitio::RELEVO };
+        if !sitio::relevado(plazo) {
+            return;
+        }
+        navegador(&url);
+    }
     instancia::escuchar(&datos, move |orden| match orden {
         instancia::Orden::Ensenar(r, _) => navegador(&format!("{base}{r}")),
-        instancia::Orden::Cerrar => true,
+        instancia::Orden::Recargar | instancia::Orden::Cerrar => true,
     });
     loop {
         std::thread::park();
     }
-}
-
-/// Mientras Brota viva: si el puerto lo tiene otro Brota (el que abre Blackwell, sin ventana), la ventana usa ese desde el
-/// principio, y aqui se sigue intentando para no quedarse sin servidor cuando se cierre.
-fn coger_puerto(rutas: Rutas, puerto: u16, tx: Sender<Result<Option<Arc<Estado>>, String>>) {
-    let (datos, t) = (rutas.datos.clone(), Instant::now());
-    let programa = std::env::current_exe().ok().filter(|_| !cfg!(debug_assertions));
-    let mut rutas = Some(rutas);
-    let (mut usando_otro, mut ocupado) = (false, true);
-    loop {
-        match TcpListener::bind(("127.0.0.1", puerto)) {
-            Ok(x) => {
-                drop(x);
-                let Some(r) = rutas.take() else { return };
-                let copia = Rutas { datos: r.datos.clone(), nota: r.nota.clone(), viejo: r.viejo.clone() };
-                let a = Arranque { programa: programa.clone(), rutas: r, web: PathBuf::new(), incluidos: Some(incluido), version: version().into(), puerto, red: ("0.0.0.0".into(), arranque::PUERTO_RED) };
-                match arranque::arrancar(a) {
-                    Ok((_servidor, estado)) => {
-                        if cfg!(target_os = "linux") {
-                            instalar::apuntar_pid(&datos);
-                        }
-                        let _ = tx.send(Ok(Some(estado)));
-                        loop {
-                            std::thread::park(); // el servidor vive lo que el programa
-                        }
-                    }
-                    Err(e) if e.kind() == ErrorKind::AddrInUse => rutas = Some(copia), // otro se ha adelantado
-                    Err(e) => {
-                        let _ = tx.send(Err(format!("Brota no ha podido arrancar con su carpeta de datos ({}): {e}.", datos.display())));
-                        return;
-                    }
-                }
-            }
-            Err(e) => ocupado = e.kind() == ErrorKind::AddrInUse, // Windows da a veces «sin permiso» cuando lo tiene otro
-        }
-        if !usando_otro {
-            usando_otro = hay_brota(puerto);
-            if usando_otro {
-                let _ = tx.send(Ok(None));
-            } else if t.elapsed() > Duration::from_secs(10) {
-                let que = if ocupado { "Otro programa está usando" } else { "Este ordenador no deja usar" };
-                let _ = tx.send(Err(format!("{que} el puerto {puerto}, el que necesita Brota. Cierra ese programa, o reinicia el ordenador, y vuelve a abrir Brota.")));
-                return;
-            }
-        }
-        std::thread::sleep(Duration::from_millis(if usando_otro { 1000 } else { 100 }));
-    }
-}
-
-/// ¿Contesta en ese puerto un Brota? Sin proxy.
-fn hay_brota(puerto: u16) -> bool {
-    let dir = SocketAddr::from(([127, 0, 0, 1], puerto));
-    TcpStream::connect_timeout(&dir, Duration::from_millis(200)).is_ok()
-        && ureq::AgentBuilder::new().try_proxy_from_env(false).redirects(0).build().get(&format!("http://{dir}/api/config")).timeout(Duration::from_secs(3)).call().is_ok_and(|r| {
-            let mut t = String::new();
-            let _ = std::io::Read::read_to_string(&mut std::io::Read::take(r.into_reader(), 1 << 16), &mut t);
-            serde_json::from_str::<serde_json::Value>(&t).is_ok_and(|d| d.get("version").is_some() && d.get("guest").is_some())
-        })
 }
 
 /// Cierra el programa ya, en cuanto acabe el guardado en curso.
@@ -234,6 +188,10 @@ pub fn salir(datos: &Path) -> ! {
 
 /// Lanza un programa aparte, sin esperarlo y sin dejarlo a medias en la lista de procesos.
 fn lanzar(c: &mut Command) -> bool {
+    #[cfg(target_os = "linux")]
+    for v in ventana::SOLO_MIO.lock().unwrap_or_else(|x| x.into_inner()).iter() {
+        c.env_remove(v);
+    }
     match c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
         Ok(mut h) => {
             std::thread::spawn(move || h.wait());
@@ -283,17 +241,5 @@ mod pruebas {
         for mala in ["file:///etc/passwd", "javascript:alert(1)", "-x", "ms-settings:", ""] {
             assert!(!navegador(mala));
         }
-    }
-
-    #[test]
-    fn un_programa_que_no_es_brota_no_pasa_por_brota() {
-        let x = TcpListener::bind("127.0.0.1:0").unwrap();
-        let p = x.local_addr().unwrap().port();
-        std::thread::spawn(move || {
-            for c in x.incoming().flatten() {
-                let _ = std::io::Write::write_all(&mut { c }, b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}");
-            }
-        });
-        assert!(!hay_brota(p));
     }
 }

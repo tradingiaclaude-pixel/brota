@@ -73,7 +73,7 @@ unsafe fn preparar(base: &str, ruta: &str, datos: &Path, desde: Instant) -> Resu
     let c = WNDCLASSW {
         lpfnWndProc: Some(mensajes),
         hInstance: yo.into(),
-        hIcon: LoadIconW(Some(yo.into()), PCWSTR(1 as *const u16)).unwrap_or_default(), // el que pone build.rs
+        hIcon: LoadIconW(Some(yo.into()), PCWSTR(std::ptr::without_provenance(1))).unwrap_or_default(), // el que pone build.rs
         hCursor: LoadCursorW(None, IDC_ARROW)?,
         hbrBackground: CreateSolidBrush(COLORREF(0)),
         lpszClassName: PCWSTR(clase.as_ptr()),
@@ -230,7 +230,11 @@ unsafe fn orden(h: HWND, l: LPARAM) -> bool {
         return false;
     }
     let texto = String::from_utf8_lossy(std::slice::from_raw_parts(d.lpData.cast::<u8>(), d.cbData as usize)).into_owned();
-    let Some(Orden::Ensenar(ruta, _)) = instancia::leer(&texto) else { return false };
+    let ruta = match instancia::leer(&texto) {
+        Some(Orden::Ensenar(ruta, _)) => ruta,
+        Some(Orden::Recargar) => return v.pagina.Reload().is_ok(),
+        _ => return false,
+    };
     if !ruta.is_empty() {
         let _ = v.pagina.Navigate(&HSTRING::from(format!("{}{ruta}", v.base)));
     }

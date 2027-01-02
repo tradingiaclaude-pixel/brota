@@ -4,7 +4,7 @@ Uso: python herramientas/prueba_ventana.py <programa> [captura.ppm]
 En Linux, dentro de xvfb-run: nunca en el escritorio de nadie. Carpetas y puerto propios, y nada de YouTube: sin perfil, Brota
 enseña la bienvenida. Falla si la ventana no aparece o si sale en blanco.
 """
-import ctypes, json, os, signal, socket, subprocess, sys, tempfile, time, urllib.request
+import ctypes, json, os, shutil, signal, socket, subprocess, sys, tempfile, time, urllib.request
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PROGRAMA, PUERTO, WINDOWS = os.path.abspath(sys.argv[1]), 8095, os.name == "nt"
@@ -202,16 +202,16 @@ def registro():
         return ""
 
 
-def config():
+def config(puerto=PUERTO):
     try:
-        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f"http://127.0.0.1:{PUERTO}/api/config", timeout=3) as r:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f"http://127.0.0.1:{puerto}/api/config", timeout=3) as r:
             return json.load(r)
     except (OSError, ValueError):
         return {}
 
 
 def guardado(carpeta):  # lo que WebKitGTK ha guardado de la página (localStorage)
-    import glob, shutil, sqlite3
+    import glob, sqlite3
     for f in glob.glob(os.path.join(carpeta, "ventana", "**", "*localstorage*"), recursive=True):
         if os.path.isfile(f) and not f.endswith(("-wal", "-shm")):
             copia = tempfile.mkdtemp(dir=casa)
@@ -287,14 +287,14 @@ try:
             s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)  # quedan conexiones recién cerradas
         s.bind(("127.0.0.1", PUERTO))
         s.listen(50)
+        t0 = time.time()
         cinco = abrir()
-        if WINDOWS:  # lo dice en una ventanita, que espera a que la cierres
-            aviso = espera(lambda: u.FindWindowW("#32770", "Brota"), 40)
-            exige("con el puerto cogido por otro programa, lo dice", aviso)
-            u.PostMessageW(aviso, 0x10, 0, 0)
-        exige("con el puerto cogido por otro programa, sale con error", acaba(cinco, 40) and cinco.returncode == 1)
-        texto = open(cinco.salida, encoding="utf-8", errors="replace").read()
-        exige("y con palabras", f"Otro programa está usando el puerto {PUERTO}" in texto, texto)
+        v = aparece("con el puerto cogido por otro programa", cinco, t0)
+        exige("sale en otro puerto, siempre el mismo", espera(lambda: config(PUERTO + 10000), 10))
+    exige("y cuando el otro lo suelta, también en el de siempre", espera(config, 10))
+    if v:
+        cerrar(v)
+    exige("y se cierra", espera(lambda: not quedan(cinco), 15))
 
     if not WINDOWS:
         # lo que la página guardó en el navegador pasa a la ventana, una vez y sin pisar lo nuevo
@@ -322,20 +322,30 @@ try:
                 cerrar(v)
             exige(f"{que}: se cierra", espera(lambda: not quedan(p), 15))
             return guardado(casa2)
-        perfil(**{"progress": {"aaaaaaaaaaa": {"t": 70, "d": 600, "at": 2000}}, "searches": ["gatos"], "watchtime": {"2026-12-30": 50}, "mode": "light", "fuentes": "1",
+        perfil(**{"progress": {"aaaaaaaaaaa": {"t": 70, "d": 600, "at": 2000}}, "searches": ["gatos"], "watchtime": {"2026-12-30": 50}, "mode": "embed", "sinAnuncios": "1", "fuentes": "1",
                   "brota-algoritmo": {"genes": {"marca": 7}, "shown": ["inventado01"]}, "brota-e2e-7": "privada", "brota": {"subs": ["viejo"]}})
         g = con_ventana("con datos del navegador")
         exige("están por dónde ibas, búsquedas, minutos, algoritmo y ajustes", json.loads(g.get("progress", "{}")).get("aaaaaaaaaaa", {}).get("t") == 70 and json.loads(g.get("searches", "[]")) == ["gatos"]
-              and json.loads(g.get("watchtime", "{}")).get("2026-12-30") == 50 and json.loads(g.get("brota-algoritmo", "{}")).get("genes", {}).get("marca") == 7 and g.get("mode") == "light", str(g)[:900])
+              and json.loads(g.get("watchtime", "{}")).get("2026-12-30") == 50 and json.loads(g.get("brota-algoritmo", "{}")).get("genes", {}).get("marca") == 7 and g.get("mode") == "embed", str(g)[:900])
         exige("y no la clave de los mensajes ni la copia vieja", "brota-e2e-7" not in g and "brota" not in g, str(list(g)))
         exige("datos.json sigue con su historial", "inventado01" in open(os.path.join(casa2, "datos.json"), encoding="utf-8").read())
+        # igual si 127.0.0.1 lo tiene el Brota de Blackwell
+        casa2 = os.path.join(casa, "traspaso2")
+        shutil.copytree(os.path.join(casa, "traspaso"), casa2, ignore=shutil.ignore_patterns("ventana", "*.lock", "*.pid"))
+        ajeno = subprocess.Popen([sys.executable, os.path.join(REPO, "server.py"), str(PUERTO)], env=entorno, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        espera(config, 30)
+        g = con_ventana("con datos del navegador y otro Brota en el puerto")
+        exige("también llegan", json.loads(g.get("progress", "{}")).get("aaaaaaaaaaa", {}).get("t") == 70 and g.get("mode") == "embed", str(g)[:900])
+        ajeno.kill()
+        ajeno.wait()
+        casa2 = os.path.join(casa, "traspaso")
         os.remove(os.path.join(casa, "perfil.json"))  # si volviera a preguntar, el navegador falso lo diría
         con_ventana("la segunda vez")
         exige("la segunda vez no abre el navegador", not os.path.exists(os.path.join(casa, "perfil.json.falta")))
-        perfil(progress={"aaaaaaaaaaa": {"t": 5, "d": 600, "at": 1000}, "bbbbbbbbbbb": {"t": 9, "d": 90, "at": 1500}}, mode="dark", searches=["perros", "gatos"], watchtime={"2026-12-30": 20})
+        perfil(progress={"aaaaaaaaaaa": {"t": 5, "d": 600, "at": 1000}, "bbbbbbbbbbb": {"t": 9, "d": 90, "at": 1500}}, mode="native", searches=["perros", "gatos"], watchtime={"2026-12-30": 20})
         g = con_ventana("repetido a mano", "--traer-del-navegador")
         pr = json.loads(g.get("progress", "{}"))
-        exige("lo viejo no pisa lo nuevo y lo que falta se añade", pr.get("aaaaaaaaaaa", {}).get("t") == 70 and pr.get("bbbbbbbbbbb", {}).get("t") == 9 and g.get("mode") == "light"
+        exige("lo viejo no pisa lo nuevo y lo que falta se añade", pr.get("aaaaaaaaaaa", {}).get("t") == 70 and pr.get("bbbbbbbbbbb", {}).get("t") == 9 and g.get("mode") == "embed"
               and json.loads(g["searches"]) == ["gatos", "perros"] and json.loads(g["watchtime"])["2026-12-30"] == 50, str(g)[:900])
 
         # sin WebKitGTK: un archivo que no es una biblioteca ocupa su sitio
@@ -344,10 +354,11 @@ try:
         for n in ("libwebkit2gtk-4.1.so.0", "libwebkit2gtk-4.0.so.37"):
             open(os.path.join(falsa, n), "w").close()
         with open(navegador, "w") as f:
-            f.write(f'#!/bin/sh\necho "$1" >> "{apuntes}"\n')
+            f.write(f'#!/bin/sh\necho "$1" >> "{apuntes}"\nenv > "{casa}/entorno.txt"\n')
         os.chmod(navegador, 0o755)
         seis = abrir("--ir", "#/library", LD_LIBRARY_PATH=falsa, BROWSER=navegador)
         exige("sin WebKitGTK, se abre en el navegador", espera(lambda: os.path.exists(apuntes), 20) and open(apuntes).read().strip() == f"http://localhost:{PUERTO}/#/library")
+        exige("el navegador no hereda los apaños de la ventana", "WEBKIT_DISABLE" not in open(os.path.join(casa, "entorno.txt")).read())
         exige("y dice qué falta y cómo ponerlo", espera(lambda: "sudo apt install libwebkit2gtk-4.1-0" in open(seis.salida, encoding="utf-8").read(), 5), open(seis.salida, encoding="utf-8").read())
         exige("--cerrar lo apaga", acaba(abrir("--cerrar"), 20) and espera(lambda: not quedan(seis), 5))
 finally:

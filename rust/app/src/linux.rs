@@ -25,6 +25,14 @@ static ABIERTA: OnceLock<Abierta> = OnceLock::new();
 /// La persona ya la ha cerrado: no puede ponerse al frente.
 static CERRADA: AtomicBool = AtomicBool::new(false);
 
+/// Lo que esta ventana ha puesto en el entorno solo para ella: no pasa a los programas que abre.
+pub static SOLO_MIO: std::sync::Mutex<Vec<&str>> = std::sync::Mutex::new(Vec::new());
+
+fn poner(nombre: &'static str, valor: &str) {
+    std::env::set_var(nombre, valor);
+    SOLO_MIO.lock().unwrap_or_else(|x| x.into_inner()).push(nombre);
+}
+
 /// Lo que la pagina tenia guardado en el navegador, cuando llegue.
 pub type Llega = Receiver<serde_json::Map<String, serde_json::Value>>;
 /// Lo que se pide al hilo de GTK: la pagina, el permiso para el frente y a quien decirle que esta hecho.
@@ -47,11 +55,11 @@ pub fn abrir(base: &str, ruta: &str, datos: &Path, desde: Instant, traer: impl F
     }
     // sin WAYLAND_DISPLAY, GTK probaria igualmente con «wayland-0»: abriria la ventana en otra pantalla distinta de la pedida
     if std::env::var_os("WAYLAND_DISPLAY").is_none_or(|x| x.is_empty()) && std::env::var_os("GDK_BACKEND").is_none() {
-        std::env::set_var("GDK_BACKEND", "x11");
+        poner("GDK_BACKEND", "x11");
     }
     // con el controlador de NVIDIA, WebKitGTK deja la ventana en blanco si intenta compartir memoria con la grafica
     if Path::new("/proc/driver/nvidia").exists() && std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
-        std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+        poner("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
     }
     // SAFETY: son las bibliotecas del sistema, las que ya usa su escritorio
     let lib = WEBKIT.iter().find_map(|n| unsafe { libloading::Library::new(n) }.ok()).ok_or(
@@ -112,8 +120,13 @@ unsafe fn preparar(lib: libloading::Library, base: &str, ruta: &str, datos: &Pat
         })),
     }
     a_todo(ventana);
-    instancia::escuchar(datos, |orden| {
-        let Orden::Ensenar(ruta, permiso) = orden else { return false };
+    let inicio = format!("{base}{ruta}");
+    instancia::escuchar(datos, move |orden| {
+        let (ruta, permiso) = match orden {
+            Orden::Ensenar(ruta, permiso) => (ruta, permiso),
+            Orden::Recargar => return empezar(None, &inicio),
+            Orden::Cerrar => return false,
+        };
         // al hilo de GTK, que es el unico que puede tocar la ventana
         let (hecho, rx) = channel();
         !CERRADA.load(Ordering::Relaxed) && al_hilo::<Pedido>(al_frente, (ruta, permiso, hecho)) && rx.recv_timeout(Duration::from_secs(2)).is_ok()
@@ -132,8 +145,8 @@ fn al_hilo<D: Send>(hacer: extern "C" fn(P) -> c_int, dato: D) -> bool {
     en_gtk::<extern "C" fn(extern "C" fn(P) -> c_int, P) -> c_uint>("g_idle_add").is_some_and(|f| f(hacer, Box::into_raw(Box::new(dato)).cast()) != 0)
 }
 
-fn empezar(guion: Option<String>, url: &str) {
-    al_hilo::<(Option<String>, String)>(al_empezar, (guion, url.into()));
+fn empezar(guion: Option<String>, url: &str) -> bool {
+    al_hilo::<(Option<String>, String)>(al_empezar, (guion, url.into()))
 }
 
 extern "C" fn al_empezar(dato: P) -> c_int {

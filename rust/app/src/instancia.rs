@@ -20,6 +20,8 @@ pub enum Turno {
 pub enum Orden {
     /// La pagina (`#/…`, o vacia para dejarlo donde esta) y el permiso del escritorio para ponerse al frente.
     Ensenar(String, String),
+    /// Otra vez la pagina: el servidor que tenia se ha cerrado y ya hay otro (`sitio`).
+    Recargar,
     Cerrar,
 }
 
@@ -65,6 +67,9 @@ pub fn leer(texto: &str) -> Option<Orden> {
     let orden = lineas.next()?;
     if orden == "cerrar" {
         return Some(Orden::Cerrar);
+    }
+    if orden == "recargar" {
+        return Some(Orden::Recargar);
     }
     let ruta = orden.strip_prefix("ver ")?;
     let bien = |t: &str| t.len() <= 300 && !t.chars().any(char::is_control);
@@ -160,6 +165,7 @@ mod pruebas {
         assert_eq!(leer("ver #/watch/abc\nficha\n"), Some(Orden::Ensenar("#/watch/abc".into(), "ficha".into())));
         assert_eq!(leer("ver \n\n"), Some(Orden::Ensenar(String::new(), String::new())));
         assert_eq!(leer("cerrar\n"), Some(Orden::Cerrar));
+        assert_eq!(leer("recargar\n"), Some(Orden::Recargar));
         for malo in ["", "ver", "ver https://malo.example/", "ver javascript:x", "ver #/a\u{1b}[31m", "borrar"] {
             assert_eq!(leer(malo), None, "{malo:?}");
         }
