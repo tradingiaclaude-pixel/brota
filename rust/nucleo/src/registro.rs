@@ -27,13 +27,25 @@ fn registrar_en(carpeta: &Path, casa: &str, donde: &str, tipo: &str, mensaje: &s
         return;
     }
     *ultimo = ahora_ms;
+    apuntar(carpeta, &format!("{donde}: {tipo}: {corto}"));
+}
+
+/// `fase`: cuanto tarda cada paso hasta que se ve un video (servidor_listo, ventana_lista, datos_video, primer_byte,
+/// reproduccion). Solo el nombre del paso y los milisegundos: nunca titulos, direcciones ni identificadores.
+pub fn fase(carpeta: &Path, nombre: &str, ms: u128, nota: &str) {
+    let _g = ULTIMOS.lock().unwrap_or_else(|x| x.into_inner());
+    apuntar(carpeta, &format!("fase {nombre}: {ms} ms{nota}"));
+}
+
+/// `_apuntar`, con el candado cogido: rota al pasar de 200 KB y anade una linea.
+fn apuntar(carpeta: &Path, texto: &str) {
     let log = carpeta.join("brota.log");
     if std::fs::metadata(&log).is_ok_and(|m| m.is_file() && m.len() > 200_000) && std::fs::rename(&log, carpeta.join("brota.log.1")).is_err() {
         return; // como Python: si no se puede rotar, no se sigue creciendo
     }
     // Python escribe en modo texto: en Windows, `\r\n`
     let fin = if cfg!(windows) { "\r\n" } else { "\n" };
-    let linea = format!("{} {donde}: {tipo}: {corto}{fin}", chrono::Local::now().format("%Y-%m-%d %H:%M:%S"));
+    let linea = format!("{} {texto}{fin}", chrono::Local::now().format("%Y-%m-%d %H:%M:%S"));
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(log) {
         let _ = f.write_all(linea.as_bytes()); // el registro nunca debe dar un fallo propio
     }

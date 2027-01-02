@@ -94,7 +94,7 @@ pub struct Estado {
     /// Las direcciones IP de un nombre (se cambia en las pruebas).
     pub resolver: Box<dyn Fn(&str) -> Option<Vec<std::net::IpAddr>> + Send + Sync>,
     /// Pide un trozo de video o de sonido para el reproductor (se cambia en las pruebas).
-    pub trozo: Box<dyn Fn(&str) -> Result<Vec<u8>, String> + Send + Sync>,
+    pub trozo: Box<dyn Fn(&str) -> Result<Vec<u8>, stream::FalloTrozo> + Send + Sync>,
     /// Un candado por video y calidad: una sola extraccion a la vez.
     pub(crate) extrayendo: Mutex<HashMap<String, Arc<Mutex<()>>>>,
     /// Abre (`true`) o cierra (`false`) Brota a la red de casa y devuelve su direccion (vacia si esta cerrado). Lo conecta quien arranca el servidor.
@@ -112,7 +112,8 @@ pub struct Estado {
     /// Peticiones de titulos en marcha (como mucho 4).
     pub(crate) traduciendo: (Mutex<usize>, Condvar),
     pub(crate) resumenes: Mutex<HashMap<String, (std::time::SystemTime, Value)>>,
-    pub(crate) act_cache: Mutex<Option<(i64, Value)>>,
+    /// «Buscar actualizaciones»: como va, y que programa se cambia.
+    pub act: crate::actualizar::Marcha,
     /// Cuando se vio a cada persona por ultima vez (`SEEN`): «en linea».
     pub(crate) vistos: Mutex<HashMap<String, i64>>,
     /// Quien escribe en cada conversacion (`TYPING`): conversacion -> persona -> cuando.
@@ -197,7 +198,7 @@ impl Estado {
                 });
             }),
             sistema: if cfg!(windows) { "windows" } else if cfg!(target_os = "linux") { "linux" } else { "otro" },
-            cache: Mutex::new(HashMap::new()), trabajos: Mutex::new(HashMap::new()), resumenes: Mutex::new(HashMap::new()), act_cache: Mutex::new(None),
+            cache: Mutex::new(HashMap::new()), trabajos: Mutex::new(HashMap::new()), resumenes: Mutex::new(HashMap::new()), act: Default::default(),
             titulos: Mutex::new(HashMap::new()), traduciendo: (Mutex::new(0), Condvar::new()),
             vistos: Mutex::new(HashMap::new()), escribiendo: Mutex::new(HashMap::new()),
             ffmpeg: canales::hay_ffmpeg(), ejecutar_ffmpeg: Box::new(canales::ejecutar_ffmpeg_real), pausa_analisis_ms: 400, espera_invitado_ms: 15_000, invitados: (Mutex::new(0), Condvar::new()),
@@ -362,6 +363,7 @@ pub fn responder(e: &Estado, p: &Peticion, ahora_ms: i64) -> Respuesta {
         ("GET", "/api/config") => config(e, p),
         ("GET", "/api/feed") => feed::r_feed(e, p, ahora_ms),
         ("GET", "/api/titulos") => titulos::r_titulos(e, p),
+        ("GET", "/api/copias") => utiles::r_copias(e, p, None, ahora_ms).unwrap_or_else(|err| fallo(e, p, &err)),
         ("GET", "/api/registro") => utiles::r_registro(e, p),
         ("GET", "/api/search") => buscar::r_search(e, p, ahora_ms).unwrap_or_else(|err| fallo(e, p, &err)),
         ("GET", "/api/video") => video::r_video(e, p, ahora_ms).unwrap_or_else(|err| fallo(e, p, &err)),
@@ -398,7 +400,7 @@ pub fn responder(e: &Estado, p: &Peticion, ahora_ms: i64) -> Respuesta {
             };
             r.unwrap_or_else(|err| fallo(e, p, &err))
         }
-        ("POST", "/api/state" | "/api/login" | "/api/perfil" | "/api/logout" | "/api/algoritmo" | "/api/red" | "/api/actualizar" | "/api/importar-subs" | "/api/ytdlp" | "/api/espera" | "/api/chat" | "/api/comunidad" | "/api/muro" | "/api/canalb" | "/api/registro/borrar") => post(e, p, ruta, ahora_ms),
+        ("POST", "/api/state" | "/api/login" | "/api/perfil" | "/api/logout" | "/api/algoritmo" | "/api/red" | "/api/actualizar" | "/api/importar-subs" | "/api/ytdlp" | "/api/espera" | "/api/chat" | "/api/comunidad" | "/api/muro" | "/api/canalb" | "/api/registro/borrar" | "/api/fase" | "/api/copias") => post(e, p, ruta, ahora_ms),
         ("GET" | "POST", _) => vacio(404),
         ("PUT", _) => vacio(403), // solo `/api/subir` admite PUT, y lo atiende el socket (el video no cabe en memoria)
         _ => vacio(405),
@@ -531,13 +533,15 @@ fn post(e: &Estado, p: &Peticion, ruta: &str, ahora_ms: i64) -> Respuesta {
         });
     }
     let r = match ruta {
+        "/api/fase" => Ok(utiles::r_fase(e, p, &s)),
+        "/api/copias" => utiles::r_copias(e, p, Some(&s), ahora_ms),
         "/api/registro/borrar" => utiles::r_registro_borrar(e, p),
         "/api/login" => login(e, p, &s, ahora_ms, https),
         "/api/perfil" => perfil(e, p, &s, tk.as_deref(), ahora_ms, https),
         "/api/logout" => cerrar(e, p, tk.as_deref()),
         "/api/algoritmo" => utiles::r_algoritmo(e, p, &s, ahora_ms),
         "/api/red" => utiles::r_red(e, p, &s),
-        "/api/actualizar" => utiles::r_actualizar(e, p, &s, ahora_ms),
+        "/api/actualizar" => crate::actualizar::r_actualizar(e, p, &s, ahora_ms),
         "/api/importar-subs" => utiles::r_importar_subs(e, p, &s),
         "/api/ytdlp" => utiles::r_ytdlp(e, p, &s),
         "/api/espera" => utiles::r_espera(e, p, &s, ahora_ms),
@@ -594,8 +598,11 @@ fn perfil(e: &Estado, p: &Peticion, s: &Value, tk: Option<&str>, ahora_ms: i64, 
         Some(otro) => otro.to_string(),
     };
     let mut lim = e.limite.lock().unwrap_or_else(|x| x.into_inner());
-    let pf = cuentas::guardar_perfil(d, tk, &nombre, &p.ip, ahora_ms, &mut lim, https)?;
-    Ok(json_con(200, &json!({"me": pf.usuario}), pf.cookie))
+    let mio = s.get("mio").and_then(Value::as_bool);
+    Ok(match cuentas::guardar_perfil(d, tk, &nombre, mio, e.invitado(p), &p.ip, ahora_ms, &mut lim, https)? {
+        Some(pf) => json_con(200, &json!({"me": pf.usuario}), pf.cookie),
+        None => json_con(200, &json!({"existe": true}), None), // sin sesion ni datos del perfil
+    })
 }
 
 fn cerrar(e: &Estado, p: &Peticion, tk: Option<&str>) -> Result<Respuesta, Error> {

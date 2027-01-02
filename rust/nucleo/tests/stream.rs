@@ -252,3 +252,31 @@ fn varias_peticiones_a_la_vez() {
     });
     assert_eq!(*veces.lock().unwrap(), 1);
 }
+
+/// Un trozo que no llega se pide una vez mas; si YouTube dice que no, repetir no sirve.
+#[test]
+fn un_trozo_que_no_llega_se_pide_otra_vez() {
+    use nucleo::stream::FalloTrozo;
+    let ficha = json!([["-J", json!({"title": "v", "requested_formats": [{"url": "https://v.example/a?clen=10"}, {"url": "https://v.example/b?clen=10"}]}).to_string()]]);
+    for (fallos, negado, codigo, pedidos) in [(1, false, 206, 2), (2, false, 500, 2), (1, true, 500, 1)] {
+        let (t, mut e, _) = estado(&json!({"invitado": false, "yt": ficha}));
+        let veces = Arc::new(Mutex::new(0));
+        let v = veces.clone();
+        e.trozo = Box::new(move |_| {
+            let mut n = v.lock().unwrap();
+            *n += 1;
+            match *n <= fallos {
+                true if negado => Err(FalloTrozo::Negado("HTTP Error 410: Gone".into())),
+                true => Err(FalloTrozo::SinRespuesta("YouTube no contesta".into())),
+                false => Ok(vec![7; 10]),
+            }
+        });
+        let srv = escuchar(Arc::new(e), "127.0.0.1:0").unwrap();
+        assert_eq!(pedir(srv.puerto, "/api/stream?id=abcdefghijk&part=v", None).0, codigo);
+        assert_eq!(*veces.lock().unwrap(), pedidos);
+        let log = std::fs::read_to_string(t.path().join("brota.log")).unwrap();
+        assert_eq!(log.contains("se reintenta"), !negado, "{log}");
+        assert_eq!(log.contains("fase primer_byte: "), codigo == 206, "{log}");
+        assert!(log.contains("fase datos_video: ") && !log.contains("v.example"), "{log}");
+    }
+}

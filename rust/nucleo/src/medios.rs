@@ -136,7 +136,7 @@ mod pruebas {
     fn con_perfil() -> (tempfile::TempDir, Datos, String) {
         let t = tempfile::tempdir().unwrap();
         let d = Datos::en(t.path()).unwrap();
-        let p = guardar_perfil(&d, None, "Ana", "198.51.100.1", 1_800_000_000_000, &mut LimiteNuevos::default(), false).unwrap();
+        let p = guardar_perfil(&d, None, "Ana", None, false, "198.51.100.1", 1_800_000_000_000, &mut LimiteNuevos::default(), false).unwrap().unwrap();
         let tok = token_de_cookie(&p.cookie.unwrap()).unwrap();
         (t, d, tok)
     }

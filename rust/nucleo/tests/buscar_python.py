@@ -70,7 +70,24 @@ def getaddrinfo(host, port, *a, **k):
 
 urlopen_real = server.urlopen
 server.ytdlp, server.urlopen, socket.getaddrinfo = ytdlp, urlopen, getaddrinfo
-srv = server.ThreadingHTTPServer(("127.0.0.1", 0), partial(server.Handler, directory=server.BASE))
+
+
+class Manejador(server.Handler):
+    """El de siempre, pero al acabar lee lo que quede del cuerpo: si se cierra con algo sin leer, Windows a veces corta la conexión
+    antes de que llegue la respuesta (WinError 10053) y la prueba falla sin motivo."""
+    def finish(self):
+        try:
+            self.wfile.flush()
+            self.connection.shutdown(socket.SHUT_WR)
+            self.connection.settimeout(5)
+            while self.connection.recv(65536):
+                pass
+        except OSError:
+            pass
+        super().finish()
+
+
+srv = server.ThreadingHTTPServer(("127.0.0.1", 0), partial(Manejador, directory=server.BASE))
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 
 def apuntado():

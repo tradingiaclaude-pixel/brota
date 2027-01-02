@@ -54,7 +54,7 @@ fn rust_continua_lo_que_empezo_python() {
     let ahora = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
     nucleo::medios::poner_clave(&d, Some(&ana), &json!({"id": "00000000000000a3", "x": "E".repeat(43), "y": "F".repeat(43)}), ahora).unwrap();
     let mut lim = LimiteNuevos::default();
-    let p = guardar_perfil(&d, None, " Beto   Ñandú ", "198.51.100.23", 1_800_000_000_500, &mut lim, false).unwrap();
+    let p = guardar_perfil(&d, None, " Beto   Ñandú ", None, false, "198.51.100.23", 1_800_000_000_500, &mut lim, false).unwrap().unwrap();
     fs::write(salida.join("token_rust.txt"), token_de_cookie(&p.cookie.unwrap()).unwrap()).unwrap();
     // Rust entra con Google (la respuesta de Google es de mentira) y Python reconoce la sesion y al administrador
     d.guardar("config.json", &json!({"google_client_id": "cliente-123", "admins": ["gina@example.com"]})).unwrap();

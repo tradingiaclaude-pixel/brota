@@ -3,7 +3,7 @@
 //! abrir Brota a la red (`/api/red`) y buscar actualizaciones (`/api/actualizar`).
 //! Mismos archivos y mismas respuestas que `server.py`.
 //!
-//! No hecho aqui: instalar la version nueva (`accion: "instalar"`) y la nota de Obsidian al importar (Brota 4 no la escribe).
+//! Las actualizaciones estan en `actualizar.rs`. No hecho aqui: la nota de Obsidian al importar (Brota 4 no la escribe).
 use crate::cuentas::{self, Error};
 use crate::datos::Datos;
 use crate::estado;
@@ -218,7 +218,8 @@ pub fn leer_subs_csv(texto: &str) -> Result<(Vec<Value>, usize), Error> {
         if !vistos.insert(cid.to_string()) {
             continue;
         }
-        let crudo: String = f.get(2).map(|n| n.chars().map(|c| if c < ' ' || c == '\u{7f}' { ' ' } else { c }).collect()).unwrap_or_default();
+        let nombre = f.get(2).map_or("", String::as_str);
+        let crudo: String = nombre.chars().map(|c| if c < ' ' || c == '\u{7f}' { ' ' } else { c }).collect();
         let nombre = recortar(crudo.trim(), 100);
         canales.push(json!({"id": cid, "name": if nombre.is_empty() { cid.to_string() } else { nombre }}));
     }
@@ -390,85 +391,56 @@ pub(crate) fn r_espera(e: &Estado, p: &Peticion, s: &Value, ahora_ms: i64) -> Re
 
 // ---------- actualizar Brota: solo buscar ----------
 
-const ACT_API: &str = "https://api.github.com/repos/tradingiaclaude-pixel/brota/releases/latest";
-const ACT_MAX: i64 = 200 << 20;
-
-/// «v3.7.4» o «3.7.4» -> (3, 7, 4); cualquier otra cosa, `None`.
-pub fn act_version(s: &str) -> Option<(u32, u32, u32)> {
-    let r = s.strip_prefix('v').unwrap_or(s);
-    let p: Vec<&str> = r.split('.').collect();
-    if p.len() != 3 || p.iter().any(|x| x.is_empty() || x.len() > 3 || !x.bytes().all(|b| b.is_ascii_digit())) {
-        return None;
+/// `POST /api/fase`: la pagina dice cuanto ha tardado en verse el video. Solo el dueno, desde este equipo.
+pub(crate) fn r_fase(e: &Estado, p: &Peticion, s: &Value) -> Respuesta {
+    if e.invitado(p) || !same_site(p) {
+        return vacio(403);
     }
-    Some((p[0].parse().ok()?, p[1].parse().ok()?, p[2].parse().ok()?))
+    let Some(ms) = s.get("ms").and_then(Value::as_u64).filter(|ms| *ms <= 600_000) else { return vacio(400) };
+    let nota = if s.get("oculta") == Some(&Value::Bool(true)) { " (ventana oculta)" } else { "" };
+    crate::registro::fase(&e.datos.raiz, "reproduccion", ms.into(), nota);
+    json_con(200, &json!({"ok": true}), None)
 }
 
-/// Para comparar: la serie nueva (v1.x.y, la app en Rust) va POR DELANTE de cualquier 3.x.
-pub fn act_orden(v: (u32, u32, u32)) -> (u32, u32, u32, u32) {
-    (if v.0 == 1 { 2 } else { 1 }, v.0, v.1, v.2)
-}
-
-fn digest_ok(d: &str) -> bool {
-    d.strip_prefix("sha256:").is_some_and(|h| h.len() == 64 && h.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')))
-}
-
-/// Pregunta a GitHub por la ultima version (como `act_buscar`; en un minuto no vuelve a preguntar). `Err(())` = «red».
-pub fn act_buscar(e: &Estado, ahora_ms: i64) -> Result<Value, ()> {
-    {
-        let c = e.act_cache.lock().unwrap_or_else(|x| x.into_inner());
-        if let Some((t, v)) = c.as_ref() {
-            if *t > ahora_ms - 60_000 {
-                return Ok(v.clone());
-            }
-        }
+/// `/api/copias`: si el archivo de tus datos esta danado, que copias diarias hay (`s` vacio), volver a una (`{"dia"}`) o
+/// empezar de cero (`{"cero": true}`). El danado se queda aparte, y uno que se lee bien no se cambia nunca desde aqui.
+/// Solo el dueno, desde este equipo.
+pub(crate) fn r_copias(e: &Estado, p: &Peticion, s: Option<&Value>, ahora_ms: i64) -> Result<Respuesta, Error> {
+    if e.invitado(p) || !same_site(p) {
+        return Ok(vacio(403));
     }
-    let b = (e.obtener)(ACT_API, "Brota-Updater/1", 1 << 20, 15).map_err(|_| ())?;
-    let d: Value = serde_json::from_slice(&b).map_err(|_| ())?;
-    let sin_publicar = !d.is_object() || verdad(d.get("draft")) || verdad(d.get("prerelease"));
-    let nueva = if sin_publicar { None } else { d.get("tag_name").and_then(|t| t.as_str()).and_then(act_version) };
-    let nueva = nueva.ok_or(())?;
-    let actual = act_version(&e.version).unwrap_or((0, 0, 0)); // una version que no es «x.y.z» se trata como la mas vieja
-    let tipo = match e.sistema {
-        "windows" => Some(("exe", "Brota.exe")),
-        "linux" => Some(("targz", "Brota-Linux.tar.gz")),
-        _ => None,
+    let u = crate::social::yo(e, p, ahora_ms)?.filter(|u| u.get("anon") != Some(&Value::Bool(true)));
+    let sub = u.as_ref().and_then(|u| u.get("sub")).and_then(Value::as_str);
+    let nombre = sub.map_or_else(|| "datos.json".to_string(), estado::archivo_de_usuario);
+    let d = &e.datos;
+    let _c = d.candado().map_err(Error::Disco)?;
+    let ruta = d.ruta(&nombre);
+    // ocupado, sin permiso o sin archivo: puede estar bien
+    let roto = std::fs::read(&ruta).is_ok_and(|b| !serde_json::from_slice::<Value>(&b).is_ok_and(|v| v.is_object()));
+    let dias = d.dias_copia(&nombre);
+    let Some(s) = s else {
+        let cuantos = |v: &Value, k: &str| v.get(k).and_then(Value::as_array).map_or(0, Vec::len);
+        let leidas = dias.iter().filter(|_| roto).filter_map(|dia| Some((dia, d.leer_copia(&nombre, dia).filter(|v| verdad(Some(v)))?)));
+        let copias: Vec<Value> = leidas.map(|(dia, v)| json!({"dia": dia, "subs": cuantos(&v, "subs"), "historial": cuantos(&v, "history")})).collect();
+        return Ok(json_con(200, &json!({"roto": roto, "copias": copias}), None));
     };
-    let hay = act_orden(nueva) > act_orden(actual); // solo se ofrece subir, nunca bajar
-    let mut out = json!({"actual": e.version, "ultima": format!("{}.{}.{}", nueva.0, nueva.1, nueva.2), "hay": hay,
-                         "enlace": "https://github.com/tradingiaclaude-pixel/brota/releases/latest", "tipo": tipo.map_or("manual", |t| t.0), "reinstalar": false});
-    if let (true, Some((_, archivo))) = (hay, tipo) {
-        let a = d.get("assets").and_then(|x| x.as_array()).and_then(|l| l.iter().find(|x| x.is_object() && x.get("name").and_then(|n| n.as_str()) == Some(archivo)));
-        if a.is_none() && act_orden(nueva).0 == 2 {
-            // la serie nueva no trae archivo para este sistema: no se ofrece ni se da error
-            out["hay"] = json!(false);
-            out["tipo"] = json!("manual");
-        } else {
-            let a = a.ok_or(())?;
-            let dg = a.get("digest").map(py_str).filter(|d| d != "None").unwrap_or_default();
-            let tam = a.get("size").and_then(|t| t.as_i64()).filter(|t| *t > 0 && *t <= ACT_MAX);
-            if !digest_ok(&dg) || tam.is_none() {
-                return Err(()); // sin sha256 publicado no se instala nada
-            }
-            out["tipo"] = json!("manual"); // instalar desde aqui aun no esta hecho: se ofrece la descarga a mano
+    if !roto {
+        return Err(Error::Aviso("Tus datos se leen bien: no hace falta recuperar nada.".into()));
+    }
+    let dia = s.get("dia").and_then(Value::as_str).filter(|x| dias.iter().any(|d| d == x));
+    let copia = dia.and_then(|x| d.leer_copia(&nombre, x)).filter(|v| verdad(Some(v)));
+    let mut aparte = ruta.clone().into_os_string();
+    aparte.push(format!(".roto-{}", chrono::Local::now().format("%Y-%m-%d-%H%M%S")));
+    match copia {
+        Some(v) => {
+            // si no se puede guardar (disco lleno), todo sigue como estaba
+            std::fs::copy(&ruta, aparte).map_err(Error::Disco)?;
+            d.guardar(&nombre, &v).map_err(Error::Disco)?;
         }
+        None if s.get("cero") == Some(&Value::Bool(true)) => std::fs::rename(&ruta, aparte).map_err(Error::Disco)?,
+        None => return Err(Error::Aviso("Esa copia no se puede leer. Prueba con otra.".into())),
     }
-    *e.act_cache.lock().unwrap_or_else(|x| x.into_inner()) = Some((ahora_ms, out.clone()));
-    Ok(out)
-}
-
-pub(crate) fn r_actualizar(e: &Estado, p: &Peticion, s: &Value, ahora_ms: i64) -> Result<Respuesta, Error> {
-    let h = p.cab("host").unwrap_or("").to_lowercase();
-    let n = p.puerto;
-    let host_propio = h == format!("localhost:{n}") || h == format!("127.0.0.1:{n}") || h == format!("[::1]:{n}");
-    if e.invitado(p) || !same_site(p) || !host_propio {
-        return Ok(vacio(403)); // ni por la red, ni con la direccion de este ordenador en la red, ni desde otra web
-    }
-    match s.get("accion").and_then(|a| a.as_str()) {
-        Some("buscar") => Ok(json_con(200, &act_buscar(e, ahora_ms).unwrap_or_else(|_| json!({"error": "red"})), None)),
-        Some("instalar") => Ok(json_con(200, &json!({"estado": "error", "causa": "instalar", "pct": 0}), None)),
-        Some("estado") => Ok(json_con(200, &json!({"estado": "libre", "causa": "", "pct": 0}), None)),
-        _ => Ok(vacio(400)),
-    }
+    Ok(json_con(200, &json!({"ok": true}), None))
 }
 
 /// `GET /api/registro`: tu registro de errores, para descargarlo desde «Tus datos»; solo en este equipo.
@@ -508,6 +480,15 @@ mod pruebas {
         assert_eq!(c.len(), 2);
         assert_eq!(c[0], json!({"id": ID1, "name": "Ana, \"la\" mejor"}));
         assert_eq!(c[1], json!({"id": ID2, "name": ID2})); // sin nombre: el id
+    }
+
+    #[test]
+    fn el_nombre_de_un_csv_se_queda_como_viene() {
+        // como server.py desde que la 3.8.5 no exporta CSV: el apostrofo es del nombre
+        for nombre in ["'=SUMA(1)", "'+Ana", "=x", "'Ndrangheta", "'", "''=x"] {
+            let (c, _) = leer_subs_csv(&format!("Channel Id,Channel Url,Channel Title\n{ID1},u,{nombre}\n")).unwrap();
+            assert_eq!(c[0]["name"], nombre);
+        }
     }
 
     #[test]
@@ -557,18 +538,6 @@ mod pruebas {
         let sin = algoritmo(&json!({}), "x", 0).unwrap();
         assert_eq!(serde_json::to_string(&sin["knobs"]).unwrap(), r#"{"explore":0.3,"fresh":0.3}"#);
         assert_eq!(sin["w"], json!([]));
-    }
-
-    #[test]
-    fn versiones_de_actualizacion() {
-        assert_eq!(act_version("v3.7.4"), Some((3, 7, 4)));
-        assert_eq!(act_version("1.0.0"), Some((1, 0, 0)));
-        for malo in ["", "v3.7", "3.7.4.1", "3.7.x", "v1234.0.0", "3..4", "v-1.0.0"] {
-            assert_eq!(act_version(malo), None, "{malo}");
-        }
-        assert!(act_orden((1, 0, 0)) > act_orden((3, 8, 1))); // la serie 1 va por delante de cualquier 3.x
-        assert!(act_orden((3, 8, 2)) > act_orden((3, 8, 1)));
-        assert!(act_orden((2, 0, 0)) < act_orden((3, 0, 0)));
     }
 
     #[test]
@@ -649,11 +618,5 @@ mod pruebas {
         assert!(!ytdlp_apagado(&json!({"ytdlp_ok": true, "ytdlp_auto": false})));
         assert!(ytdlp_apagado(&json!({"ytdlp_auto": false})));
         assert!(!ytdlp_apagado(&json!({"ytdlp_ok": 0})));
-    }
-
-    #[test]
-    fn digest_de_github() {
-        assert!(digest_ok(&format!("sha256:{}", "a".repeat(64))));
-        assert!(!digest_ok(&format!("sha256:{}", "A".repeat(64))) && !digest_ok("sha256:abc") && !digest_ok(""));
     }
 }

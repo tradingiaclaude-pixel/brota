@@ -47,6 +47,8 @@ pub enum Tarea {
     Convertir { orig: PathBuf, vid: String },
     /// Pedir los titulos traducidos de una lista que ya se ha enseñado.
     Titulos { hl: String, clave: String, ids: Vec<String>, args: Vec<String> },
+    /// Bajar e instalar la version nueva de Brota.
+    Actualizar,
 }
 
 /// Ejecuta una tarea (en el hilo que se le de).
@@ -54,6 +56,7 @@ pub fn ejecutar(e: &Estado, t: Tarea) {
     match t {
         Tarea::Analizar { cid, tanda } => analizar(e, &cid, tanda),
         Tarea::Convertir { orig, vid } => convertir(e, &orig, &vid),
+        Tarea::Actualizar => crate::actualizar::trabajar(e),
         Tarea::Titulos { hl, clave, ids, args } => crate::titulos::traducir(e, &hl, &clave, &ids, args),
     }
 }

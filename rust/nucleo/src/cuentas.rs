@@ -9,6 +9,7 @@
 //! los habria sobrescrito.
 use crate::datos::Datos;
 use crate::jsonpy;
+use crate::web::verdad;
 use chrono::{DateTime, Duration, Utc};
 use hmac::{Hmac, Mac};
 use serde_json::{json, Map, Value};
@@ -326,7 +327,11 @@ pub struct Perfil {
 }
 
 /// `/api/perfil` con `name`: crea tu perfil con solo un nombre (sin Google) o cambia el nombre del que ya tienes.
-pub fn guardar_perfil(d: &Datos, token: Option<&str>, nombre: &str, ip: &str, ahora_ms: i64, limite: &mut LimiteNuevos, https: bool) -> Result<Perfil, Error> {
+///
+/// Al pasar tus datos a otro ordenador o navegador no hay cookie. Solo en este equipo, si un perfil (no de un invitado) se
+/// llama asi, se pregunta si es el tuyo (`None`): nunca se entra en el sin que lo confirmes con `mio`.
+#[allow(clippy::too_many_arguments)]
+pub fn guardar_perfil(d: &Datos, token: Option<&str>, nombre: &str, mio: Option<bool>, invitado: bool, ip: &str, ahora_ms: i64, limite: &mut LimiteNuevos, https: bool) -> Result<Option<Perfil>, Error> {
     let nombre = limpiar_texto(nombre, 40);
     if nombre.is_empty() {
         return Err(Error::Aviso("Escribe tu nombre".into()));
@@ -340,18 +345,36 @@ pub fn guardar_perfil(d: &Datos, token: Option<&str>, nombre: &str, ip: &str, ah
     {
         let _c = d.candado()?;
         let mut us = objeto(d.leer("usuarios.json", json!({}))?, "usuarios.json")?;
-        sub = match &u {
+        let ya = match &u {
             Some(u) => {
                 let s = u["sub"].as_str().unwrap_or("").to_string();
                 if us.get(&s).is_none() {
                     return Err(Error::Aviso("No encuentro tu perfil".into()));
                 }
+                Some(s)
+            }
+            None if invitado => None,
+            None => {
+                let igual = |v: &Value| verdad(v.get("anon")) && !verdad(v.get("invitado")) && v["name"].as_str().is_some_and(|n| sin_mayusculas(n) == sin_mayusculas(&nombre));
+                let mut mios = us.as_object().into_iter().flatten().filter(|(_, v)| igual(v)).map(|(k, _)| k.clone());
+                match (mios.next(), mios.next(), mio) {
+                    (Some(_), None, None) => return Ok(None),
+                    (Some(s), None, Some(true)) => Some(s),
+                    _ => None,
+                }
+            }
+        };
+        sub = match ya {
+            Some(s) => {
                 us[&s]["name"] = Value::String(nombre);
                 s
             }
             None => {
                 let s = format!("b-{}", token_hex(8));
                 us[&s] = json!({"sub": s, "name": nombre, "email": "", "picture": "", "anon": true, "desde": ahora_ms});
+                if invitado {
+                    us[&s]["invitado"] = json!(true); // creado desde fuera de este equipo: aqui nunca se ofrece como tuyo
+                }
                 s
             }
         };
@@ -360,7 +383,12 @@ pub fn guardar_perfil(d: &Datos, token: Option<&str>, nombre: &str, ip: &str, ah
         usuario = us[&sub].clone();
     }
     let cookie = if u.is_some() { None } else { Some(iniciar_sesion(d, &sub, ip, https)?) };
-    Ok(Perfil { usuario, cookie })
+    Ok(Some(Perfil { usuario, cookie }))
+}
+
+/// `casefold()` de Python para comparar nombres (con la «ß», que se abre en «ss»).
+fn sin_mayusculas(t: &str) -> String {
+    t.to_lowercase().replace('ß', "ss").replace('ς', "σ")
 }
 
 pub(crate) fn cambiar_usuario(d: &Datos, token: Option<&str>, f: impl FnOnce(&mut Value)) -> Result<Value, Error> {
@@ -464,7 +492,7 @@ mod pruebas {
     fn perfil_sesion_y_cierre() {
         let (_t, d) = carpeta();
         let mut lim = LimiteNuevos::default();
-        let p = guardar_perfil(&d, None, "  Ana   Lopez ", "203.0.113.5", 1000, &mut lim, false).unwrap();
+        let p = guardar_perfil(&d, None, "  Ana   Lopez ", None, false, "203.0.113.5", 1000, &mut lim, false).unwrap().unwrap();
         assert_eq!(p.usuario["name"], "Ana Lopez");
         assert_eq!(p.usuario["anon"], true);
         assert!(p.usuario["sub"].as_str().unwrap().starts_with("b-"));
@@ -475,7 +503,7 @@ mod pruebas {
         assert!(!std::fs::read_to_string(d.ruta("sesiones.json")).unwrap().contains(&tok));
         assert_eq!(quien(&d, Some(&tok)).unwrap().unwrap()["name"], "Ana Lopez");
         // cambiar el nombre no abre otra sesion
-        let p2 = guardar_perfil(&d, Some(&tok), "Ana M", "203.0.113.5", 2000, &mut lim, false).unwrap();
+        let p2 = guardar_perfil(&d, Some(&tok), "Ana M", None, false, "203.0.113.5", 2000, &mut lim, false).unwrap().unwrap();
         assert!(p2.cookie.is_none());
         assert_eq!(p2.usuario["name"], "Ana M");
         assert_eq!(p2.usuario["t"], 2000);
@@ -509,13 +537,13 @@ mod pruebas {
     fn nombre_vacio_y_limite_de_perfiles_nuevos() {
         let (_t, d) = carpeta();
         let mut lim = LimiteNuevos::default();
-        assert!(matches!(guardar_perfil(&d, None, "  \n ", "1.1.1.1", 1, &mut lim, false), Err(Error::Aviso(m)) if m == "Escribe tu nombre"));
+        assert!(matches!(guardar_perfil(&d, None, "  \n ", None, false, "1.1.1.1", 1, &mut lim, false), Err(Error::Aviso(m)) if m == "Escribe tu nombre"));
         for i in 0..20 {
-            assert!(guardar_perfil(&d, None, &format!("P{i}"), "1.1.1.1", 10 + i, &mut lim, false).is_ok());
+            assert!(guardar_perfil(&d, None, &format!("P{i}"), None, false, "1.1.1.1", 10 + i, &mut lim, false).is_ok());
         }
-        assert!(matches!(guardar_perfil(&d, None, "P21", "1.1.1.1", 100, &mut lim, false), Err(Error::Aviso(m)) if m.starts_with("Demasiados perfiles")));
-        assert!(guardar_perfil(&d, None, "Otra red", "9.9.9.9", 100, &mut lim, false).is_ok()); // otra direccion no cuenta
-        assert!(guardar_perfil(&d, None, "Pasada la hora", "1.1.1.1", 4_000_000, &mut lim, false).is_ok());
+        assert!(matches!(guardar_perfil(&d, None, "P21", None, false, "1.1.1.1", 100, &mut lim, false), Err(Error::Aviso(m)) if m.starts_with("Demasiados perfiles")));
+        assert!(guardar_perfil(&d, None, "Otra red", None, false, "9.9.9.9", 100, &mut lim, false).is_ok()); // otra direccion no cuenta
+        assert!(guardar_perfil(&d, None, "Pasada la hora", None, false, "1.1.1.1", 4_000_000, &mut lim, false).is_ok());
     }
 
     #[test]
@@ -618,7 +646,7 @@ mod pruebas {
         let (_t, d) = carpeta();
         std::fs::write(d.ruta("usuarios.json"), "{no es json").unwrap();
         let mut lim = LimiteNuevos::default();
-        assert!(guardar_perfil(&d, None, "Ana", "1.1.1.1", 1, &mut lim, false).is_err());
+        assert!(guardar_perfil(&d, None, "Ana", None, false, "1.1.1.1", 1, &mut lim, false).is_err());
         assert_eq!(std::fs::read(d.ruta("usuarios.json")).unwrap(), b"{no es json");
     }
 }
