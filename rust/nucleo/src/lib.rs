@@ -3,6 +3,7 @@
 //! Idiomas (T28): `idiomas`, textos de la app en 7 idiomas con Fluent.
 //! Paso 2: cuentas y sesiones (`cuentas`): perfiles, sesiones y registro de auditoria firmado.
 pub mod actualizar;
+pub mod agentes;
 pub mod arranque;
 pub mod buscar;
 pub mod calidad;
@@ -32,6 +33,7 @@ pub mod social;
 pub mod stream;
 pub mod sugerencias;
 pub mod suscripciones;
+pub mod terminal;
 pub mod titulos;
 pub mod utiles;
 pub mod video;

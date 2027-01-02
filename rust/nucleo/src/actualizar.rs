@@ -147,7 +147,7 @@ fn abrir_real(url: &str) -> Result<Box<dyn Read>, &'static str> {
     Err("red")
 }
 
-fn lanzar_real(programa: &Path, args: &[&str], carpeta: Option<&Path>) -> std::io::Result<()> {
+pub(crate) fn lanzar_real(programa: &Path, args: &[&str], carpeta: Option<&Path>) -> std::io::Result<()> {
     let mut c = Command::new(programa);
     c.args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     if let Some(d) = carpeta {
@@ -347,6 +347,7 @@ fn instalar(e: &Estado, tipo: &str, a: &Archivo, ruta: &Path, carpeta: &Path) ->
 /// Una carpeta nueva, de nombre al azar y solo del usuario.
 fn carpeta_nueva() -> std::io::Result<PathBuf> {
     let d = std::env::temp_dir().join(format!("brota-act-{}", crate::cuentas::token_hex(8)));
+    #[cfg_attr(not(unix), allow(unused_mut))]
     let mut b = std::fs::DirBuilder::new();
     #[cfg(unix)]
     std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);

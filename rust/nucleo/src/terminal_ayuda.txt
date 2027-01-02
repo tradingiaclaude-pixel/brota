@@ -1,0 +1,188 @@
+=== 
+usage: brota [-h] orden ...
+
+Brota desde la terminal. Sin nada más, «brota» abre Brota.
+
+positional arguments:
+  orden
+    buscar           buscar vídeos
+    video            ficha de un vídeo
+    abrir            abrir Brota, un vídeo o un canal
+    canal            ficha y vídeos de un canal
+    suscripciones    canales que sigues
+    seguir           seguir un canal
+    dejar            dejar de seguir un canal
+    listas           tus listas
+    lista            vídeos de una lista (también ver-mas-tarde y me-gusta)
+    anadir (añadir)  añadir un vídeo a una lista
+    quitar           quitar un vídeo de una lista
+    historial        lo último que has visto
+    ajustes          ver o cambiar ajustes: intereses, explorar, recientes,
+                     sin-shorts, modo-noche, concentracion, pausas, limite-
+                     diario
+    mcp              servidor MCP por stdio, para agentes
+    agentes          cómo conectar Brota a Claude Code, Codex, OpenCode y
+                     Antigravity
+    ayuda            esta ayuda
+
+options:
+  -h, --help         show this help message and exit
+
+Añade --json a cualquier orden para leerla desde un programa.
+=== buscar
+usage: brota buscar [-h] [-n N] texto [texto ...]
+
+buscar vídeos
+
+positional arguments:
+  texto
+
+options:
+  -h, --help  show this help message and exit
+  -n N        cuántos
+=== video
+usage: brota video [-h] video
+
+ficha de un vídeo
+
+positional arguments:
+  video
+
+options:
+  -h, --help  show this help message and exit
+=== abrir
+usage: brota abrir [-h] [que]
+
+abrir Brota, un vídeo o un canal
+
+positional arguments:
+  que
+
+options:
+  -h, --help  show this help message and exit
+=== canal
+usage: brota canal [-h] [--tipo {videos,shorts,streams}] [-n N] canal
+
+ficha y vídeos de un canal
+
+positional arguments:
+  canal
+
+options:
+  -h, --help            show this help message and exit
+  --tipo {videos,shorts,streams}
+  -n N                  cuántos
+=== suscripciones
+usage: brota suscripciones [-h]
+
+canales que sigues
+
+options:
+  -h, --help  show this help message and exit
+=== seguir
+usage: brota seguir [-h] canal
+
+seguir un canal
+
+positional arguments:
+  canal
+
+options:
+  -h, --help  show this help message and exit
+=== dejar
+usage: brota dejar [-h] [--si] canal
+
+dejar de seguir un canal
+
+positional arguments:
+  canal
+
+options:
+  -h, --help  show this help message and exit
+  --si        no preguntar
+=== listas
+usage: brota listas [-h]
+
+tus listas
+
+options:
+  -h, --help  show this help message and exit
+=== lista
+usage: brota lista [-h] nombre
+
+vídeos de una lista (también ver-mas-tarde y me-gusta)
+
+positional arguments:
+  nombre
+
+options:
+  -h, --help  show this help message and exit
+=== anadir
+usage: brota anadir [-h] [--crear] lista video
+
+añadir un vídeo a una lista
+
+positional arguments:
+  lista
+  video
+
+options:
+  -h, --help  show this help message and exit
+  --crear     crear la lista si no existe
+=== quitar
+usage: brota quitar [-h] [--si] lista video
+
+quitar un vídeo de una lista
+
+positional arguments:
+  lista
+  video
+
+options:
+  -h, --help  show this help message and exit
+  --si        no preguntar
+=== historial
+usage: brota historial [-h] [-n N]
+
+lo último que has visto
+
+options:
+  -h, --help  show this help message and exit
+  -n N        cuántos
+=== ajustes
+usage: brota ajustes [-h] [nombre] [valor ...]
+
+ver o cambiar ajustes: intereses, explorar, recientes, sin-shorts, modo-noche,
+concentracion, pausas, limite-diario
+
+positional arguments:
+  nombre
+  valor
+
+options:
+  -h, --help  show this help message and exit
+=== mcp
+usage: brota mcp [-h]
+
+servidor MCP por stdio, para agentes
+
+options:
+  -h, --help  show this help message and exit
+=== agentes
+usage: brota agentes [-h] [--escribir] [agente ...]
+
+cómo conectar Brota a Claude Code, Codex, OpenCode y Antigravity
+
+positional arguments:
+  agente
+
+options:
+  -h, --help  show this help message and exit
+  --escribir  guardar la configuración (con copia previa)
+=== ayuda
+usage: brota ayuda [-h]
+
+esta ayuda
+
+options:
+  -h, --help  show this help message and exit

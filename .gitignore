@@ -102,5 +102,9 @@ __pycache__/
 !/herramientas/prueba_algoritmo.js
 !/herramientas/prueba_terminal.py
 !/herramientas/prueba_relacionados.js
+!/.gitattributes
 !/herramientas/contra_rust.py
+!/herramientas/prueba_ventana.py
+!/herramientas/navegador_falso.py
+!/herramientas/comparar_terminal.py
 !/diseno/

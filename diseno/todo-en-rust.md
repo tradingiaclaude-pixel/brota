@@ -5,6 +5,12 @@ Estado: escrito antes de programar (1/1/2027) y puesto al día con cada bloque. 
 ## Qué se ha decidido
 Noé ha pedido pasar todo el código de Brota a Rust. Eso contesta la pregunta 3 de `PRINCIPIOS.md`: la versión en Rust **sustituirá** a la de Python. Cuándo, y cuándo se publica, lo decide él.
 
+El mismo día Noé concretó: la interfaz que quiere es **la de la 3.8.4**. Por eso:
+- El programa de Rust abre una ventana con esa misma página, el `index.html` de la etiqueta `v3.8.4`, sin filas, botones ni textos nuevos.
+- La pantalla hecha con Slint (`rust/brota`) se queda como está. No se sigue con ella.
+- Lo que la 3.8.5 cambia para proteger los datos sí se pasa. Lo que la 3.8.6 añade en pantalla («Tengo un rato», modos, buscar en lo tuyo, «Tu semana»), no.
+- El algoritmo se lleva al núcleo con los mismos resultados y después se mejora por dentro, con números que lo demuestren.
+
 ## Reglas del cambio
 - **Lo mismo que hoy.** Mismas órdenes, mismos textos, mismos archivos. Una diferencia a propósito se escribe aquí.
 - **Tus datos no cambian de formato.** Se puede abrir la versión de Python después de la de Rust, y al revés.
@@ -38,10 +44,10 @@ Noé ha pedido pasar todo el código de Brota a Rust. Eso contesta la pregunta 3
 ### 2. Terminal, MCP y agentes (`terminal.py`, `agentes.py` → `rust/nucleo`)
 | Función | ¿En Rust? | Prueba |
 |---|---|---|
-| Órdenes de `brota` | No | |
-| `brota mcp` | No | |
-| `brota agentes` | No | |
-| La orden «brota» en el PATH (`app.py`) | No | |
+| Órdenes de `brota` | Sí | `prueba_terminal.py` y `comparar_terminal.py` contra Rust |
+| `brota mcp` | Sí | las mismas |
+| `brota agentes` | Sí | las mismas, pruebas de `agentes` |
+| Poner la orden «brota» en el PATH, el enlace de Linux y `--cerrar` (`app.py`) | Sí, en el núcleo | pruebas de `instalar`. Con el programa instalado de verdad, en el bloque de la ventana |
 
 ### 3. Algoritmo (`index.html` → `rust/nucleo`)
 | Función | ¿En Rust? | Prueba |
@@ -50,24 +56,14 @@ Noé ha pedido pasar todo el código de Brota a Rust. Eso contesta la pregunta 3
 | Algoritmo sano, modo noche y algoritmo apagado | No | |
 | Aprender de lo que eliges, versiones y propuestas | No | |
 
-### 4. Pantalla (`index.html` → `rust/brota`)
+### 4. Ventana (`app.py` → `rust/`)
 | Función | ¿En Rust? |
 |---|---|
-| Bienvenida, Inicio por temas, Buscar, Explorar, Canal, ficha y reproductor | Sí |
-| Me gusta, Ver más tarde, historial, listas propias, canales bloqueados | Sí |
-| Suscripciones, novedades, importar y exportar, idiomas, actualizar, descargar tus datos | Sí |
-| Límite diario, modo noche | «Próximamente» |
-| Tu algoritmo, «¿Por qué veo esto?» | «Próximamente» |
-| Comentarios, Escuchar | «Próximamente» |
-| Explorar Shorts | «Próximamente» |
-| Entrar con Google | «Próximamente» |
-| Mensajes (cifrados), comunidades y publicaciones | «Próximamente» |
-| Temas de las suscripciones, círculos e historias | No |
-| Curso y analizar canal | No |
-| Canales de Brota, subir un vídeo, otros Brota | No |
-| Tu semana, tu mes en Brota, pausas, concentración, perfil infantil | No |
-| Volver a una copia dañada desde la pantalla | No |
-| Panel de administración | No |
+| Ventana con la página de la 3.8.4, servida por el servidor de Rust | No |
+| Abrirse a la primera, y otra vez nada más cerrarla | No |
+| Traer al frente la que ya está abierta | No |
+| Decir con palabras qué falta si no se puede abrir | No |
+| Instalarse, desinstalarse y actualizarse en Windows | En el núcleo. Falta el programa que lo use |
 
 ### 5. Pruebas y herramientas
 | Función | ¿En Rust? |
@@ -79,8 +75,8 @@ Noé ha pedido pasar todo el código de Brota a Rust. Eso contesta la pregunta 3
 ## Orden de trabajo
 1. **Servidor.** Lo que falta de la tabla 1, y las pruebas HTTP de `herramientas/` contra `brota-servidor`.
 2. **Terminal, MCP y agentes.** `herramientas/prueba_terminal.py --orden` tiene que pasar con el programa de Rust.
-3. **Algoritmo.** Al núcleo, comparado con el de `index.html`: mismos datos, mismos números.
-4. **Pantalla.** Los «Próximamente», uno a uno, y luego lo que no está.
+3. **Ventana.** Con la página de la 3.8.4, probada en Linux (xvfb) y en Windows.
+4. **Algoritmo.** Al núcleo, comparado con el de la 3.8.4: mismos datos, mismos números. Las mejoras, después y aparte.
 5. **Pruebas y herramientas** que queden en Python o JavaScript.
 
 Una PR por bloque. Un bloque se deja entero o no se deja.
@@ -88,10 +84,12 @@ Una PR por bloque. Un bloque se deja entero o no se deja.
 ## Cómo se comprueba
 - `herramientas/contra_rust.py` (lo lanza `rust/nucleo/tests/contra_python.rs`) pasa las pruebas HTTP de siempre contra el servidor de Rust, sin cambiarles una línea. Algún paso de esas pruebas llama a una función de Python sin pasar por HTTP (por ejemplo, las siete copias): eso sigue probando Python, y en Rust lo cubre `rust/nucleo/tests`.
 - `herramientas/prueba_terminal.py --orden <programa>` pasa la prueba de la terminal contra el de Rust.
+- `herramientas/comparar_terminal.py <programa>` da las mismas órdenes y los mismos mensajes MCP a `terminal.py` y al de Rust, cada uno con su copia de los datos. Tienen que decir lo mismo y dejar los datos iguales. YouTube es de mentira.
 - `cargo nextest run` compara con Python y con Node, sin internet y con datos inventados.
 
 ## Diferencias a propósito
 - Una petición con `Content-Length: -1` recibe un 400 y no un 413. La rechaza antes la biblioteca `tiny_http`, desde la versión que corrige dos avisos públicos de seguridad.
+- La versión de Python lleva yt-dlp dentro. La de Rust lo baja la primera vez que la terminal lo necesita, con la huella comprobada y solo si en Ajustes se permite.
 
 ## Cómo se deshace
 `git revert` de la PR. No hay cambio de formato que deshacer.

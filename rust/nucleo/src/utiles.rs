@@ -17,7 +17,7 @@ use std::collections::HashSet;
 
 pub const MSG_CSV_NO: &str = "Este archivo no es el subscriptions.csv de Google Takeout. Pruébalo otra vez.";
 pub const MSG_CSV_GRANDE: &str = "Este archivo es demasiado grande. El máximo es 2 MB o 5.000 canales.";
-const SUBS_MAX: usize = 3000;
+pub(crate) const SUBS_MAX: usize = 3000;
 const CSV_MAX_BYTES: usize = 2 << 20;
 const CSV_MAX_FILAS: usize = 5000;
 
