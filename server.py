@@ -2713,11 +2713,12 @@ def lan(on):
     return f"http://{lan_ip()}:{RED_PORT}/" if "httpd" in LAN else ""
 
 
-def make_server(port=PORT):
+def make_server(port=PORT, host="127.0.0.1"):  # host: 127.0.0.1 o ::1, los dos son solo este equipo
     # en Windows, si no, dos servidores comparten el puerto sin avisar. En Linux y macOS nunca lo comparten, y sin reutilizar
     # la dirección Brota no podía volver a abrirse hasta un minuto después de cerrarlo
     ThreadingHTTPServer.allow_reuse_address = os.name != "nt"
-    httpd = ThreadingHTTPServer(("127.0.0.1", port), partial(Handler, directory=BASE))
+    clase = type("Servidor6", (ThreadingHTTPServer,), {"address_family": socket.AF_INET6}) if ":" in host else ThreadingHTTPServer
+    httpd = clase((host, port), partial(Handler, directory=BASE))
     if cfg().get("red"):
         try:
             lan(True)  # se quedó encendido la última vez

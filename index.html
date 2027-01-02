@@ -801,7 +801,7 @@ function explain(id) {
     <p class="meta xlead">${esc(v.title || "")}</p>
     ${rows || `<p>Salió en tu Inicio por: <b>${esc(v.why || "tus gustos")}</b>.</p>`}
     ${rows && /^Por tu regla/.test(v.why || "") ? `<p>Además, la trajo <b>${esc(v.why.replace(/^Por /, ""))}</b>, que le suma 1,5 puntos.</p>` : ""}
-    <p class="meta xnote">Brota suma estos motivos con los pesos que ha aprendido de lo que eliges${S.genes.prueba ? ` (acierta el ${Math.round(S.genes.acierto * 100)} % de las parejas que aparta para medir)` : ""}, y añade un poco de azar para que no sea siempre lo mismo. Tus gustos se calculan y se guardan en tu equipo; a YouTube solo le llegan las búsquedas que Brota hace para traerte vídeos, sin tu cuenta.</p>
+    <p class="meta xnote">Brota suma estos motivos con los pesos que ha aprendido de lo que eliges${medido() ? ` (acierta el ${Math.round(S.genes.acierto * 100)} % de las parejas que aparta para medir)` : ""}, y añade un poco de azar para que no sea siempre lo mismo. Tus gustos se calculan y se guardan en tu equipo; a YouTube solo le llegan las búsquedas que Brota hace para traerte vídeos, sin tu cuenta.</p>
     <a class="pill" href="#/settings" onclick="$('xpl').remove()">${ic("sliders")}Cambiar tu algoritmo</a>
     <button class="sub" onclick="$('xpl').remove()">Entendido</button></div></div>`);
   $("xpl").querySelector(".sub").focus();
@@ -941,6 +941,7 @@ function algoSet(w, de, solo) { // solo: un cambio automático, sin repintar lo 
   save(); if (!solo) route();
 }
 const propuesta = () => { const P = S.genes.prop; return P?.red || P?.nuevo ? null : P; }; // una propuesta de antes que contaba con la red neuronal ya no vale
+const medido = () => S.genes.prueba && !S.genes.curva?.at(-1)?.red; // lo que se midió con la red neuronal de antes ya no describe a este algoritmo: se calla hasta volver a medir
 const algoAccept = () => { const P = propuesta(); if (P) algoSet(P.w, `Propuesta aceptada: del ${Math.round(P.antes * 100)} % al ${Math.round(P.despues * 100)} % de acierto`); };
 const algoReject = () => { S.genes = {...S.genes, no: Date.now()}; delete S.genes.prop; save(); route(); toast("Vale: tus pesos se quedan como están"); };
 const algoBack = n => { const h = algoHist().find(x => x.n === n); if (h) algoSet(h.w, `Vuelta a la versión ${n}`); };
@@ -961,7 +962,7 @@ function algoPanel() { // las versiones de tu algoritmo, como los cambios de un 
       <table class="wt"><thead><tr><th>Rasgo</th><th>Ahora</th><th>Propuesto</th></tr></thead><tbody>${GNAMES.map((n, i) => `<tr><td>${n}</td><td>${cur[i].toFixed(2)}</td><td class="${Math.abs(P.w[i] - cur[i]) >= .05 ? "chg" : ""}">${P.w[i].toFixed(2)}</td></tr>`).join("")}</tbody></table>
       <div class="cols" style="margin:14px 0"><div><h4>Entrarían en tu Inicio</h4>${vlist(P.entran)}</div><div><h4>Saldrían</h4>${vlist(P.salen)}</div></div>
       <div class="row"><button class="sub" onclick="algoAccept()">Aceptar</button><button class="pill" onclick="algoReject()">No</button></div></div><h4 style="margin:18px 0 4px">Historial</h4>`
-    : `<p class="meta" style="margin:0 0 12px">${G.prueba ? `Ahora acierta el ${pct(G.acierto)} de ${G.prueba} parejas apartadas para medir (con los pesos de fábrica, el ${pct(G.antes)}). ` : ""}${G.manual ? "Cuando encuentre unos pesos que acierten más, te los propondrá aquí. Nunca los cambia solo." : "Cuando encuentre unos pesos que acierten más, los aplica solo y lo apunta aquí. Puedes volver a cualquier versión."}</p>`}
+    : `<p class="meta" style="margin:0 0 12px">${medido() ? `Ahora acierta el ${pct(G.acierto)} de ${G.prueba} parejas apartadas para medir (con los pesos de fábrica, el ${pct(G.antes)}). ` : ""}${G.manual ? "Cuando encuentre unos pesos que acierten más, te los propondrá aquí. Nunca los cambia solo." : "Cuando encuentre unos pesos que acierten más, los aplica solo y lo apunta aquí. Puedes volver a cualquier versión."}</p>`}
     <div class="row" style="margin:0 0 6px">${CFG.me ? `<button class="pill" onclick="shareAlgo()">${ic("share")}<span>Enviar mi algoritmo a alguien</span></button>` : ""}</div>
     ${CFG.me ? `<p class="meta" style="margin:0 0 12px">Se mandan tus pesos, tus dos mandos, tus temas y tus reglas, firmados por este Brota para que no se puedan cambiar por el camino. Nunca tu historial.</p>` : ""}
     <div class="links">${hist.slice().reverse().map(h => `<div class="lrow"><span class="grow"><b>Versión ${h.n}</b>${h.n === last ? " · la de ahora" : ""}<br><span class="meta">${esc(h.de.replace(" con red neuronal", ""))} · ${new Date(h.t).toLocaleDateString(LANG)}</span></span>${h.n === last ? "" : `<button class="pill" onclick="algoBack(${h.n})">Volver a esta</button>`}</div>`).join("")}</div></section>`;
@@ -1002,7 +1003,7 @@ function setKnob(k, v) {
   }, 500);
 }
 const knobsPanel = () => { const K = {...KNOBS, ...S.knobs}; return `<details class="knobs"><summary>${ic("sliders")}Tu algoritmo</summary>
-  <p class="meta"><span>Tú decides qué te enseña Brota. Los cambios se aplican al momento.</span>${S.genes.prueba ? ` <span>Con tus pesos de ahora acierta el ${Math.round(S.genes.acierto * 100)} % de las parejas que aparta para medir (con los de fábrica, el ${Math.round(S.genes.antes * 100)} %).</span>` : ""}${propuesta() ? ` <a href="#/settings">Brota te propone un cambio: míralo en Ajustes.</a>` : ""}</p>${rsiLine()}
+  <p class="meta"><span>Tú decides qué te enseña Brota. Los cambios se aplican al momento.</span>${medido() ? ` <span>Con tus pesos de ahora acierta el ${Math.round(S.genes.acierto * 100)} % de las parejas que aparta para medir (con los de fábrica, el ${Math.round(S.genes.antes * 100)} %).</span>` : ""}${propuesta() ? ` <a href="#/settings">Brota te propone un cambio: míralo en Ajustes.</a>` : ""}</p>${rsiLine()}
   <label><span>Lo de siempre</span><input type="range" min="0" max="1" step=".05" value="${K.explore}" oninput="setKnob('explore', this.value)" aria-label="Lo de siempre o descubrir cosas nuevas"><span>Descubrir cosas nuevas</span></label>
   <label><span>Lo más visto</span><input type="range" min="0" max="1" step=".05" value="${K.fresh}" oninput="setKnob('fresh', this.value)" aria-label="Lo más visto o lo más reciente"><span>Lo más reciente</span></label></details>`; };
 function hideVideo(id, btn) {

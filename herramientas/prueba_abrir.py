@@ -53,12 +53,14 @@ def python(codigo, port, *args, **kw):
 
 
 def version_en(url):  # lo que vería quien mira esa dirección
-    try:
-        c = http.client.HTTPConnection("127.0.0.1", int(url.split(":")[2].split("/")[0]), timeout=2)
-        c.request("GET", "/api/config")
-        return json.loads(c.getresponse().read())["version"]
-    except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
-        return None
+    for host in ("127.0.0.1", "::1"):  # las dos son localhost: el navegador prueba ambas
+        try:
+            c = http.client.HTTPConnection(host, int(url.split(":")[2].split("/")[0]), timeout=2)
+            c.request("GET", "/api/config")
+            return json.loads(c.getresponse().read())["version"]
+        except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
+            pass
+    return None
 
 
 def abre(port, segundos=14, veces=1):
@@ -157,6 +159,24 @@ try:
                 pass
         threading.Thread(target=saluda, daemon=True).start()
         procesos.append(caso("lo tiene algo que no es una web", 9, YO)[0])
+
+    if sys.platform.startswith("linux"):  # recién actualizado: la 3.8.4 se acaba de cerrar y Linux guarda su puerto un minuto
+        caso.port = libre()
+        vieja = type("Vieja", (HTTPServer,), {"allow_reuse_address": False})(("127.0.0.1", caso.port), Ajeno)
+        threading.Thread(target=vieja.serve_forever, daemon=True).start()
+        for _ in range(5):
+            c = http.client.HTTPConnection("127.0.0.1", caso.port)
+            c.request("GET", "/"), c.getresponse().read(), c.close()
+        vieja.shutdown(), vieja.server_close()
+        try:
+            server.make_server(caso.port).server_close()
+            ok(False, "la prueba no ha conseguido dejar el puerto como lo deja la 3.8.4")
+        except OSError:
+            pass
+        p, url = caso("recién cerrada la 3.8.4", 3, YO)
+        procesos.append(p)
+        ok(url.startswith(f"http://localhost:{caso.port}/"), "y en la misma dirección, que es donde el navegador guarda tus pesos")
+        procesos.append(caso("recién cerrada la 3.8.4, al abrir otra vez", 4, YO, sobra=4)[0])
 finally:
     for p in procesos:
         p.kill()
